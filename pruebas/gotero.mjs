@@ -16,7 +16,7 @@ ok('y en el menú',await b(`principal.querySelector('[data-orden=gotero] kbd').t
 await b.foto(dir+'/go1.jpg');
 await b(`enviar('activar',{id:modo.pestanas.find(p=>p.url.endsWith('/a')).id});1`,1500);
 const [x,y]=await b(`[screenX+modo.ancho+420,screenY+420]`);
-await b(`enviar('gotero');1`,1200);try{execFileSync('pwsh',['-NoProfile','-File',fileURLToPath(new URL('cap.ps1',import.meta.url)),'-Id',String(a.pid),'-Salida',dir+'/go-capa.jpg'])}catch(e){console.log('cap',String(e).slice(0,200))}
+await b(`enviar('gotero');1`,1200);
 console.log('antes',x,y,await b(`String(!!esperaColor)+' '+(window.errorGota||'')`));pulsar(x,y);await w(1500);console.log('despues',await b(`String(!!esperaColor)+' '+JSON.stringify(modo.cfg.colores)`));
 const c=await b(`modo.cfg.colores?.[0]`);ok('coge el color de la página',c==='#cfe8ff',c);ok('y lo enseña',await b(`gotero.matches(':popover-open')&&gotero.querySelector('.codigo span').textContent`)==='#CFE8FF');
 await b.foto(dir+'/go2.jpg');
