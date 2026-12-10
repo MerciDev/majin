@@ -242,7 +242,9 @@ define_class!(
 
         #[unsafe(method(webViewDidClose:))]
         fn cerrada(&self, v: &WKWebView) {
-            if self.ivars().id == 0
+            if crate::emergentes::es(self.ivars().id) {
+                let _ = self.ivars().proxy.send_event(Ev::CerrarEmergente(self.ivars().id));
+            } else if self.ivars().id == 0
                 && let Some(w) = v.window()
             {
                 w.close();
@@ -387,6 +389,14 @@ impl Delegado {
             return None;
         };
         let mtm = self.mtm();
+        // Desde una pestaña, encima de ella y con los guiones de Majin; su mensajería es aparte.
+        if d.id != 0 {
+            use objc2::Message;
+            use wry::WebViewBuilderExtMacos;
+            let c = c.retain();
+            unsafe { c.setUserContentController(&WKUserContentController::new(mtm)) };
+            return crate::emergentes::crear(d.id, |b| b.with_webview_configuration(c), |v| super::vista(v));
+        }
         let zona = zona(0.0, ancho.doubleValue().clamp(320.0, 1600.0), alto.doubleValue().clamp(240.0, 1200.0));
         let estilo = NSWindowStyleMask::Titled | NSWindowStyleMask::Closable | NSWindowStyleMask::Miniaturizable | NSWindowStyleMask::Resizable;
         let (ventana, v) = unsafe {

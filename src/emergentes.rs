@@ -1,0 +1,205 @@
+//! Ventanas de inicio de sesión: las que una web abre con tamaño. Las crea Majin, encima de la página
+//! que las pidió y con sus guiones (contraseñas y llaves), para que la web siga unida a ellas.
+use crate::{App, Ev, aviso_web, motor};
+use serde_json::json;
+use std::{
+    cell::RefCell,
+    sync::atomic::{AtomicU32, Ordering},
+};
+use tao::event_loop::EventLoopProxy;
+use wry::{
+    NewWindowFeatures, NewWindowResponse, Rect, WebView, WebViewBuilder,
+    dpi::{LogicalPosition, LogicalSize},
+    raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle, WindowHandle},
+};
+
+/// Sus números van aparte de los de las pestañas (y del 0 de las ventanas sueltas).
+const PRIMERA: u32 = 1 << 30;
+static SIGUIENTE: AtomicU32 = AtomicU32::new(PRIMERA);
+
+pub struct Emergente {
+    pub id: u32,
+    /// La pestaña, u otra emergente, que la abrió.
+    pub de: u32,
+    pub vista: WebView,
+    pub titulo: String,
+}
+
+/// Lo que hace falta para crearlas desde el aviso del motor, que no llega a `App`.
+#[derive(Clone)]
+pub struct Fabrica {
+    pub proxy: EventLoopProxy<Ev>,
+    pub padre: RawWindowHandle,
+    pub con_llave: bool,
+}
+
+thread_local! {
+    static FABRICA: RefCell<Option<Fabrica>> = const { RefCell::new(None) };
+    static NUEVAS: RefCell<Vec<Emergente>> = const { RefCell::new(vec![]) };
+}
+
+struct Padre(RawWindowHandle);
+
+impl HasWindowHandle for Padre {
+    fn window_handle(&self) -> Result<WindowHandle<'_>, HandleError> {
+        // La ventana principal vive lo que la aplicación.
+        Ok(unsafe { WindowHandle::borrow_raw(self.0) })
+    }
+}
+
+pub fn es(id: u32) -> bool {
+    id >= PRIMERA
+}
+
+pub fn preparar(f: Fabrica) {
+    FABRICA.set(Some(f));
+}
+
+/// Lo que responde una página cuando pide otra ventana.
+pub fn pedida(u: String, f: NewWindowFeatures, de: u32, proxy: &EventLoopProxy<Ev>) -> NewWindowResponse {
+    // Las que piden tamaño suelen ser inicios de sesión y necesitan a su página de origen.
+    #[cfg(windows)]
+    if f.size.is_some() {
+        use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_2;
+        use windows::core::Interface;
+        use wry::{WebViewBuilderExtWindows, WebViewExtWindows};
+        let Some(entorno) = f.opener.webview.cast::<ICoreWebView2_2>().ok().and_then(|w| unsafe { w.Environment() }.ok()) else {
+            return NewWindowResponse::Deny;
+        };
+        return crear(de, |b| b.with_environment(entorno), |v| v.webview()).map_or(NewWindowResponse::Deny, |webview| NewWindowResponse::Create { webview });
+    }
+    #[cfg(not(windows))]
+    let _ = (f, de);
+    if u.starts_with("http://") || u.starts_with("https://") {
+        let _ = proxy.send_event(Ev::Abrir(u));
+    }
+    NewWindowResponse::Deny
+}
+
+/// Crea la vista sin dirección (el motor la carga) y se la da a `App` con `Ev::Emergente`.
+pub fn crear<'a, T>(de: u32, ajustar: impl FnOnce(WebViewBuilder<'a>) -> WebViewBuilder<'a>, sacar: impl FnOnce(&WebView) -> T) -> Option<T> {
+    // Se copia: crear la vista atiende otros avisos mientras tanto.
+    let f = FABRICA.with_borrow(|f| f.clone())?;
+    let id = SIGUIENTE.fetch_add(1, Ordering::Relaxed);
+    let (p1, p2, p3) = (f.proxy.clone(), f.proxy.clone(), f.proxy.clone());
+    let v = ajustar(WebViewBuilder::new())
+        .with_bounds(Rect { position: LogicalPosition::new(-20_000.0, 0.0).into(), size: LogicalSize::new(400.0, 500.0).into() })
+        .with_focused(true)
+        .with_initialization_script(include_str!("../ui/enlaces.js"))
+        .with_initialization_script(include_str!("../ui/campos.js").replace("\"ACTIVA\"", if f.con_llave { "true" } else { "false" }))
+        .with_initialization_script(include_str!("../ui/acceso.js"))
+        .with_ipc_handler(move |m| {
+            if let Some(e) = aviso_web(id, &m.uri().to_string(), m.body()) {
+                let _ = p1.send_event(e);
+            }
+        })
+        .with_document_title_changed_handler(move |t| {
+            let _ = p2.send_event(Ev::Titulo(id, t));
+        })
+        .with_new_window_req_handler(move |u, f| pedida(u, f, id, &p3))
+        .build_as_child(&Padre(f.padre))
+        .ok()?;
+    motor::atajos(&v, &f.proxy, false);
+    motor::al_cerrar(&v, id, &f.proxy);
+    motor::vigilar(&v, id, &f.proxy);
+    let r = sacar(&v);
+    NUEVAS.with_borrow_mut(|l| l.push(Emergente { id, de, vista: v, titulo: String::new() }));
+    let _ = f.proxy.send_event(Ev::Emergente(id));
+    Some(r)
+}
+
+impl App {
+    pub fn llega_emergente(&mut self, id: u32) {
+        if let Some(e) = NUEVAS.with_borrow_mut(|l| l.iter().position(|e| e.id == id).map(|i| l.remove(i))) {
+            let _ = e.vista.focus();
+            self.emergentes.push(e);
+        }
+        self.colocar();
+        self.pintar();
+    }
+
+    /// La que se ve: la última abierta desde la pestaña que se está viendo.
+    pub fn delante(&self) -> Option<&Emergente> {
+        if self.completa || self.paso.is_some() {
+            return None;
+        }
+        let mut de = self.activa;
+        let mut arriba = None;
+        while let Some(e) = self.emergentes.iter().rev().find(|e| e.de == de) {
+            de = e.id;
+            arriba = Some(e);
+        }
+        arriba
+    }
+
+    /// Si la página `id` es la que se está viendo.
+    pub fn de_frente(&self, id: u32) -> bool {
+        match self.delante() {
+            Some(e) => e.id == id,
+            None => id == self.activa,
+        }
+    }
+
+    pub fn emergente(&self, id: u32) -> Option<&WebView> {
+        self.emergentes.iter().find(|e| e.id == id).map(|e| &e.vista)
+    }
+
+    pub fn cerrar_emergente(&mut self, id: u32) {
+        let Some(i) = self.emergentes.iter().position(|e| e.id == id) else { return };
+        self.emergentes.remove(i);
+        self.soltar_emergentes(id);
+        self.colocar();
+        self.pintar();
+        if let Some(v) = self.delante().map(|e| &e.vista).or_else(|| self.vista_de(self.activa)) {
+            let _ = v.focus();
+        }
+    }
+
+    /// Se van con quien las abrió, y lo que esperaban de las claves también.
+    fn soltar_emergentes(&mut self, id: u32) {
+        self.olvidar_claves(id);
+        let hijas: Vec<u32> = self.emergentes.iter().filter(|e| e.de == id).map(|e| e.id).collect();
+        self.emergentes.retain(|e| e.de != id);
+        for h in hijas {
+            self.soltar_emergentes(h);
+        }
+    }
+
+    /// Quita las de pestañas que ya no están.
+    pub fn podar_emergentes(&mut self) {
+        let sueltas: Vec<u32> = self.emergentes.iter().filter(|e| self.pos(e.de).is_none() && !self.emergentes.iter().any(|o| o.id == e.de)).map(|e| e.id).collect();
+        for id in sueltas {
+            if let Some(i) = self.emergentes.iter().position(|e| e.id == id) {
+                self.emergentes.remove(i);
+                self.soltar_emergentes(id);
+            }
+        }
+    }
+
+    /// Ocupa el sitio de la página; las demás quedan escondidas hasta que vuelva su pestaña.
+    pub fn colocar_emergentes(&self) {
+        let zona = self.zonas().1;
+        let frente = self.delante().map(|e| e.id);
+        for e in &self.emergentes {
+            let ver = Some(e.id) == frente;
+            if ver {
+                let _ = e.vista.set_bounds(zona);
+            }
+            let _ = e.vista.set_visible(ver);
+        }
+    }
+
+    pub fn titulo_emergente(&mut self, id: u32, t: String) -> bool {
+        let Some(e) = self.emergentes.iter_mut().find(|e| e.id == id) else { return false };
+        e.titulo = t;
+        self.pintar();
+        true
+    }
+
+    pub fn json_emergente(&self) -> serde_json::Value {
+        self.delante().map_or(serde_json::Value::Null, |e| {
+            let url = e.vista.url().unwrap_or_default();
+            json!({"id": e.id, "titulo": e.titulo, "sitio": crate::bloqueo::sitio(&url).unwrap_or(url)})
+        })
+    }
+}

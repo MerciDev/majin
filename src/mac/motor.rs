@@ -412,6 +412,16 @@ pub fn recortar(v: &WebView, _: PhysicalSize<i32>, radio: i32, (izq, der): (i32,
     }
 }
 
+/// Lo avisa el delegado (`webViewDidClose:`).
+pub fn al_cerrar(_: &WebView, _: u32, _: &EventLoopProxy<Ev>) {}
+
+/// Encima de las páginas.
+pub fn subir(v: &WebView) {
+    if let Some(m) = Marco::de(&vista(v)) {
+        m.subir();
+    }
+}
+
 /// Deja la página en su sitio pero sin nada a la vista, para que se pinte sin enseñarse.
 pub fn tapar(v: &WebView) {
     if let Some(m) = Marco::de(&vista(v)) {

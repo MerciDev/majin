@@ -223,7 +223,7 @@ impl App {
         if self.llavero.peticiones.get(&id).is_some_and(|p| p.modal)
             && let Some(p) = self.llavero.peticiones.remove(&id)
         {
-            if let Some(v) = self.vista_de(id).filter(|_| id == self.activa) {
+            if let Some(v) = self.vista_de(id).filter(|_| self.de_frente(id)) {
                 let _ = v.focus();
             }
             self.contestar_acceso(id, p.n, &p.origen, r);
@@ -262,7 +262,7 @@ impl App {
     }
 
     fn usar_acceso(&mut self, uid: &str, cual: &str) {
-        let Some((id, o)) = self.llavero.sitio.take().filter(|(id, _)| *id == self.activa) else { return };
+        let Some((id, o)) = self.llavero.sitio.take().filter(|(id, _)| self.de_frente(*id)) else { return };
         let Some(p) = self.llavero.peticiones.remove(&id).filter(|p| p.origen == o) else { return };
         let d = self.llavero.llave.as_ref().and_then(|k| claves::leer(&self.datos, k).ok());
         let a: Option<Acceso> = d.and_then(|d| d.bw).and_then(|b| b.1.into_iter().find(|e| e.uid == uid)).and_then(|e| e.accesos.into_iter().find(|a| a.id == cual));
@@ -289,7 +289,7 @@ impl App {
 
     /// Abre el menú de cuentas para la pestaña activa; `campo` es dónde está el campo en la página.
     pub fn mostrar_claves(&mut self, id: u32, emisor: Option<&str>, campo: Option<[f64; 4]>) -> bool {
-        if id != self.activa || self.completa || (campo.is_some() && !self.cfg.claves_icono) {
+        if !self.de_frente(id) || self.completa || (campo.is_some() && !self.cfg.claves_icono) {
             return false;
         }
         let Some(v) = self.vista_de(id) else { return false };
@@ -314,10 +314,17 @@ impl App {
 
     /// Dice a las páginas abiertas si deben enseñar la llave en sus campos.
     pub fn avisar_campos(&self) {
-        for p in &self.pestanas {
-            if let Some(v) = &p.vista {
-                let _ = v.evaluate_script(&format!("document.dispatchEvent(new CustomEvent('majin-claves', {{ detail: {} }}))", self.con_llave()));
-            }
+        for v in self.pestanas.iter().filter_map(|p| p.vista.as_ref()).chain(self.emergentes.iter().map(|e| &e.vista)) {
+            let _ = v.evaluate_script(&format!("document.dispatchEvent(new CustomEvent('majin-claves', {{ detail: {} }}))", self.con_llave()));
+        }
+    }
+
+    /// Una página que se va ya no espera nada de las claves.
+    pub fn olvidar_claves(&mut self, id: u32) {
+        self.llavero.peticiones.remove(&id);
+        if self.llavero.sitio.as_ref().is_some_and(|s| s.0 == id) {
+            self.llavero.sitio = None;
+            self.decir_claves(json!({"que": "fuera"}));
         }
     }
 
@@ -326,7 +333,7 @@ impl App {
     }
 
     fn rellenar(&mut self, usuario: &str, clave: &str, nueva: bool) {
-        let Some((id, o)) = self.llavero.sitio.take().filter(|(id, _)| *id == self.activa) else { return };
+        let Some((id, o)) = self.llavero.sitio.take().filter(|(id, _)| self.de_frente(*id)) else { return };
         if let Some(v) = self.vista_de(id) {
             let _ = v.focus();
             motor::rellenar(v, o, json!({"usuario": usuario, "clave": clave, "nueva": nueva}));

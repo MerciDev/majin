@@ -10,7 +10,7 @@ use tao::{
 use webview2_com::{
     AcceleratorKeyPressedEventHandler, HistoryChangedEventHandler, NavigationStartingEventHandler, NavigationCompletedEventHandler, FindStartCompletedHandler, ShowSaveAsUICompletedHandler, CallDevToolsProtocolMethodCompletedHandler, ContainsFullScreenElementChangedEventHandler, DownloadStartingEventHandler,
     IsDocumentPlayingAudioChangedEventHandler, BrowserExtensionEnableCompletedHandler, BrowserExtensionRemoveCompletedHandler, FocusChangedEventHandler,
-    GetFaviconCompletedHandler, ProfileGetBrowserExtensionsCompletedHandler,
+    GetFaviconCompletedHandler, ProfileGetBrowserExtensionsCompletedHandler, WindowCloseRequestedEventHandler,
     Microsoft::Web::WebView2::Win32::*, ProfileAddBrowserExtensionCompletedHandler, take_pwstr,
 };
 use windows::{
@@ -486,6 +486,19 @@ pub fn reproducir(v: &WebView) {
     let guion = "document.getElementById('movie_player')?.playVideo?.()";
     protocolo(v, "Runtime.evaluate", serde_json::json!({"expression": guion, "userGesture": true}));
 }
+
+/// La web de una ventana de inicio de sesión pide cerrarla, o la cierra la página que la abrió.
+pub fn al_cerrar(v: &WebView, id: u32, proxy: &EventLoopProxy<Ev>) {
+    let proxy = proxy.clone();
+    let h = WindowCloseRequestedEventHandler::create(Box::new(move |_, _| {
+        let _ = proxy.send_event(Ev::CerrarEmergente(id));
+        Ok(())
+    }));
+    let _ = unsafe { v.webview().add_WindowCloseRequested(&h, &mut 0) };
+}
+
+/// Ya la sube `recortar`.
+pub fn subir(_: &WebView) {}
 
 /// Como si lo hubiera pulsado el usuario: el cuentagotas de Chromium lo exige.
 pub fn con_gesto(v: &WebView, guion: &str) {

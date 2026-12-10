@@ -12,6 +12,7 @@ mod claves;
 mod config;
 mod cookies;
 mod cuentagotas;
+mod emergentes;
 mod descargas;
 mod espacios;
 #[cfg(windows)]
@@ -103,6 +104,9 @@ pub enum Ev {
     Color(Option<String>),
     /// Cómo va la VPN: conectando, lista, fallo o apagada.
     Vpn(String),
+    /// Ventana de inicio de sesión ya creada, o que su web cierra.
+    Emergente(u32),
+    CerrarEmergente(u32),
     Titulo(u32, String),
     Carga(u32, bool, String),
     /// Empieza a ir a otra página.
@@ -257,6 +261,7 @@ struct App {
     pestanas: Vec<Pestana>,
     descargas: descargas::Descargas,
     ventanita: Option<extensiones::Ventanita>,
+    emergentes: Vec<emergentes::Emergente>,
     barra: Option<WebView>,
     ctx: WebContext,
     ventana: Window,
@@ -357,11 +362,28 @@ impl App {
             }
             motor::colocar(v, w);
         }
+        self.colocar_emergentes();
         self.recortar();
     }
 
     /// Redondea la página y descubre la barra que tiene debajo.
     fn recortar(&self) {
+        self.recortar_pagina();
+        // La ventana de inicio de sesión, encima y con la misma forma.
+        let Some(e) = self.delante() else { return };
+        let escala = self.ventana.scale_factor();
+        let w = self.zonas().1;
+        let radio = (self.cfg.radio * escala) as i32;
+        let tapa = !(self.barra_fija() && self.apertura >= 1.0);
+        let corte = if tapa { (self.apertura * (self.cfg.lado() - MARGEN) * escala) as i32 } else { 0 };
+        let origen = w.position.to_logical::<f64>(escala);
+        let [x, y, ancho, alto] = self.menu;
+        let hueco = (self.menu_apertura > 0.0).then(|| [x - origen.x, y - origen.y, ancho, alto * self.menu_apertura, 12.0].map(|n| (n * escala).round() as i32));
+        motor::recortar(&e.vista, w.size.to_physical::<i32>(escala), radio, if self.cfg.derecha { (0, corte) } else { (corte, 0) }, hueco, (0, 0));
+        motor::subir(&e.vista);
+    }
+
+    fn recortar_pagina(&self) {
         let w = self.zonas().1;
         let saliente = self.paso.as_ref().and_then(|p| self.vista_de(p.sale));
         if let Some(v) = self.vista_de(self.activa).or(saliente) {
@@ -498,16 +520,7 @@ impl App {
             .with_on_page_load_handler(move |e, u| {
                 let _ = p3.send_event(Ev::Carga(id, matches!(e, PageLoadEvent::Started), u));
             })
-            .with_new_window_req_handler(move |u, f| {
-                // Las ventanas con tamaño suelen ser inicios de sesión y necesitan a su página de origen.
-                if f.size.is_some() {
-                    return NewWindowResponse::Allow;
-                }
-                if u.starts_with("http://") || u.starts_with("https://") {
-                    let _ = p4.send_event(Ev::Abrir(u));
-                }
-                NewWindowResponse::Deny
-            })
+            .with_new_window_req_handler(move |u, f| emergentes::pedida(u, f, id, &p4))
             .with_initialization_script(youtube::guion(&self.cfg, Video::leer(url).filter(|_| quieto), fondo));
         if self.cfg.yt_sin_anuncios {
             b = b.with_initialization_script(youtube::SIN_ANUNCIOS);
@@ -1163,6 +1176,10 @@ impl App {
 
     fn pintar(&mut self) {
         self.decir_sitios();
+        self.podar_emergentes();
+        if let Ok(h) = wry::raw_window_handle::HasWindowHandle::window_handle(&self.ventana) {
+            emergentes::preparar(emergentes::Fabrica { proxy: self.proxy.clone(), padre: h.as_raw(), con_llave: self.con_llave() });
+        }
         cuentagotas::poner(&self.cfg.cuentagotas_atajo);
         vpn::elegir(&self.cfg.vpn_salida);
         let lista: Vec<Value> = self
@@ -1183,6 +1200,7 @@ impl App {
         let medio = self.json_medio();
         let estado = json!({
             "medio": medio,
+            "emergente": self.json_emergente(),
             "claves": self.json_claves(),
             "ruta": self.pos(self.activa).map(|i| self.pestanas[i].ruta.json()),
             "espacios": espacios, "espacio": self.espacio, "carpetas": carpetas,
@@ -1276,6 +1294,7 @@ impl App {
             "lateral" => self.atajo(Atajo::Barra),
             "cuentagotas" => self.muestrear(),
             "gotero" => self.cuentagotas(),
+            "emergente_cerrar" => self.cerrar_emergente(id),
             "ajuste" => self.ajustar(&m["valores"], m["pantalla"].as_str()),
             "ajustes" => self.abrir_interna(AJUSTES),
             "procesos" if m["que"] == "ver" => self.pedir_procesos(),
@@ -1370,7 +1389,10 @@ impl App {
         self.ajustes_al_dia();
         match a {
             Atajo::Nueva => self.abrir_buscador(),
-            Atajo::Cerrar => self.cerrar_o_descargar(self.activa),
+            Atajo::Cerrar => match self.delante().map(|e| e.id) {
+                Some(e) => self.cerrar_emergente(e),
+                None => self.cerrar_o_descargar(self.activa),
+            },
             Atajo::Ajustes => self.abrir_interna(AJUSTES),
             Atajo::Reabrir => self.reabrir(),
             Atajo::Completa => self.pantalla_completa(self.ventana.fullscreen().is_none(), true),
@@ -1394,6 +1416,8 @@ impl App {
         match e {
             Ev::Ui(t) => self.orden(&t),
             Ev::Color(c) => self.llega_color(c),
+            Ev::Emergente(id) => self.llega_emergente(id),
+            Ev::CerrarEmergente(id) => self.cerrar_emergente(id),
             Ev::Vpn(e) => {
                 if let Some(b) = &self.barra {
                     let _ = b.evaluate_script(&format!("window.estadoVpn && estadoVpn({})", json!(e)));
@@ -1461,7 +1485,9 @@ impl App {
                 }
             }
             Ev::Titulo(id, t) => {
-                if let Some(i) = self.pos(id) {
+                if emergentes::es(id) {
+                    self.titulo_emergente(id, t);
+                } else if let Some(i) = self.pos(id) {
                     self.pestanas[i].titulo = t;
                     self.guardar = true;
                     if let Some(v) = &self.pestanas[i].vista {
@@ -1564,6 +1590,7 @@ fn main() {
         descargas: Default::default(),
         pestanas: vec![],
         ventanita: None,
+        emergentes: vec![],
         barra: None,
         ctx: WebContext::new(Some(op.datos.join("perfil"))),
         ventana,

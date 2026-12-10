@@ -149,7 +149,7 @@ impl App {
 
     /// La página de una pestaña, si ya se puede enseñar.
     pub fn vista_de(&self, id: u32) -> Option<&wry::WebView> {
-        self.pos(id).filter(|i| self.pestanas[*i].lista).and_then(|i| self.pestanas[i].vista.as_ref())
+        self.pos(id).filter(|i| self.pestanas[*i].lista).and_then(|i| self.pestanas[i].vista.as_ref()).or_else(|| self.emergente(id))
     }
 }
 

@@ -51,6 +51,7 @@ ir "http://localhost:8123/a" 3; foto 11-botones
 raton 270 190; foto 12-aviso; teclas 'key code 36'; sleep 1
 raton 327 190; foto 13-ventana 3; orden w
 foto 13-tras-cerrar
+echo "ipc en /b: $(grep -c 'ipc=object' "$p/web.txt") (2 = también la emergente)"
 orden ,; raton 340 262; foto 14-claves; orden w
 raton 80 215; raton 500 600; orden +; orden +; foto 14-zoom; orden 0; orden r
 orden n; foto 15-otra-ventana 4
