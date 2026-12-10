@@ -4,15 +4,9 @@
 //! otra vez por el PIN y por la cuenta de Windows: un PIN es corto y por sí solo se adivinaría.
 use argon2::{Algorithm, Argon2, Params, Version};
 use chacha20poly1305::{KeyInit, XChaCha20Poly1305, XNonce, aead::{Aead, Payload}};
-use crate::{acceso::Acceso, bitwarden::Sesion};
+use crate::{acceso::Acceso, bitwarden::Sesion, sistema::{self, cuenta}};
 use serde_json::{Value, json};
 use std::{fs, io::Write, path::{Path, PathBuf}};
-use windows::Win32::{
-    Foundation::{HLOCAL, LocalFree},
-    Security::Cryptography::{
-        BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom, CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CryptProtectData, CryptUnprotectData,
-    },
-};
 use zeroize::Zeroizing;
 
 pub type Secreto = Zeroizing<String>;
@@ -90,7 +84,7 @@ fn escribir(datos: &Path, v: &Value) -> Result<(), Fallo> {
 pub fn azar<const N: usize>() -> [u8; N] {
     let mut b = [0; N];
     // Sin azar de verdad no se puede seguir.
-    unsafe { BCryptGenRandom(None, &mut b, BCRYPT_USE_SYSTEM_PREFERRED_RNG) }.ok().expect("azar");
+    sistema::azar(&mut b).expect("azar");
     b
 }
 
@@ -127,22 +121,6 @@ fn como_llave(d: &[u8]) -> Option<Llave> {
     let mut k = Llave::default();
     (d.len() == 32).then(|| k.copy_from_slice(d))?;
     Some(k)
-}
-
-/// Cifra o descifra con la cuenta de Windows: fuera de ella no se puede leer.
-fn cuenta(d: &[u8], proteger: bool) -> Option<Vec<u8>> {
-    let e = CRYPT_INTEGER_BLOB { cbData: d.len() as u32, pbData: d.as_ptr() as *mut u8 };
-    let mut s = CRYPT_INTEGER_BLOB::default();
-    unsafe {
-        if proteger {
-            CryptProtectData(&e, None, None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut s).ok()?;
-        } else {
-            CryptUnprotectData(&e, None, None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut s).ok()?;
-        }
-        let v = std::slice::from_raw_parts(s.pbData, s.cbData as usize).to_vec();
-        LocalFree(Some(HLOCAL(s.pbData as _)));
-        Some(v)
-    }
 }
 
 fn envolver(maestra: &str, llave: &Llave) -> Result<Value, Fallo> {

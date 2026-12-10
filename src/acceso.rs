@@ -1,11 +1,8 @@
 //! Claves de acceso (WebAuthn) guardadas en Bitwarden: comprueba la web y firma. La clave privada no sale de aquí.
-use crate::claves::Secreto;
+use crate::{claves::Secreto, sistema};
 use base64ct::{Base64UrlUnpadded, Encoding};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use windows::Win32::Security::Cryptography::{
-    BCRYPT_ECCPRIVATE_BLOB, BCRYPT_ECDSA_P256_ALG_HANDLE, BCRYPT_ECDSA_PRIVATE_P256_MAGIC, BCRYPT_FLAGS, BCRYPT_KEY_HANDLE, BCryptDestroyKey, BCryptImportKeyPair, BCryptSignHash,
-};
 use zeroize::Zeroizing;
 
 /// Presencia y verificación del usuario (la caja se abre con contraseña o PIN), y clave con copia en la nube.
@@ -130,7 +127,7 @@ fn partes(pkcs8: &[u8]) -> Option<Zeroizing<[u8; 96]>> {
     let (0x04, secreto, mut resto) = der(d)? else { return None };
     let mut r = Zeroizing::new([0; 96]);
     (secreto.len() == 32).then(|| r[64..].copy_from_slice(secreto))?;
-    // La parte pública es opcional; con ceros, Windows la calcula.
+    // La parte pública es opcional; con ceros, la calcula el sistema.
     while let Some((etiqueta, c, sigue)) = der(resto) {
         if etiqueta == 0xa1
             && let Some((0x03, [0, 4, punto @ ..], _)) = der(c)
@@ -144,18 +141,7 @@ fn partes(pkcs8: &[u8]) -> Option<Zeroizing<[u8; 96]>> {
 }
 
 fn firmar(pkcs8: &[u8], resumen: &[u8]) -> Option<Vec<u8>> {
-    let mut clave = Zeroizing::new(Vec::with_capacity(104));
-    clave.extend(BCRYPT_ECDSA_PRIVATE_P256_MAGIC.to_le_bytes());
-    clave.extend(32u32.to_le_bytes());
-    clave.extend_from_slice(&*partes(pkcs8)?);
-    let (mut k, mut firma, mut n) = (BCRYPT_KEY_HANDLE::default(), [0; 64], 0);
-    let bien = unsafe {
-        BCryptImportKeyPair(BCRYPT_ECDSA_P256_ALG_HANDLE, None, BCRYPT_ECCPRIVATE_BLOB, &mut k, &clave, 0).ok().ok()?;
-        let r = BCryptSignHash(k, None, resumen, Some(&mut firma), &mut n, BCRYPT_FLAGS(0));
-        let _ = BCryptDestroyKey(k);
-        r.is_ok() && n == 64
-    };
-    bien.then(|| {
+    sistema::firmar_p256(&*partes(pkcs8)?, resumen).map(|firma| {
         let numero = |t: &[u8]| {
             let t = &t[t.iter().position(|b| *b != 0).unwrap_or(31)..];
             // Sin un cero delante se leería como negativo.
@@ -173,7 +159,6 @@ fn firmar(pkcs8: &[u8], resumen: &[u8]) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use windows::Win32::Security::Cryptography::{BCRYPT_ECCPUBLIC_BLOB, BCRYPT_ECDSA_PUBLIC_P256_MAGIC, BCryptVerifySignature};
 
     // Clave creada para esta prueba con Node; no es de nadie.
     const LLAVE: &str = "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg-6JURAX-45vxTDjdh2txVyBOntBt4G7143CiWmf9yLWhRANCAASfp92Q-W_5UlEQvYYoyxKpk7JO-UhcF63ZUPPk0YCAca5mLb3jIw4e8Sjn956nBClOhe7vEhH3hQnrdtV0ptgu";
@@ -188,12 +173,7 @@ mod tests {
             [vec![0; 32 - n.len()], n.to_vec()].concat()
         };
         let [x, y] = PUBLICA.map(|t| de64(t).unwrap());
-        let clave = [&BCRYPT_ECDSA_PUBLIC_P256_MAGIC.to_le_bytes()[..], &32u32.to_le_bytes(), &x, &y].concat();
-        let mut k = BCRYPT_KEY_HANDLE::default();
-        unsafe {
-            BCryptImportKeyPair(BCRYPT_ECDSA_P256_ALG_HANDLE, None, BCRYPT_ECCPUBLIC_BLOB, &mut k, &clave, 0).ok().unwrap();
-            BCryptVerifySignature(k, None, resumen, &[fijo(r), fijo(s)].concat(), BCRYPT_FLAGS(0)).is_ok()
-        }
+        sistema::verificar_p256(&[x, y].concat(), resumen, &[fijo(r), fijo(s)].concat())
     }
 
     #[test]

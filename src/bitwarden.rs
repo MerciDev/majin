@@ -6,7 +6,6 @@ use base64ct::{Base64, Base64UrlUnpadded, Encoding};
 use hmac::{Hmac, Mac};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use windows::Win32::System::SystemInformation::GetSystemTime;
 use zeroize::Zeroizing;
 
 /// Cifrado (32) y autenticación (32).
@@ -358,12 +357,25 @@ fn cambiada(p: &Par, c: &Value, x: &Cambio, ahora: &str) -> Option<Value> {
     Some(r)
 }
 
+/// Fecha en formato ISO, en hora universal, a partir de los milisegundos desde 1970.
+fn fecha(ms: u64) -> String {
+    let (s, dias) = (ms / 1000 % 86400, ms / 86_400_000 + 719_468);
+    // Años que empiezan en marzo: el día de más queda al final.
+    let era = dias / 146_097;
+    let d = dias % 146_097;
+    let a = (d - d / 1460 + d / 36_524 - d / 146_096) / 365;
+    let d = d - (365 * a + a / 4 - a / 100);
+    let m = (5 * d + 2) / 153;
+    let (dia, mes) = (d - (153 * m + 2) / 5 + 1, if m < 10 { m + 3 } else { m - 9 });
+    let ano = era * 400 + a + (mes <= 2) as u64;
+    format!("{ano:04}-{mes:02}-{dia:02}T{:02}:{:02}:{:02}.{:03}Z", s / 3600, s / 60 % 60, s % 60, ms % 1000)
+}
+
 fn guardar_cambio(s: &Sesion, p: &Par, pase: &str, x: &Cambio) -> Option<()> {
     let id = x.uid.strip_prefix("bw:").filter(|i| !i.is_empty() && i.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-'))?;
     let url = direccion(&s.servidor, "api", &format!("/ciphers/{id}"));
     let (200, c) = pedir(&url, None, &[("Authorization", pase)]).ok()? else { return None };
-    let t = unsafe { GetSystemTime() };
-    let ahora = format!("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:03}Z", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, t.wMilliseconds);
+    let ahora = fecha(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.as_millis() as u64);
     let m = cambiada(p, &c, x, &ahora)?.to_string();
     (pedir_con("PUT", &url, Some((JSON, m.as_bytes())), &[("Authorization", pase)]).ok()?.0 == 200).then_some(())
 }
@@ -440,6 +452,14 @@ mod tests {
         let i = t.find('|').unwrap() + 1;
         let otra = if &t[i..=i] == "A" { "B" } else { "A" };
         assert!(descifrar(&p, &format!("{}{otra}{}", &t[..i], &t[i + 1..])).is_none());
+    }
+
+    #[test]
+    fn fechas() {
+        assert_eq!(fecha(0), "1970-01-01T00:00:00.000Z");
+        assert_eq!(fecha(951_782_400_000), "2000-02-29T00:00:00.000Z");
+        assert_eq!(fecha(1_798_761_599_999), "2026-12-31T23:59:59.999Z");
+        assert_eq!(fecha(1_709_251_200_000), "2024-03-01T00:00:00.000Z");
     }
 
     #[test]

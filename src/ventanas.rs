@@ -1,10 +1,9 @@
 //! Varias ventanas a la vez: cada una es un proceso con el mismo perfil y los mismos ajustes.
-use crate::{App, config};
+use crate::{App, config, sistema};
 use serde_json::{Value, json};
 use std::{
-    fs::{self, File, OpenOptions},
+    fs::{self, File},
     io::{Seek, Write},
-    os::windows::fs::OpenOptionsExt,
     path::Path,
     time::SystemTime,
 };
@@ -28,17 +27,16 @@ impl Otras {
 /// El archivo se queda abierto mientras viva la ventana; así se sabe si hay otra.
 pub fn motor_comun(datos: &Path, mio: Value) -> (Value, Option<File>) {
     let ruta = datos.join("motor.json");
-    let sola = OpenOptions::new().write(true).create(true).truncate(true).share_mode(0).open(&ruta);
-    if let Ok(mut f) = sola {
-        let _ = f.write_all(mio.to_string().as_bytes());
+    if let Some(mut f) = sistema::abrir_solo(&ruta) {
+        let _ = f.set_len(0).and_then(|_| f.write_all(mio.to_string().as_bytes()));
     }
-    let abierto = File::open(&ruta).ok();
+    let abierto = sistema::compartir(&ruta);
     let v = config::leer_json(&ruta);
     (if v.is_object() { v } else { mio }, abierto)
 }
 
 fn avisos(datos: &Path) -> impl Iterator<Item = fs::DirEntry> {
-    fs::read_dir(datos.join("ventanas")).into_iter().flatten().flatten()
+    fs::read_dir(datos.join("ventanas")).into_iter().flatten().flatten().filter(|a| sistema::aviso_vigente(&a.path()))
 }
 
 /// Sitios abiertos en las ventanas que no son la de la sesión.
@@ -65,11 +63,7 @@ impl App {
         if self.otras.aviso.is_none() {
             let dir = self.datos.join("ventanas");
             let _ = fs::create_dir_all(&dir);
-            // Windows lo borra al cerrarse el proceso, aunque sea de golpe.
-            const BORRAR_AL_CERRAR: u32 = 0x0400_0000;
-            let mut o = OpenOptions::new();
-            o.write(true).create(true).truncate(true).access_mode(0x4001_0000).custom_flags(BORRAR_AL_CERRAR);
-            self.otras.aviso = o.open(dir.join(format!("{}.txt", std::process::id()))).ok();
+            self.otras.aviso = sistema::abrir_aviso(&dir.join(format!("{}.txt", std::process::id())));
         }
         if let Some(f) = &mut self.otras.aviso {
             let _ = f.set_len(0).and_then(|_| f.rewind()).and_then(|_| f.write_all(sitios.join("\n").as_bytes()));

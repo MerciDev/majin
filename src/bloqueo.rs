@@ -1,14 +1,15 @@
 //! Bloqueador: una extensión con reglas que aplica el propio motor y un guion que cierra los huecos.
+#[cfg(not(target_os = "macos"))]
 use serde_json::json;
 use std::{
     fs,
     path::{Path, PathBuf},
 };
 
-const REGLAS: &str = include_str!("../bloqueo/reglas.json");
-const OCULTAR: &str = include_str!("../bloqueo/ocultar.css");
+pub const REGLAS: &str = include_str!("../bloqueo/reglas.json");
+pub const OCULTAR: &str = include_str!("../bloqueo/ocultar.css");
 pub const NOMBRE: &str = "Bloqueador";
-const VERSION: &str = include_str!("../bloqueo/version.txt");
+pub const VERSION: &str = include_str!("../bloqueo/version.txt");
 
 fn marca(datos: &Path) -> PathBuf {
     datos.join("perfil").join("bloqueo.txt")
@@ -18,7 +19,14 @@ fn firma(sin_bloqueo: &[String]) -> String {
     format!("{VERSION} huecos3 {}", sin_bloqueo.join(" "))
 }
 
+/// WebKit guarda sus listas aparte: hay que pedírselas en cada arranque.
+#[cfg(target_os = "macos")]
+pub fn preparar(datos: &Path, _: &[String]) -> Option<PathBuf> {
+    Some(datos.into())
+}
+
 /// Escribe la extensión y devuelve su carpeta si hay que instalarla o actualizarla.
+#[cfg(not(target_os = "macos"))]
 pub fn preparar(datos: &Path, sin_bloqueo: &[String]) -> Option<PathBuf> {
     let dir = datos.join("bloqueo");
     if fs::read_to_string(marca(datos)).is_ok_and(|m| m == firma(sin_bloqueo)) && dir.join("manifest.json").exists() {

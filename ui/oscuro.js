@@ -12,6 +12,13 @@
     if (!document.body) return;
     const puntos = [[.5, .02], [.5, .5], [.02, .5], [.98, .9], [.3, .8]].map(([x, y]) => fondo(document.elementFromPoint(innerWidth * x, innerHeight * y) || document.body));
     if (puntos.filter(l => l < 80).length > 2) document.documentElement.style.colorScheme = 'dark';
+    // WebKit no oscurece las webs por su cuenta: se les da la vuelta a los colores.
+    else if (window.webkit?.messageHandlers?.ipc && document.readyState === 'complete' && !document.adoptedStyleSheets.some(h => h.majin)) {
+      const h = new CSSStyleSheet();
+      h.majin = true;
+      h.replaceSync('html { background: #fff !important; filter: invert(.91) hue-rotate(180deg) !important; } :is(img, video, picture, canvas, iframe, embed, object, [style*="background-image"]):not(picture *) { filter: invert(1) hue-rotate(180deg) !important; }');
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, h];
+    }
   };
   mirar();
   if (document.readyState === 'complete') return;

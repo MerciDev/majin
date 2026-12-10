@@ -1,0 +1,11 @@
+body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; }
+#borde, #sitio :is(#instalar, #rejilla), #sitio h3:has(#gestionar) { display: none; }
+/* Botones de la ventana, como los de macOS. */
+.luces { gap: 8px; align-items: center; margin: 0 8px 0 4px; }
+.luces button { flex: none !important; width: 12px; height: 12px; border-radius: 50%; opacity: 1; color: rgb(0 0 0 / .6); }
+.luces svg { width: 10px; height: 10px; stroke-width: 3; opacity: 0; }
+.luces:hover svg { opacity: 1; }
+.luces [data-op=salir], #salir:hover { background: #ff5f57; }
+.luces [data-op=minimizar] { background: #febc2e; }
+.luces [data-op=maximizar] { background: #28c840; }
+header > nav:first-child { align-items: center; }

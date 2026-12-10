@@ -1,0 +1,155 @@
+//! Lo que cada sistema hace a su manera: azar, cifrado con la cuenta, firmas, archivos entre ventanas y monitores.
+use crate::pantallas::Monitor;
+use std::{
+    fs::{File, OpenOptions},
+    os::windows::fs::OpenOptionsExt,
+    path::{Path, PathBuf},
+};
+use windows::Win32::{
+    Devices::Display::{
+        DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME, DISPLAYCONFIG_DEVICE_INFO_HEADER, DISPLAYCONFIG_MODE_INFO, DISPLAYCONFIG_PATH_INFO,
+        DISPLAYCONFIG_SOURCE_DEVICE_NAME, DISPLAYCONFIG_TARGET_DEVICE_NAME, DisplayConfigGetDeviceInfo, GetDisplayConfigBufferSizes, QDC_ONLY_ACTIVE_PATHS, QueryDisplayConfig,
+    },
+    Foundation::{ERROR_SUCCESS, HLOCAL, LocalFree},
+    Security::Cryptography::{
+        BCRYPT_ECCPRIVATE_BLOB, BCRYPT_ECDSA_P256_ALG_HANDLE, BCRYPT_ECDSA_PRIVATE_P256_MAGIC, BCRYPT_FLAGS, BCRYPT_KEY_HANDLE, BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptDestroyKey,
+        BCryptGenRandom, BCryptImportKeyPair, BCryptSignHash, CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CryptProtectData, CryptUnprotectData,
+    },
+};
+use zeroize::Zeroizing;
+
+/// Junto al programa, para poder llevarlo todo en una carpeta.
+pub fn carpeta_datos() -> Option<PathBuf> {
+    std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("datos")))
+}
+
+pub fn azar(b: &mut [u8]) -> Option<()> {
+    unsafe { BCryptGenRandom(None, b, BCRYPT_USE_SYSTEM_PREFERRED_RNG) }.is_ok().then_some(())
+}
+
+/// Cifra o descifra con la cuenta de Windows: fuera de ella no se puede leer.
+pub fn cuenta(d: &[u8], proteger: bool) -> Option<Vec<u8>> {
+    let e = CRYPT_INTEGER_BLOB { cbData: d.len() as u32, pbData: d.as_ptr() as *mut u8 };
+    let mut s = CRYPT_INTEGER_BLOB::default();
+    unsafe {
+        if proteger {
+            CryptProtectData(&e, None, None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut s).ok()?;
+        } else {
+            CryptUnprotectData(&e, None, None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut s).ok()?;
+        }
+        let v = std::slice::from_raw_parts(s.pbData, s.cbData as usize).to_vec();
+        LocalFree(Some(HLOCAL(s.pbData as _)));
+        Some(v)
+    }
+}
+
+/// Firma un resumen con X, Y y el número secreto; devuelve r y s.
+pub fn firmar_p256(partes: &[u8; 96], resumen: &[u8]) -> Option<[u8; 64]> {
+    let mut clave = Zeroizing::new(Vec::with_capacity(104));
+    clave.extend(BCRYPT_ECDSA_PRIVATE_P256_MAGIC.to_le_bytes());
+    clave.extend(32u32.to_le_bytes());
+    clave.extend_from_slice(partes);
+    let (mut k, mut firma, mut n) = (BCRYPT_KEY_HANDLE::default(), [0; 64], 0);
+    let bien = unsafe {
+        BCryptImportKeyPair(BCRYPT_ECDSA_P256_ALG_HANDLE, None, BCRYPT_ECCPRIVATE_BLOB, &mut k, &clave, 0).ok().ok()?;
+        let r = BCryptSignHash(k, None, resumen, Some(&mut firma), &mut n, BCRYPT_FLAGS(0));
+        let _ = BCryptDestroyKey(k);
+        r.is_ok() && n == 64
+    };
+    bien.then_some(firma)
+}
+
+#[cfg(test)]
+pub fn verificar_p256(publica: &[u8], resumen: &[u8], firma: &[u8]) -> bool {
+    use windows::Win32::Security::Cryptography::{BCRYPT_ECCPUBLIC_BLOB, BCRYPT_ECDSA_PUBLIC_P256_MAGIC, BCryptVerifySignature};
+    let clave = [&BCRYPT_ECDSA_PUBLIC_P256_MAGIC.to_le_bytes()[..], &32u32.to_le_bytes(), publica].concat();
+    let mut k = BCRYPT_KEY_HANDLE::default();
+    unsafe {
+        BCryptImportKeyPair(BCRYPT_ECDSA_P256_ALG_HANDLE, None, BCRYPT_ECCPUBLIC_BLOB, &mut k, &clave, 0).ok().unwrap();
+        BCryptVerifySignature(k, None, resumen, firma, BCRYPT_FLAGS(0)).is_ok()
+    }
+}
+
+/// Abre un archivo si nadie más lo tiene abierto.
+pub fn abrir_solo(ruta: &Path) -> Option<File> {
+    OpenOptions::new().write(true).create(true).truncate(false).share_mode(0).open(ruta).ok()
+}
+
+/// Lo mantiene abierto a la vez que otras ventanas.
+pub fn compartir(ruta: &Path) -> Option<File> {
+    File::open(ruta).ok()
+}
+
+/// Windows lo borra al cerrarse el proceso, aunque sea de golpe.
+pub fn abrir_aviso(ruta: &Path) -> Option<File> {
+    const BORRAR_AL_CERRAR: u32 = 0x0400_0000;
+    OpenOptions::new().write(true).create(true).truncate(true).access_mode(0x4001_0000).custom_flags(BORRAR_AL_CERRAR).open(ruta).ok()
+}
+
+pub fn aviso_vigente(_: &Path) -> bool {
+    true
+}
+
+fn texto(t: &[u16]) -> String {
+    String::from_utf16_lossy(&t[..t.iter().position(|c| *c == 0).unwrap_or(t.len())])
+}
+
+/// El número de la salida cambia al reconectar; la ruta del monitor, no.
+fn identificar(ruta: &str, salida: &str) -> String {
+    let partes: Vec<_> = ruta.split('#').collect();
+    if partes.len() > 2 { partes[1..3].join("#") } else { salida.into() }
+}
+
+pub fn monitores() -> Vec<Monitor> {
+    let (mut n, mut m) = (0, 0);
+    let mut lista: Vec<Monitor> = vec![];
+    unsafe {
+        if GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &mut n, &mut m) != ERROR_SUCCESS {
+            return lista;
+        }
+        let mut rutas = vec![DISPLAYCONFIG_PATH_INFO::default(); n as usize];
+        let mut modos = vec![DISPLAYCONFIG_MODE_INFO::default(); m as usize];
+        if QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &mut n, rutas.as_mut_ptr(), &mut m, modos.as_mut_ptr(), None) != ERROR_SUCCESS {
+            return lista;
+        }
+        for r in &rutas[..n as usize] {
+            let mut o = DISPLAYCONFIG_SOURCE_DEVICE_NAME {
+                header: DISPLAYCONFIG_DEVICE_INFO_HEADER {
+                    r#type: DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME,
+                    size: size_of::<DISPLAYCONFIG_SOURCE_DEVICE_NAME>() as u32,
+                    adapterId: r.sourceInfo.adapterId,
+                    id: r.sourceInfo.id,
+                },
+                ..Default::default()
+            };
+            let mut d = DISPLAYCONFIG_TARGET_DEVICE_NAME {
+                header: DISPLAYCONFIG_DEVICE_INFO_HEADER {
+                    r#type: DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME,
+                    size: size_of::<DISPLAYCONFIG_TARGET_DEVICE_NAME>() as u32,
+                    adapterId: r.targetInfo.adapterId,
+                    id: r.targetInfo.id,
+                },
+                ..Default::default()
+            };
+            if DisplayConfigGetDeviceInfo((&raw mut o).cast()) != 0 || DisplayConfigGetDeviceInfo((&raw mut d).cast()) != 0 {
+                continue;
+            }
+            let salida = texto(&o.viewGdiDeviceName);
+            // Las duplicadas comparten salida: cuentan como una.
+            if !lista.iter().any(|m| m.salida == salida) {
+                lista.push(Monitor { id: identificar(&texto(&d.monitorDevicePath), &salida), nombre: texto(&d.monitorFriendlyDeviceName), salida });
+            }
+        }
+    }
+    lista
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn identificador_estable() {
+        let r = r"\\?\DISPLAY#GSM5B7F#5&2a1&0&UID4353#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}";
+        assert_eq!(super::identificar(r, r"\\.\DISPLAY1"), "GSM5B7F#5&2a1&0&UID4353");
+        assert_eq!(super::identificar("", r"\\.\DISPLAY1"), r"\\.\DISPLAY1");
+    }
+}

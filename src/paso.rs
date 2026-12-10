@@ -1,7 +1,6 @@
 //! Paso animado de una página a otra: en vertical entre pestañas y en horizontal entre espacios.
 use crate::{App, Ev, MARGEN, bloqueo, motor};
 use std::time::{Duration, Instant};
-use wry::{MemoryUsageLevel, WebViewExtWindows};
 
 /// Avisa cuando la página ya se ha vuelto a dibujar.
 pub const FOTOGRAMA: &str = "requestAnimationFrame(() => requestAnimationFrame(() => window.ipc && window.ipc.postMessage('fotograma')))";
@@ -106,7 +105,7 @@ impl App {
     fn esconder(&self, i: usize) {
         if let Some(v) = &self.pestanas[i].vista {
             let _ = v.set_visible(false);
-            let _ = v.set_memory_usage_level(MemoryUsageLevel::Low);
+            motor::descansar(v, true);
         }
     }
 

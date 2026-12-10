@@ -2,7 +2,11 @@
 use crate::{Atajo, Ev, cookies::Cookie};
 use std::path::PathBuf;
 use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
-use tao::event_loop::EventLoopProxy;
+use tao::{
+    event_loop::EventLoopProxy,
+    platform::windows::{IconExtWindows, WindowBuilderExtWindows, WindowExtWindows},
+    window::{Icon, Window, WindowBuilder},
+};
 use webview2_com::{
     AcceleratorKeyPressedEventHandler, HistoryChangedEventHandler, NavigationStartingEventHandler, NavigationCompletedEventHandler, FindStartCompletedHandler, ShowSaveAsUICompletedHandler, CallDevToolsProtocolMethodCompletedHandler, ContainsFullScreenElementChangedEventHandler, DownloadStartingEventHandler,
     IsDocumentPlayingAudioChangedEventHandler, BrowserExtensionEnableCompletedHandler, BrowserExtensionRemoveCompletedHandler, FocusChangedEventHandler,
@@ -11,7 +15,7 @@ use webview2_com::{
 };
 use windows::{
     Win32::{
-        Foundation::{CloseHandle, HANDLE, HWND, LPARAM, WPARAM},
+        Foundation::{CloseHandle, HANDLE, HWND},
         Graphics::{
             Dwm::{
                 DWMWA_SYSTEMBACKDROP_TYPE, DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE,
@@ -35,15 +39,49 @@ use windows::{
             SHGetKnownFolderPath, SIGDN_FILESYSPATH,
         },
         UI::WindowsAndMessaging::{
-            GA_ROOT, GetAncestor, GetCursorPos, WindowFromPoint, HWND_TOP, PostMessageW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER, SWP_NOSIZE, SetWindowPos, WM_CLOSE,
+            GA_ROOT, GetAncestor, GetCursorPos, WindowFromPoint, HWND_TOP, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER, SWP_NOSIZE, SetWindowPos,
         },
     },
     core::{BOOL, HSTRING, Interface, PWSTR, Result},
 };
-use wry::{WebView, WebViewExtWindows, dpi::PhysicalSize};
+use wry::{MemoryUsageLevel, WebView, WebViewBuilder, WebViewBuilderExtWindows, WebViewExtWindows, dpi::PhysicalSize};
+
+/// Iguales para todas las vistas: WebView2 no admite argumentos distintos en la misma carpeta.
+/// Sustituyen a los de wry, que desactivan SmartScreen. Las pestañas de un mismo sitio comparten proceso.
+const ARGS: &str = "--process-per-site --disable-features=msWebOOUI,msPdfOOUI";
+
+pub fn argumentos(comun: &serde_json::Value, _: &std::path::Path) -> String {
+    let gpu = if comun["gpu"] == false { " --disable-gpu" } else { "" };
+    format!("{ARGS} --mse-video-buffer-size-limit-mb={}{gpu}", comun["reserva_mb"])
+}
+
+pub fn para_ventana(b: WindowBuilder) -> WindowBuilder {
+    b.with_window_icon(Icon::from_resource(1, None).ok()).with_decorations(false).with_undecorated_shadow(true)
+}
+
+pub fn para_barra<'a>(b: WebViewBuilder<'a>, args: &str) -> WebViewBuilder<'a> {
+    b.with_additional_browser_args(args).with_browser_extensions_enabled(true).with_default_context_menus(false)
+}
+
+pub fn para_pagina<'a>(b: WebViewBuilder<'a>, args: &str, _: u32, _: &EventLoopProxy<Ev>) -> WebViewBuilder<'a> {
+    b.with_additional_browser_args(args).with_browser_extensions_enabled(true)
+}
+
+/// Una página oculta puede soltar memoria.
+pub fn descansar(v: &WebView, si: bool) {
+    let _ = v.set_memory_usage_level(if si { MemoryUsageLevel::Low } else { MemoryUsageLevel::Normal });
+}
+
+/// Lo propio de Windows en la barra: nada.
+pub const BARRA_CSS: &str = "";
+pub const BARRA_JS: &str = "";
+
+pub fn colocar(v: &WebView, zona: wry::Rect) {
+    let _ = v.set_bounds(zona);
+}
 
 /// Instala una extensión desde su carpeta; avisa al terminar con `Ev::Bloqueo`.
-pub fn instalar(v: &WebView, dir: &std::path::Path, proxy: &EventLoopProxy<Ev>) -> bool {
+pub fn instalar(v: &WebView, dir: &std::path::Path, _: &[String], proxy: &EventLoopProxy<Ev>) -> bool {
     let proxy = proxy.clone();
     let fin = ProfileAddBrowserExtensionCompletedHandler::create(Box::new(move |r, _| {
         let _ = proxy.send_event(Ev::Bloqueo(r.is_ok()));
@@ -116,11 +154,11 @@ pub fn sha256(d: &[u8]) -> Option<[u8; 32]> {
     unsafe { BCryptHash(BCRYPT_SHA256_ALG_HANDLE, None, d, &mut h) }.is_ok().then_some(h)
 }
 
-pub fn elegir_carpeta(ventana: isize) -> Option<PathBuf> {
+pub fn elegir_carpeta(ventana: &Window) -> Option<PathBuf> {
     unsafe {
         let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
         d.SetOptions(d.GetOptions().ok()? | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM).ok()?;
-        d.Show(Some(HWND(ventana as _))).ok()?;
+        d.Show(Some(HWND(ventana.hwnd() as _))).ok()?;
         Some(take_pwstr(d.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok()?).into())
     }
 }
@@ -191,9 +229,9 @@ pub fn borrar_datos(v: &WebView, url: &str) {
 }
 
 /// Tema oscuro, esquinas redondas y cristal; el desenfoque lo compone Windows.
-pub fn vestir(ventana: isize, cristal: bool) {
+pub fn vestir(ventana: &Window, cristal: bool) {
     let poner = |atributo: DWMWINDOWATTRIBUTE, valor: i32| unsafe {
-        let _ = DwmSetWindowAttribute(HWND(ventana as _), atributo, &valor as *const i32 as *const _, 4);
+        let _ = DwmSetWindowAttribute(HWND(ventana.hwnd() as _), atributo, &valor as *const i32 as *const _, 4);
     };
     poner(DWMWA_USE_IMMERSIVE_DARK_MODE, 1);
     poner(DWMWA_WINDOW_CORNER_PREFERENCE, 2);
@@ -203,9 +241,9 @@ pub fn vestir(ventana: isize, cristal: bool) {
 }
 
 /// Tono del cristal y del borde de la ventana.
-pub fn oscuro(ventana: isize, si: bool) {
+pub fn oscuro(ventana: &Window, si: bool) {
     let valor = si as i32;
-    let _ = unsafe { DwmSetWindowAttribute(HWND(ventana as _), DWMWA_USE_IMMERSIVE_DARK_MODE, &valor as *const i32 as *const _, 4) };
+    let _ = unsafe { DwmSetWindowAttribute(HWND(ventana.hwnd() as _), DWMWA_USE_IMMERSIVE_DARK_MODE, &valor as *const i32 as *const _, 4) };
 }
 
 /// Espera al siguiente refresco del monitor.
@@ -257,8 +295,9 @@ pub fn mover(v: &WebView, x: i32, y: i32) {
 }
 
 /// A pantalla completa la página lo tapa todo: se mira si el ratón toca el borde de arriba y se avisa con `Ev::Borde`.
-pub fn vigilar_borde(ventana: isize, proxy: &EventLoopProxy<Ev>, sigue: Arc<AtomicBool>) {
+pub fn vigilar_borde(ventana: &Window, proxy: &EventLoopProxy<Ev>, sigue: Arc<AtomicBool>) {
     let proxy = proxy.clone();
+    let ventana = ventana.hwnd();
     std::thread::spawn(move || {
         let espera = |ms| std::thread::sleep(std::time::Duration::from_millis(ms));
         // Al entrar se enseña unos segundos.
@@ -279,11 +318,6 @@ pub fn vigilar_borde(ventana: isize, proxy: &EventLoopProxy<Ev>, sigue: Arc<Atom
             espera(80);
         }
     });
-}
-
-/// Cierra como el botón de la ventana, para que se guarde la sesión.
-pub fn pedir_cierre(ventana: isize) {
-    let _ = unsafe { PostMessageW(Some(HWND(ventana as _)), WM_CLOSE, WPARAM(0), LPARAM(0)) };
 }
 
 /// Acciones del menú que resuelve el propio motor.
@@ -409,7 +443,7 @@ pub fn vigilar(v: &WebView, id: u32, proxy: &EventLoopProxy<Ev>) {
     let p5 = proxy.clone();
     let historia = HistoryChangedEventHandler::create(Box::new(move |w, _| {
         if let Some(w) = w {
-            leer_ruta(&w, id, &p5);
+            ruta_de(&w, id, &p5);
         }
         Ok(())
     }));
@@ -475,7 +509,7 @@ pub fn rellenar(v: &WebView, origen: String, datos: serde_json::Value) {
         let w3 = w2.clone();
         // El mundo aislado desaparece con la página: si navega, esto ya no llega a ninguna otra.
         pedir(&w2, "Page.createIsolatedWorld", serde_json::json!({"frameId": marco["id"], "worldName": "majin-claves"}), move |r| {
-            let guion = format!("{}({datos}, {})", include_str!("../ui/rellenar.js").trim_end(), serde_json::json!(origen));
+            let guion = format!("{}({datos}, {})", include_str!("../../ui/rellenar.js").trim_end(), serde_json::json!(origen));
             if r["executionContextId"].is_number() {
                 pedir(&w3, "Runtime.evaluate", serde_json::json!({"expression": guion, "contextId": r["executionContextId"], "silent": true}), |_| ());
             }
@@ -504,7 +538,7 @@ pub fn sesion_bloqueada() -> bool {
 }
 
 /// Copia sin que quede en el historial del portapapeles ni se sincronice. Devuelve el turno que le toca.
-pub fn copiar_secreto(ventana: isize, t: &str) -> Option<u32> {
+pub fn copiar_secreto(ventana: &Window, t: &str) -> Option<u32> {
     let poner = |formato: u32, d: &[u8]| unsafe {
         let g = GlobalAlloc(GMEM_MOVEABLE, d.len())?;
         std::ptr::copy_nonoverlapping(d.as_ptr(), GlobalLock(g) as *mut u8, d.len());
@@ -512,7 +546,7 @@ pub fn copiar_secreto(ventana: isize, t: &str) -> Option<u32> {
         SetClipboardData(formato, Some(HANDLE(g.0)))
     };
     unsafe {
-        OpenClipboard(Some(HWND(ventana as _))).ok()?;
+        OpenClipboard(Some(HWND(ventana.hwnd() as _))).ok()?;
         let r = EmptyClipboard().and_then(|_| {
             for n in ["ExcludeClipboardContentFromMonitorProcessing", "CanIncludeInClipboardHistory", "CanUploadToCloudClipboard"] {
                 poner(RegisterClipboardFormatW(&HSTRING::from(n)), &[0; 4])?;
@@ -526,9 +560,9 @@ pub fn copiar_secreto(ventana: isize, t: &str) -> Option<u32> {
 }
 
 /// Solo si nadie ha copiado otra cosa después.
-pub fn vaciar_portapapeles(ventana: isize, turno: Option<u32>) {
+pub fn vaciar_portapapeles(ventana: &Window, turno: Option<u32>) {
     unsafe {
-        if turno == Some(GetClipboardSequenceNumber()) && OpenClipboard(Some(HWND(ventana as _))).is_ok() {
+        if turno == Some(GetClipboardSequenceNumber()) && OpenClipboard(Some(HWND(ventana.hwnd() as _))).is_ok() {
             let _ = EmptyClipboard();
             let _ = CloseClipboard();
         }
@@ -536,7 +570,11 @@ pub fn vaciar_portapapeles(ventana: isize, turno: Option<u32>) {
 }
 
 /// Páginas por las que ha pasado; llegan en `Ev::Ruta`.
-pub fn leer_ruta(w: &ICoreWebView2, id: u32, proxy: &EventLoopProxy<Ev>) {
+pub fn leer_ruta(v: &WebView, id: u32, proxy: &EventLoopProxy<Ev>) {
+    ruta_de(&v.webview(), id, proxy);
+}
+
+fn ruta_de(w: &ICoreWebView2, id: u32, proxy: &EventLoopProxy<Ev>) {
     let proxy = proxy.clone();
     pedir(w, "Page.getNavigationHistory", serde_json::json!({}), move |v| {
         let _ = proxy.send_event(Ev::Ruta(id, v));
@@ -604,9 +642,9 @@ pub fn base64(datos: &[u8]) -> String {
     s
 }
 
-pub fn avisar_sin_motor(ventana: isize) {
+pub fn avisar_sin_motor(ventana: &Window) {
     use windows::{Win32::{Foundation::HWND, UI::WindowsAndMessaging::{MB_ICONERROR, MessageBoxW}}, core::w};
-    unsafe { MessageBoxW(Some(HWND(ventana as _)), w!("No se pudo abrir WebView2"), w!("Majin"), MB_ICONERROR) };
+    unsafe { MessageBoxW(Some(HWND(ventana.hwnd() as _)), w!("No se pudo abrir WebView2"), w!("Majin"), MB_ICONERROR) };
 }
 
 /// Memoria privada en uso de la aplicación y de todos los procesos del motor.

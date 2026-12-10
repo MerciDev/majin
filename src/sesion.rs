@@ -3,13 +3,13 @@ use crate::{
     App, Pestana, config,
     espacios::{Carpeta, Espacio},
     ruta::Ruta,
+    sistema,
 };
 use serde_json::{Map, Value, json};
 use std::{
     collections::HashSet,
-    fs::{self, File, OpenOptions},
+    fs::{self, File},
     hash::{BuildHasher, DefaultHasher, Hash, Hasher, RandomState},
-    os::windows::fs::OpenOptionsExt,
     path::Path,
     thread,
     time::{Duration, SystemTime},
@@ -132,9 +132,9 @@ fn unir(base: &Value, mia: &Value, suya: &Value) -> Value {
     normalizar(&r)
 }
 
-/// Una ventana cada vez; Windows lo suelta aunque el proceso se cierre de golpe.
+/// Una ventana cada vez; el sistema lo suelta aunque el proceso se cierre de golpe.
 fn turno(datos: &Path, insistir: bool) -> Option<File> {
-    let pedir = || OpenOptions::new().write(true).create(true).truncate(false).share_mode(0).open(datos.join("sesion.lock")).ok();
+    let pedir = || sistema::abrir_solo(&datos.join("sesion.lock"));
     let mut t = pedir();
     for _ in 0..if insistir { 80 } else { 0 } {
         if t.is_some() {

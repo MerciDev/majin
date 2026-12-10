@@ -264,8 +264,7 @@ pub struct Opciones {
 impl Opciones {
     /// majin [--datos CARPETA] [--sin-limites] [--temporal] [--con-gpu | --sin-gpu] [URL...]
     pub fn leer() -> Self {
-        let junto = env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("datos")));
-        let mut o = Opciones { datos: junto.unwrap_or_else(|| "datos".into()), sin_limites: false, temporal: false, gpu: None, urls: vec![] };
+        let mut o = Opciones { datos: crate::sistema::carpeta_datos().unwrap_or_else(|| "datos".into()), sin_limites: false, temporal: false, gpu: None, urls: vec![] };
         let mut args = env::args().skip(1);
         while let Some(a) = args.next() {
             match a.as_str() {

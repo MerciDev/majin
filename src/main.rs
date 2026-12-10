@@ -8,17 +8,28 @@ mod claves;
 mod config;
 mod cookies;
 mod espacios;
+#[cfg_attr(target_os = "macos", path = "mac/extensiones.rs")]
 mod extensiones;
 mod historial;
 mod llavero;
 mod medios;
+#[cfg_attr(windows, path = "win/motor.rs")]
+#[cfg_attr(target_os = "macos", path = "mac/motor.rs")]
 mod motor;
 mod pantallas;
 mod paso;
 mod procesos;
+#[cfg_attr(windows, path = "win/red.rs")]
+#[cfg_attr(target_os = "macos", path = "mac/red.rs")]
 mod red;
+#[cfg(any(test, target_os = "macos"))]
+#[path = "mac/reglas.rs"]
+mod reglas;
 mod ruta;
 mod sesion;
+#[cfg_attr(windows, path = "win/sistema.rs")]
+#[cfg_attr(target_os = "macos", path = "mac/sistema.rs")]
+mod sistema;
 mod ventanas;
 mod youtube;
 
@@ -33,13 +44,11 @@ use tao::{
     dpi::LogicalSize,
     event::{Event, StartCause, WindowEvent},
     event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy},
-    platform::windows::{IconExtWindows, WindowBuilderExtWindows, WindowExtWindows},
-    window::{Fullscreen, Icon, ResizeDirection, Window, WindowBuilder},
+    window::{Fullscreen, ResizeDirection, Window, WindowBuilder},
 };
 use youtube::Video;
 use wry::{
-    MemoryUsageLevel, NewWindowResponse, PageLoadEvent, Rect, WebContext, WebView, WebViewBuilder,
-    WebViewBuilderExtWindows, WebViewExtWindows,
+    NewWindowResponse, PageLoadEvent, Rect, WebContext, WebView, WebViewBuilder,
     dpi::{LogicalPosition, LogicalSize as Size},
 };
 
@@ -60,9 +69,6 @@ pub fn interna(url: &str) -> Option<&'static str> {
     }
 }
 const PULSO: Duration = Duration::from_secs(3);
-/// Iguales para todas las vistas: WebView2 no admite argumentos distintos en la misma carpeta.
-/// Sustituyen a los de wry, que desactivan SmartScreen. Las pestañas de un mismo sitio comparten proceso.
-const ARGS: &str = "--process-per-site --disable-features=msWebOOUI,msPdfOOUI";
 /// Un vídeo avisa cada dos segundos mientras se reproduce.
 const REPRODUCIENDO: Duration = Duration::from_secs(8);
 /// Avisa de formularios a medias y de uso de cámara o micrófono.
@@ -129,6 +135,7 @@ pub enum Ev {
     /// Ya hace rato que se copió una contraseña.
     Copiada(u32),
     Atajo(Atajo),
+    Salir,
 }
 
 #[derive(Clone, Copy)]
@@ -146,6 +153,29 @@ pub enum Atajo {
     Ventana,
     Pagina(&'static str),
     Rotar(bool),
+}
+
+/// Lo que una web puede decir a Majin; la dirección de quien lo dice la pone el motor.
+pub fn aviso_web(id: u32, url: &str, t: &str) -> Option<Ev> {
+    let resto = |p: &str| t.strip_prefix(p).map(String::from);
+    Some(match t {
+        "proteger" => Ev::Proteger(id),
+        "fondo" => Ev::Fondo,
+        "pintada" => Ev::Pintada(id),
+        "fotograma" => Ev::Fotograma(id),
+        _ => {
+            if let Some(t) = t.strip_prefix("clave:") {
+                let n: Vec<f64> = t.split(',').filter_map(|n| n.parse().ok()).filter(|n: &f64| n.is_finite()).collect();
+                Ev::Campo(id, url.into(), n.try_into().ok()?)
+            } else if let Some(t) = resto("acceso:").filter(|t| t.len() < 1 << 18) {
+                Ev::Acceso(id, url.into(), t)
+            } else if let Some(t) = resto("yt:") {
+                Ev::Video(id, t)
+            } else {
+                Ev::Medio(id, resto("medio:")?)
+            }
+        }
+    })
 }
 
 struct Pestana {
@@ -204,6 +234,8 @@ impl Pestana {
     }
 }
 
+// En macOS no hay extensiones.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 struct App {
     // Las vistas deben destruirse antes que el contexto y la ventana.
     pestanas: Vec<Pestana>,
@@ -305,7 +337,7 @@ impl App {
             if self.vista_de(self.activa).is_none() {
                 motor::tapar(v);
             }
-            let _ = v.set_bounds(w);
+            motor::colocar(v, w);
         }
         self.recortar();
     }
@@ -395,14 +427,13 @@ impl App {
             .replace("/*BUSCADOR_JS*/", include_str!("../ui/buscador.js"))
             .replace("/*MENU_CSS*/", include_str!("../ui/menu.css"))
             .replace("/*MENU_JS*/", include_str!("../ui/menu.js"))
+            .replace("/*SISTEMA_CSS*/", motor::BARRA_CSS)
+            .replace("/*SISTEMA_JS*/", motor::BARRA_JS)
             .replace("/*ESTILO*/", &config::estilo(&self.datos));
-        let v = WebViewBuilder::new_with_web_context(&mut self.ctx)
-            .with_additional_browser_args(&self.args)
-            .with_browser_extensions_enabled(true)
+        let v = motor::para_barra(WebViewBuilder::new_with_web_context(&mut self.ctx), &self.args)
             .with_bounds(zona)
             .with_transparent(self.cfg.cristal)
             .with_background_color((24, 24, 27, if self.cfg.cristal { 0 } else { 255 }))
-            .with_default_context_menus(false)
             .with_navigation_handler(|u| !u.starts_with("http") && !u.starts_with("file"))
             .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
             .with_ipc_handler(move |m| {
@@ -421,11 +452,8 @@ impl App {
         let mut zona = self.zonas().1;
         // Se crea fuera: no se enseña hasta que tenga algo pintado.
         zona.position = LogicalPosition::new(-20_000.0, 0.0).into();
-        let p5 = self.proxy.clone();
         let (p1, p2, p3, p4) = (self.proxy.clone(), self.proxy.clone(), self.proxy.clone(), self.proxy.clone());
-        let mut b = WebViewBuilder::new_with_web_context(&mut self.ctx)
-            .with_additional_browser_args(&self.args)
-            .with_browser_extensions_enabled(true)
+        let mut b = motor::para_pagina(WebViewBuilder::new_with_web_context(&mut self.ctx), &self.args, id, &self.proxy)
             .with_bounds(zona)
             .with_focused(!fondo)
             .with_hotkeys_zoom(true)
@@ -436,25 +464,8 @@ impl App {
             .with_initialization_script(include_str!("../ui/acceso.js"))
             // Las webs solo pueden pedir que no se las duerma y decir por dónde va un vídeo.
             .with_ipc_handler(move |m| {
-                if m.body() == "proteger" {
-                    let _ = p1.send_event(Ev::Proteger(id));
-                } else if m.body() == "fondo" {
-                    let _ = p1.send_event(Ev::Fondo);
-                } else if m.body() == "pintada" {
-                    let _ = p1.send_event(Ev::Pintada(id));
-                } else if m.body() == "fotograma" {
-                    let _ = p1.send_event(Ev::Fotograma(id));
-                } else if let Some(t) = m.body().strip_prefix("clave:") {
-                    let n: Vec<f64> = t.split(',').filter_map(|n| n.parse().ok()).filter(|n: &f64| n.is_finite()).collect();
-                    if let Ok(campo) = n.try_into() {
-                        let _ = p5.send_event(Ev::Campo(id, m.uri().to_string(), campo));
-                    }
-                } else if let Some(t) = m.body().strip_prefix("acceso:").filter(|t| t.len() < 1 << 18) {
-                    let _ = p5.send_event(Ev::Acceso(id, m.uri().to_string(), t.into()));
-                } else if let Some(t) = m.body().strip_prefix("yt:") {
-                    let _ = p5.send_event(Ev::Video(id, t.into()));
-                } else if let Some(t) = m.body().strip_prefix("medio:") {
-                    let _ = p5.send_event(Ev::Medio(id, t.into()));
+                if let Some(e) = aviso_web(id, &m.uri().to_string(), m.body()) {
+                    let _ = p1.send_event(e);
                 }
             })
             .with_document_title_changed_handler(move |t| {
@@ -498,7 +509,7 @@ impl App {
         }
         let empieza = bloqueo::preparar(&self.datos, &self.cfg.sin_bloqueo)
             .zip(self.barra.as_ref())
-            .is_some_and(|(dir, b)| motor::instalar(b, &dir, &self.proxy));
+            .is_some_and(|(dir, b)| motor::instalar(b, &dir, &self.cfg.sin_bloqueo, &self.proxy));
         if empieza {
             self.bloqueo_en_marcha = Some(self.cfg.sin_bloqueo.clone());
         }
@@ -756,7 +767,7 @@ impl App {
         } else if self.pestanas[i].vista.is_none() {
             self.cargar(i, false);
         } else if let Some(v) = &self.pestanas[i].vista {
-            let _ = v.set_memory_usage_level(MemoryUsageLevel::Normal);
+            motor::descansar(v, false);
             // Antes de mostrarla, que esté en su punto de partida.
             self.colocar();
             let _ = v.set_visible(true);
@@ -918,7 +929,7 @@ impl App {
         }
         if si && self.borde.is_none() {
             let sigue = Arc::new(AtomicBool::new(true));
-            motor::vigilar_borde(self.ventana.hwnd(), &self.proxy, sigue.clone());
+            motor::vigilar_borde(&self.ventana, &self.proxy, sigue.clone());
             self.borde = Some(sigue);
         } else if !si && let Some(b) = self.borde.take() {
             b.store(false, Ordering::Relaxed);
@@ -1109,6 +1120,10 @@ impl App {
         self.contar_ventanas();
         for i in 0..self.pestanas.len() {
             self.leer_estado(i);
+            // WebKit no avisa de cuándo suena una página.
+            if cfg!(target_os = "macos") {
+                self.cambia_sonido(self.pestanas[i].id);
+            }
         }
         self.ram = self.barra.as_ref().map_or(0, motor::ram_mb);
         self.anotar_visita();
@@ -1244,7 +1259,7 @@ impl App {
                 // Si ya estaba abierto, puede haber cambiado de tamaño.
                 self.recortar();
             }
-            "claro" => motor::oscuro(self.ventana.hwnd(), m["si"] != true),
+            "claro" => motor::oscuro(&self.ventana, m["si"] != true),
             "foco" => {
                 if let Some(b) = &self.barra {
                     let _ = b.focus();
@@ -1277,12 +1292,34 @@ impl App {
             }
             "minimizar" => self.ventana.set_minimized(true),
             "maximizar" => self.ventana.set_maximized(!self.ventana.is_maximized()),
-            "salir" => motor::pedir_cierre(self.ventana.hwnd()),
+            "salir" => self.salir(),
             "atras" => guion("history.back()"),
             "adelante" => guion("history.forward()"),
             "recargar" => guion("location.reload()"),
             _ => {}
         }
+    }
+
+    /// Como el botón de cerrar de la ventana, para que se guarde la sesión.
+    fn salir(&self) {
+        let _ = self.proxy.send_event(Ev::Salir);
+    }
+
+    /// Guarda en Imágenes lo que se ve de la página.
+    fn capturar(&self) {
+        if let (Some(v), Some(dir)) = (self.vista_activa(), motor::imagenes()) {
+            motor::capturar(v, dir.join("Majin"));
+        }
+    }
+
+    /// Deja todo guardado y suelta las vistas antes que la ventana.
+    fn despedir(&mut self) {
+        self.guardar_sesion(true);
+        self.guardar_historial();
+        self.olvidar_copia(None);
+        self.pestanas.clear();
+        self.ventanita = None;
+        self.barra = None;
     }
 
     fn atajo(&mut self, a: Atajo) {
@@ -1294,7 +1331,7 @@ impl App {
             Atajo::Reabrir => self.reabrir(),
             Atajo::Completa => self.pantalla_completa(self.ventana.fullscreen().is_none(), true),
             Atajo::Escape => self.salir_completa(),
-            Atajo::Salir => motor::pedir_cierre(self.ventana.hwnd()),
+            Atajo::Salir => self.salir(),
             Atajo::Pagina(que) => self.accion(que),
             Atajo::Direccion => self.enfocar_direccion(),
             Atajo::Ventana => self.nueva_ventana(),
@@ -1316,6 +1353,8 @@ impl App {
                 None => self.nueva(u),
             },
             Ev::Atajo(a) => self.atajo(a),
+            // Lo atiende el bucle.
+            Ev::Salir => {}
             Ev::Caja(que, r) => self.caja_lista(que, r),
             Ev::Campo(id, url, campo) => _ = self.mostrar_claves(id, Some(&url), Some(campo)),
             Ev::Acceso(id, url, t) => self.pedir_acceso(id, &url, &t),
@@ -1373,13 +1412,16 @@ impl App {
                     self.pestanas[i].titulo = t;
                     self.guardar = true;
                     if let Some(v) = &self.pestanas[i].vista {
-                        motor::leer_ruta(&v.webview(), id, &self.proxy);
+                        motor::leer_ruta(v, id, &self.proxy);
                     }
                 }
             }
             Ev::Borde(si) => self.ensenar_salida(si && self.completa),
             Ev::Sonido(id) => self.cambia_sonido(id),
-            Ev::Medio(id, t) => self.estado_medio(id, &t),
+            Ev::Medio(id, t) => {
+                self.estado_medio(id, &t);
+                self.cambia_sonido(id);
+            }
             Ev::Proteger(id) => {
                 if let Some(i) = self.pos(id) {
                     self.pestanas[i].protegida = true;
@@ -1447,23 +1489,17 @@ fn main() {
     let mut inicial = cfg.json();
     inicial["gpu"] = comun["gpu"].clone();
     inicial["reserva_mb"] = comun["reserva_mb"].clone();
-    let mut args = format!("{ARGS} --mse-video-buffer-size-limit-mb={}", comun["reserva_mb"]);
-    if comun["gpu"] == false {
-        args += " --disable-gpu";
-    }
+    let args = motor::argumentos(&comun, &op.datos);
     let bucle = EventLoopBuilder::<Ev>::with_user_event().build();
-    let ventana = WindowBuilder::new()
+    let ventana = motor::para_ventana(WindowBuilder::new())
         .with_title("Majin")
-        .with_window_icon(Icon::from_resource(1, None).ok())
         .with_inner_size(LogicalSize::new(1280.0, 800.0))
         .with_min_inner_size(LogicalSize::new(480.0, 320.0))
-        .with_decorations(false)
-        .with_undecorated_shadow(true)
         .with_transparent(cfg.cristal)
         .with_background_color((24, 24, 27, if cfg.cristal { 0 } else { 255 }))
         .build(&bucle)
         .expect("ventana");
-    motor::vestir(ventana.hwnd(), cfg.cristal);
+    motor::vestir(&ventana, cfg.cristal);
     let mut app = App {
         llavero: Default::default(),
         pestanas: vec![],
@@ -1516,7 +1552,7 @@ fn main() {
     };
     app.leer_pantallas();
     if app.crear_barra().is_err() {
-        motor::avisar_sin_motor(app.ventana.hwnd());
+        motor::avisar_sin_motor(&app.ventana);
         return;
     }
     app.leer_extensiones();
@@ -1542,6 +1578,11 @@ fn main() {
                 *flujo = if app.animar() { ControlFlow::Poll } else { ControlFlow::WaitUntil(siguiente) };
                 return;
             }
+            Event::UserEvent(Ev::Salir) => {
+                app.despedir();
+                *flujo = ControlFlow::Exit;
+                return;
+            }
             Event::UserEvent(e) => app.evento(e),
             Event::WindowEvent { event: WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. }, .. } => {
                 app.mirar_pantalla();
@@ -1553,13 +1594,13 @@ fn main() {
                 }
             }
             Event::WindowEvent { event: WindowEvent::CloseRequested, window_id, .. } if window_id == app.ventana.id() => {
-                app.guardar_sesion(true);
-                app.guardar_historial();
-                app.olvidar_copia(None);
-                app.pestanas.clear();
-                app.ventanita = None;
-                app.barra = None;
+                app.despedir();
                 *flujo = ControlFlow::Exit;
+                return;
+            }
+            // También al salir desde el Dock o al apagar el equipo.
+            Event::LoopDestroyed if app.barra.is_some() => {
+                app.despedir();
                 return;
             }
             _ => return,

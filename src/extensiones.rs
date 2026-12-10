@@ -8,7 +8,6 @@ use std::{
     process::Command,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
-use tao::platform::windows::WindowExtWindows;
 use wry::{
     NewWindowResponse, Rect, WebView, WebViewBuilder, WebViewBuilderExtWindows,
     dpi::{LogicalPosition, LogicalSize},
@@ -235,7 +234,7 @@ impl App {
             }
             "carpeta" => {
                 let dada = m["ruta"].as_str().map(PathBuf::from);
-                if let Some(dir) = dada.or_else(|| motor::elegir_carpeta(self.ventana.hwnd())) {
+                if let Some(dir) = dada.or_else(|| motor::elegir_carpeta(&self.ventana)) {
                     self.bajada(String::new(), dir, true);
                 }
             }
@@ -380,13 +379,6 @@ impl App {
             && ["http://", "https://", "chrome-extension://"].iter().any(|e| u.starts_with(e))
         {
             self.nueva(u.into());
-        }
-    }
-
-    /// Guarda en Imágenes lo que se ve de la página.
-    pub fn capturar(&self) {
-        if let (Some(v), Some(dir)) = (self.vista_activa(), motor::imagenes()) {
-            motor::capturar(v, dir.join("Majin"));
         }
     }
 }

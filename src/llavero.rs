@@ -2,7 +2,6 @@
 use crate::{App, Ev, acceso::{Acceso, Peticion}, bitwarden::{self, Cambio, Sesion, Sincro}, claves::{self, Entrada, Fallo, Llave, Secreto}, motor};
 use serde_json::{Value, json};
 use std::{collections::HashMap, time::Duration};
-use tao::platform::windows::WindowExtWindows;
 use zeroize::Zeroizing;
 
 /// Lo que dura una contraseña en el portapapeles.
@@ -337,7 +336,7 @@ impl App {
     /// Quita del portapapeles lo copiado, si sigue ahí.
     pub fn olvidar_copia(&mut self, turno: Option<u32>) {
         if self.llavero.copiada.is_some() && (turno.is_none() || turno == self.llavero.copiada) {
-            motor::vaciar_portapapeles(self.ventana.hwnd(), self.llavero.copiada.take());
+            motor::vaciar_portapapeles(&self.ventana, self.llavero.copiada.take());
         }
     }
 
@@ -404,7 +403,7 @@ impl App {
             "copiar" => {
                 if let Some(e) = una() {
                     let es_clave = m["campo"] == "clave";
-                    let turno = motor::copiar_secreto(self.ventana.hwnd(), if es_clave { &e.clave } else { &e.usuario });
+                    let turno = motor::copiar_secreto(&self.ventana, if es_clave { &e.clave } else { &e.usuario });
                     if let Some(t) = turno.filter(|_| es_clave) {
                         self.llavero.copiada = Some(t);
                         let proxy = self.proxy.clone();
