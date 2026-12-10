@@ -49,6 +49,7 @@ pub struct Config {
     /// Servicio de música (`musica::SERVICIOS`).
     pub musica: String,
     pub vpn_salida: String,
+    pub vpn_barra: bool,
     pub cuentagotas_atajo: String,
     pub colores: Vec<String>,
     pub clave_largo: u64,
@@ -139,6 +140,7 @@ impl Config {
             claves_icono: v["claves_icono"] != false,
             cuentagotas_barra: v["cuentagotas_barra"] == true,
             vpn: v["vpn"] == true,
+            vpn_barra: v["vpn_barra"] == true,
             musica: v["musica"].as_str().filter(|t| t.len() < 20).unwrap_or("spotify").into(),
             vpn_salida: v["vpn_salida"].as_str().filter(|t| t.len() < 20).unwrap_or("").into(),
             cuentagotas_atajo: v["cuentagotas_atajo"].as_str().filter(|t| t.len() < 40).unwrap_or("").into(),
@@ -254,7 +256,7 @@ impl Config {
             "contraida": self.comun["contraida"], "opacidad": self.opacidad, "acento": self.acento, "tema": self.tema,
             "menus_iguales": self.menus_iguales, "opacidad_menus": self.opacidad_menus, "restaurar": self.restaurar, "historial": self.historial,
             "reciente": self.reciente, "saltar_dormidas": self.saltar_dormidas, "nueva_abajo": self.nueva_abajo, "ver_ruta": self.ver_ruta,
-            "claves_min": self.claves_min, "claves_icono": self.claves_icono, "cuentagotas_barra": self.cuentagotas_barra, "vpn": self.vpn, "musica": self.musica, "vpn_salida": self.vpn_salida, "cuentagotas_atajo": self.cuentagotas_atajo, "colores": self.colores, "clave_largo": self.clave_largo, "clave_simbolos": self.clave_simbolos, "bw_guardar": self.bw_guardar,
+            "claves_min": self.claves_min, "claves_icono": self.claves_icono, "cuentagotas_barra": self.cuentagotas_barra, "vpn": self.vpn, "vpn_barra": self.vpn_barra, "musica": self.musica, "vpn_salida": self.vpn_salida, "cuentagotas_atajo": self.cuentagotas_atajo, "colores": self.colores, "clave_largo": self.clave_largo, "clave_simbolos": self.clave_simbolos, "bw_guardar": self.bw_guardar,
             "cierre_fijadas": self.cierre_fijadas,
         })
     }

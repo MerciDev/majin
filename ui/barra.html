@@ -224,6 +224,7 @@ html::before { content: ""; position: fixed; inset: 0; z-index: -1; background: 
   <button id="copiar" aria-label="Copiar dirección" data-globo="Copiar dirección"></button>
   <input id="dir" aria-label="Dirección" placeholder="Buscar" spellcheck="false" autocomplete="off">
   <button id="emergente" aria-label="Cerrar inicio de sesión" hidden><span></span><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button>
+  <button id="vpn-barra" aria-label="VPN" data-globo="VPN" hidden></button>
   <button id="gotero-barra" aria-label="Cuentagotas" data-globo="Cuentagotas" hidden></button>
   <button aria-label="Extensiones" id="abrir-sitio" popovertarget="sitio"><svg viewBox="0 0 24 24"><path d="M4 8h8M16 8h4M4 16h4M12 16h8M14 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM10 14a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg></button>
 </div>
@@ -505,6 +506,7 @@ function pintar(e) {
     $('emergente').onclick = () => enviar('emergente_cerrar', { id: e.emergente.id });
   }
   $('gotero-barra').hidden = !e.cfg.cuentagotas_barra;
+  pintarVpnBarra();
   const pasar = transicion(e);
   const ids = new Set(e.pestanas.map(p => p.id));
   for (const [id, f] of filas) if (!ids.has(id)) { filas.delete(id); plegar(f, 'reverse').finished.then(() => f.remove()); }

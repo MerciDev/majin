@@ -85,7 +85,9 @@ pub fn elegir(t: &str) {
     }
     let tor = matches!(nueva, Salida::Tor(_));
     v.salida.send_replace(nueva);
-    if tor {
+    if tor && v.tor.initialized() {
+        avisar("lista");
+    } else if tor {
         v.rt.spawn(async { _ = tor_listo().await });
     } else {
         avisar(if v.tor.initialized() { "apagada" } else { "" });

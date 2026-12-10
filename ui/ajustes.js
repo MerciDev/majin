@@ -1,5 +1,9 @@
 // Página de ajustes. Cada fila: [tipo, clave, nombre, opciones].
 const REINICIO = { reinicio: true };
+// VPN (también la usa `vpn.js`): cada proveedor con sus lugares. Hoy solo Tor; los demás se añaden aquí.
+const PROVEEDORES = [['tor', 'Tor', [['', 'Cualquier país'], ['de', 'Alemania'], ['nl', 'Países Bajos'], ['fr', 'Francia'], ['ch', 'Suiza'], ['se', 'Suecia'],
+  ['fi', 'Finlandia'], ['no', 'Noruega'], ['at', 'Austria'], ['ro', 'Rumanía'], ['pl', 'Polonia'], ['gb', 'Reino Unido'], ['us', 'Estados Unidos'], ['ca', 'Canadá']]]];
+const SALIDAS_VPN = Object.fromEntries([['', 'Apagada'], ...PROVEEDORES.flatMap(([p, n, l]) => l.map(([c, t]) => [c ? `${p}:${c}` : p, `${n} · ${t}`]))]);
 const SERVICIOS_MUSICA = { spotify: 'Spotify', ytmusic: 'YouTube Music', apple: 'Apple Music', deezer: 'Deezer', soundcloud: 'SoundCloud', tidal: 'Tidal' };
 const BUSCADORES = {
   'https://duckduckgo.com/?q=': 'DuckDuckGo', 'https://www.google.com/search?q=': 'Google', 'https://www.bing.com/search?q=': 'Bing',
@@ -12,7 +16,6 @@ const SECCIONES = [
   ['General', 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4', {
     'Inicio': [['si', 'restaurar', 'Continuar donde lo dejaste']],
     'Cuentagotas': [['si', 'cuentagotas_barra', 'Mostrar en la barra'], ['atajo', 'cuentagotas_atajo', 'Atajo']],
-    'VPN': [['si', 'vpn', 'Activar VPN', REINICIO]],
     'Música': [['op', 'musica', 'Servicio', { opciones: SERVICIOS_MUSICA }]],
     'Actualizaciones': [['si', 'actualizar', 'Actualizar automáticamente'], ['version', 'version', '']],
     'Rendimiento': [
@@ -67,6 +70,10 @@ const SECCIONES = [
   }],
   ['Buscar', 'M11 5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM15.5 15.5L20 20', {
     'Buscador predeterminado': [['op', 'buscador', 'Buscador', { opciones: BUSCADORES }], ['txt', 'buscador', 'Dirección de búsqueda']],
+  }],
+  ['VPN', 'M12 3l7 3v6c0 4-3 7.5-7 9-4-1.5-7-5-7-9V6zM9 12l2 2 4-4', {
+    'Conexión': [['si', 'vpn', 'Activar VPN', REINICIO], ['op', 'vpn_salida', 'Salida', { opciones: SALIDAS_VPN }]],
+    'Acceso': [['si', 'vpn_barra', 'Mostrar en la barra superior']],
   }],
   ['Privacidad', 'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z', {
     'Bloqueador': [['si', 'bloqueo', 'Bloquear anuncios y rastreadores'], ['lista', 'sin_bloqueo', 'Sitios permitidos']],
