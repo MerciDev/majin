@@ -1297,6 +1297,11 @@ impl App {
             }
             "descargas" => self.abrir_descargas(),
             "bajada" => self.orden_descarga(&m),
+            "flotar" => {
+                if let Some(v) = self.vista_activa() {
+                    motor::mandar_medio(v, json!("flotar"));
+                }
+            }
             que @ ("imprimir" | "guardar" | "buscar" | "inspeccionar" | "tareas") => self.accion(que),
             "estilo" => {
                 let _ = std::fs::write(self.datos.join("estilo.css"), m["css"].as_str().unwrap_or(""));

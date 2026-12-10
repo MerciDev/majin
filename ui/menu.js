@@ -12,6 +12,7 @@ const MENU = [
   ['guardar', 'Guardar página', 'M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6', '', true],
   ['traducir', 'Traducir página', 'M4 6h10M9 4v2M12 6c-1 4-4 7-8 8M6 9c1 2 4 4 6 5M12 20l4-10 4 10M13.5 17h5', '', true],
   ['buscar', 'Buscar en la página', 'M11 5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM15.5 15.5L20 20', 'Ctrl+F', true],
+  ['flotar', 'Imagen en imagen', 'M3 5h18v14H3zM12 12h6v4.5h-6z', '', true],
   null, 'zoom', null,
   ['ajustes', 'Ajustes', 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4', 'Ctrl+,'],
   ['inspeccionar', 'Herramientas de desarrollo', 'M8 8l-4 4 4 4M16 8l4 4-4 4M13 5l-2 14', '', true],

@@ -20,7 +20,7 @@ for (const t of ['keydown', 'input', 'click', 'contextmenu']) addEventListener(t
 </script>"""
 
 
-VIDEO = """<!doctype html><title>Vídeo</title><body style="margin:0;background:#111">
+VIDEO = """<!doctype html><meta charset=utf-8><title>Vídeo</title><body style="margin:0;background:#111">
 <canvas id=c width=320 height=180 hidden></canvas><video id=v width=640 height=360 autoplay playsinline></video>
 <script>
 const c = document.getElementById('c'), x = c.getContext('2d'), v = document.getElementById('v'), decir = t => fetch('/dice?pip=' + t);

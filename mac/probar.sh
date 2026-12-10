@@ -72,7 +72,7 @@ ls -l ~/Downloads; cat "$d/descargas.json"
 echo "--- imagen en imagen"
 abrir
 orden t; escribir "http://localhost:8123/video"; foto 31-video 4
-raton ${FLOTAR_X:-150} ${FLOTAR_Y:-612}; foto 32-flotando 3
+raton 216 47; foto 32-menu .5; raton 300 422; foto 33-flotando 3
 grep pip "$p/web.txt" || echo "MAL: no flota"
 cerrar
 echo "--- otro escritorio"
