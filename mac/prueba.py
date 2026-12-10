@@ -10,6 +10,10 @@ PAGINA = """<!doctype html><title>Prueba {n}</title><link rel=icon href=/icono.p
 <iframe src="http://000491b06a.com:8123/marco" width=100 height=40></iframe>
 <script>
 const decir = (k, v) => fetch('/dice?' + k + '=' + encodeURIComponent(v));
+let cuadros = 0, n = 0;
+const cuadro = () => {{ cuadros++; requestAnimationFrame(cuadro); }};
+cuadro();
+if (location.search === '?ritmo') setInterval(() => {{ decir('ritmo', ++n + ' ' + document.visibilityState + ' cuadros ' + (cuadros > 5 ? 'si' : 'no')); cuadros = 0; }}, 250);
 decir('ua', navigator.userAgent); decir('ipc', typeof window.ipc);
 addEventListener('load', () => setTimeout(() => {{ decir('anuncio', getComputedStyle(AD_300).display); decir('ancho', innerWidth + 'x' + innerHeight); decir('visible', document.visibilityState); }}, 1500));
 for (const t of ['keydown', 'input', 'click', 'contextmenu']) addEventListener(t, e => decir(t, (e.metaKey ? 'cmd+' : '') + (e.key || e.target.id || e.target.tagName) + (t === 'input' ? '=' + e.target.value : '')));

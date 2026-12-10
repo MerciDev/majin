@@ -55,6 +55,22 @@ orden t; escribir "https://www.youtube.com/watch?v=jNQXAC9IVRw"; foto 16-youtube
 orden t; escribir "https://es.wikipedia.org/wiki/WebKit"; foto 17-wikipedia 6
 raton 215 93; raton 235 274; foto 17-oscura 3; escape
 cerrar
+echo "--- otro escritorio"
+abrir
+orden t; escribir "http://localhost:8123/a?ritmo"; sleep 3
+otro_escritorio() {
+  open -a TextEdit; sleep 2; teclas 'keystroke "n" using command down'; sleep 1
+  teclas 'keystroke "f" using {command down, control down}'; sleep 4
+  antes=$(grep -c ritmo "$p/web.txt"); sleep 6
+  echo "$1: $(($(grep -c ritmo "$p/web.txt") - antes)) avisos en 6 s; $(grep ritmo "$p/web.txt" | tail -1)"
+  foto "$2" .2; pkill -x TextEdit; sleep 3; delante; sleep 2
+}
+otro_escritorio "sin mantener" 19-otro-sin
+foto 20-antes
+activa=${ACTIVA_Y:-371}
+raton 80 $activa der; foto 21-menu-pestana; raton 150 $((activa + 99)); raton 80 $activa der; foto 22-marcada; escape
+otro_escritorio "mantenida" 23-otro-con
+cerrar
 echo "--- segunda vez"
 abrir
 foto 18-reabierto 4

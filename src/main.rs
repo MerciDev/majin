@@ -495,6 +495,9 @@ impl App {
         motor::atajos(&v, &self.proxy, false);
         motor::al_recibir_foco(&v, &self.proxy);
         motor::vigilar(&v, id, &self.proxy);
+        if self.pos(id).is_some_and(|i| self.pestanas[i].despierta) {
+            motor::mantener(&v, true);
+        }
         Some(v)
     }
 
@@ -1217,6 +1220,9 @@ impl App {
             "despertar" => {
                 if let Some(i) = self.pos(id) {
                     self.pestanas[i].despierta ^= true;
+                    if let Some(v) = &self.pestanas[i].vista {
+                        motor::mantener(v, self.pestanas[i].despierta);
+                    }
                     self.guardar = true;
                 }
             }

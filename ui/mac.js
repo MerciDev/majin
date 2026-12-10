@@ -19,7 +19,20 @@
   $('abrir-sitio').ariaLabel = 'Esta web';
 
   // El menú de WebKit solo hace falta al escribir.
-  addEventListener('contextmenu', e => { if (!e.target.closest('input, textarea')) e.preventDefault(); });
+  // En macOS llega al pulsar y no al soltar: abierto ya, al soltar se cerraría.
+  addEventListener('contextmenu', e => {
+    if (!e.isTrusted || e.target.closest('input, textarea')) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    const { target, clientX, clientY } = e;
+    let hecho = false;
+    const abrir = () => {
+      if (hecho) return;
+      hecho = true;
+      setTimeout(() => target.isConnected && target.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX, clientY, button: 2 })));
+    };
+    addEventListener('pointerup', abrir, { capture: true, once: true });
+  }, true);
 
   // Antes de Safari 26 los menús no saben colocarse junto a su botón.
   if (!CSS.supports('position-area', 'bottom')) {

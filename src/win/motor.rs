@@ -72,6 +72,9 @@ pub fn descansar(v: &WebView, si: bool) {
     let _ = v.set_memory_usage_level(if si { MemoryUsageLevel::Low } else { MemoryUsageLevel::Normal });
 }
 
+/// WebView2 no para las páginas tapadas.
+pub fn mantener(_: &WebView, _: bool) {}
+
 /// Lo propio de Windows en la barra: nada.
 pub const BARRA_CSS: &str = "";
 pub const BARRA_JS: &str = "";

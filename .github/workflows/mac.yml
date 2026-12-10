@@ -23,7 +23,7 @@ jobs:
           if [ "$COMPLETO" = true ]; then bash mac/empaquetar.sh; else bash mac/empaquetar.sh aarch64-apple-darwin; fi
       - name: Arranque
         run: bash mac/probar.sh
-        timeout-minutes: 6
+        timeout-minutes: 9
       - name: Tests
         env: { CARGO_PROFILE_RELEASE_LTO: "false", CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16" }
         run: cargo test --release --locked --target aarch64-apple-darwin

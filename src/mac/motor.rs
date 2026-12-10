@@ -4,7 +4,7 @@ use block2::RcBlock;
 use objc2::{
     AnyThread, MainThreadMarker, MainThreadOnly, msg_send,
     rc::{Retained, Weak},
-    runtime::{AnyObject, NSObject, ProtocolObject, Sel},
+    runtime::{AnyObject, Bool, NSObject, ProtocolObject, Sel},
     sel,
 };
 use objc2_app_kit::*;
@@ -47,6 +47,9 @@ struct Bloqueo {
 thread_local! {
     static BLOQUEO: RefCell<Bloqueo> = RefCell::default();
     static VISTAS: RefCell<Vec<Weak<WKWebView>>> = const { RefCell::new(vec![]) };
+    /// Páginas que no deben pararse aunque no se vean, y el aviso a macOS para que no duerma la aplicación.
+    static DESPIERTAS: RefCell<Vec<Weak<WKWebView>>> = const { RefCell::new(vec![]) };
+    static VELA: RefCell<Option<Retained<ProtocolObject<dyn NSObjectProtocol>>>> = const { RefCell::new(None) };
     static CRISTAL: RefCell<Option<Retained<NSVisualEffectView>>> = const { RefCell::new(None) };
 }
 
@@ -121,6 +124,45 @@ fn version_safari() -> String {
 
 /// WebKit ya frena solo las páginas ocultas.
 pub fn descansar(_: &WebView, _: bool) {}
+
+/// Que la página siga igual en otro escritorio, tapada o con otra pestaña delante.
+pub fn mantener(v: &WebView, si: bool) {
+    let w = vista(v);
+    let p = unsafe { w.configuration().preferences() };
+    unsafe { p.setInactiveSchedulingPolicy(if si { WKInactiveSchedulingPolicy::None } else { WKInactiveSchedulingPolicy::Suspend }) };
+    // Al cambiar de escritorio WebKit da la ventana por tapada y para sus páginas.
+    let poner = |o: &AnyObject, s: Sel, valor: bool| {
+        if responde(o, s) {
+            let _: () = unsafe { objc2::runtime::MessageReceiver::send_message(o, s, (Bool::new(valor),)) };
+        }
+    };
+    poner(&w, sel!(_setWindowOcclusionDetectionEnabled:), !si);
+    poner(&p, sel!(_setHiddenPageDOMTimerThrottlingEnabled:), !si);
+    poner(&p, sel!(_setPageVisibilityBasedProcessSuppressionEnabled:), !si);
+    DESPIERTAS.with_borrow_mut(|l| {
+        l.retain(|o| o.load().is_some_and(|o| !std::ptr::eq(&*o, &*w)));
+        if si {
+            l.push(Weak::from(&*w));
+        }
+    });
+    velar();
+}
+
+/// Mientras quede alguna despierta, macOS no frena a Majin; el equipo sí puede dormirse.
+fn velar() {
+    let hay = DESPIERTAS.with_borrow_mut(|l| {
+        l.retain(|v| v.load().is_some());
+        !l.is_empty()
+    });
+    VELA.with_borrow_mut(|g| {
+        let i = NSProcessInfo::processInfo();
+        if hay && g.is_none() {
+            *g = Some(i.beginActivityWithOptions_reason(NSActivityOptions::UserInitiatedAllowingIdleSystemSleep, ns_string!("Pestañas despiertas")));
+        } else if !hay && let Some(a) = g.take() {
+            unsafe { i.endActivity(&a) };
+        }
+    });
+}
 
 fn medidas(v: &WKWebView, zona: Rect) -> [f64; 4] {
     let escala = v.window().map_or(1.0, |w| w.backingScaleFactor());
@@ -609,6 +651,7 @@ pub fn procesos() -> Vec<(u32, i32)> {
 
 /// Memoria en uso de la aplicación y de todos los procesos del motor.
 pub fn ram_mb(_: &WebView) -> u64 {
+    velar();
     (procesos().iter().map(|p| privada(p.0)).sum::<u64>() + privada(std::process::id())) >> 20
 }
 
