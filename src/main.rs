@@ -1257,6 +1257,7 @@ impl App {
                 self.asomada = m["si"] == true;
                 self.colocar();
             }
+            "lateral" => self.atajo(Atajo::Barra),
             "ajuste" => self.ajustar(&m["valores"], m["pantalla"].as_str()),
             "ajustes" => self.abrir_interna(AJUSTES),
             "procesos" if m["que"] == "ver" => self.pedir_procesos(),

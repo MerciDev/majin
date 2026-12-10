@@ -244,6 +244,7 @@ html::before { content: ""; position: fixed; inset: 0; z-index: -1; background: 
   </div>
 </div>
 <div id="pie">
+  <button id="lateral" data-op="lateral"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM9 5v14"/></svg></button>
   <div id="espacios"></div>
   <button id="ver-bajadas" aria-label="Descargas" data-globo="Descargas" popovertarget="bajadas"><svg class="flecha" viewBox="0 0 24 24"><path d="M12 4v15M5 12l7 7 7-7"/></svg><svg class="anillo" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10.5"/><circle cx="12" cy="12" r="10.5" pathLength="100"/></svg></button>
 </div>
@@ -492,6 +493,8 @@ function pintarEspera(e) {
 }
 
 function pintar(e) {
+  $('lateral').ariaLabel = $('lateral').dataset.globo = e.cfg.ocultar ? 'Fijar lateral' : 'Ocultar lateral';
+  $('lateral').ariaPressed = !e.cfg.ocultar;
   const pasar = transicion(e);
   const ids = new Set(e.pestanas.map(p => p.id));
   for (const [id, f] of filas) if (!ids.has(id)) { filas.delete(id); plegar(f, 'reverse').finished.then(() => f.remove()); }

@@ -1,6 +1,9 @@
 /* El sitio del botón está siempre reservado: al aparecer no mueve los espacios. */
 #pie { display: grid; grid-template-columns: 28px minmax(0, 1fr) 28px; align-items: center; }
 #pie #espacios { grid-column: 2; }
+#lateral { opacity: .45; }
+#lateral[aria-pressed=true] { color: var(--acento); opacity: .85; }
+.derecha #lateral { scale: -1 1; }
 #ver-bajadas { position: relative; width: 28px; height: 28px; padding: 0; opacity: 0; scale: .6; visibility: hidden; transition: opacity var(--ritmo), scale var(--ritmo) var(--curva), visibility var(--ritmo); }
 #ver-bajadas.a-la-vista { opacity: .85; scale: 1; visibility: visible; }
 #ver-bajadas.hecha { color: var(--acento); opacity: 1; }
