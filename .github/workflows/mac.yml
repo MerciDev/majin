@@ -3,12 +3,8 @@ on:
   workflow_dispatch:
     inputs:
       completo: { type: boolean, default: false, description: "Apple Silicon e Intel, para publicar" }
-  push:
-    branches: [mac]
-    paths: [src/**, ui/**, bloqueo/**, mac/**, Cargo.*, .github/workflows/mac.yml]
-# Al subir cambios, «[completo]» en el mensaje hace lo mismo que la casilla.
 env:
-  COMPLETO: ${{ inputs.completo || contains(github.event.head_commit.message, '[completo]') }}
+  COMPLETO: ${{ inputs.completo }}
 permissions: { contents: read }
 concurrency: { group: mac, cancel-in-progress: true }
 jobs:
