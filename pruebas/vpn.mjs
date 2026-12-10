@@ -11,7 +11,7 @@ console.log('socks',await socks());
 const p=await a.web('descargas.test');ok('carga por el proxy',(await p(`document.title`))==='Prueba A');
 ok('en el menú',await b(`!principal.querySelector('[data-orden=vpn]').hidden`));
 // Por Tor, saliendo por Alemania.
-const ver=async(espera)=>{for(let i=0;i<espera/5;i++){await w(5000);try{const t=await(await a.web('check.torproject.org'))(`fetch(location.href,{cache:'no-store'}).then(r=>r.text())`);if(t.includes('IP'))return JSON.parse(t)}catch{}if(i%4===3)await b(`enviar('recargar');1`)}return {}};
+const ver=async(espera)=>{for(let i=0;i<espera/5;i++){await w(5000);try{const t=await(await a.web('check.torproject.org'))(`fetch(location.href,{cache:'no-store'}).then(r=>r.text())`);if(t.includes('IP'))return JSON.parse(t);if(i%6===5)console.log('lee',String(t).slice(0,150))}catch(e){if(i%6===5)console.log('falla',String(e).slice(0,150))}if(i%4===3)await b(`enviar('recargar');1`)}return {}};
 await b(`enviar('ajuste',{valores:{vpn_salida:'tor:de'}});1`,500);await b(`enviar('ir',{texto:'https://check.torproject.org/api/ip'});1`);
 let r=await ver(150);ok('sale por Tor',r.IsTor===true,JSON.stringify(r));ok('conectada',await b(`estadoVpnActual`)==='lista');
 if(r.IP){const c=await pais(r.IP);ok('por Alemania',c==='de',c)}
