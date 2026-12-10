@@ -131,7 +131,7 @@
     if (e.isTrusted && window.ipc) window.ipc.postMessage('yt:reserva:' + (TAMANOS.find(t => t > reserva) || TAMANOS[0]));
   });
   document.addEventListener('contextmenu', e => {
-    if (!reserva || !jugador()?.contains(e.target)) return;
+    if (!reserva || window.webkit?.messageHandlers || !jugador()?.contains(e.target)) return;
     // YouTube monta y mide su menú en este mismo aviso.
     setTimeout(() => {
       const menu = document.querySelector('.ytp-contextmenu'), lista = menu?.querySelector('.ytp-panel-menu');

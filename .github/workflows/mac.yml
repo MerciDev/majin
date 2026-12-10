@@ -6,6 +6,9 @@ on:
   push:
     branches: [mac]
     paths: [src/**, ui/**, bloqueo/**, mac/**, Cargo.*, .github/workflows/mac.yml]
+# Al subir cambios, «[completo]» en el mensaje hace lo mismo que la casilla.
+env:
+  COMPLETO: ${{ inputs.completo || contains(github.event.head_commit.message, '[completo]') }}
 permissions: { contents: read }
 concurrency: { group: mac, cancel-in-progress: true }
 jobs:
@@ -18,10 +21,10 @@ jobs:
       - run: rustup update stable --no-self-update && rustup default stable && rustup target add aarch64-apple-darwin x86_64-apple-darwin
       - name: Programa
         env:
-          CARGO_PROFILE_RELEASE_LTO: ${{ inputs.completo && 'true' || 'false' }}
-          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ inputs.completo && '1' || '16' }}
+          CARGO_PROFILE_RELEASE_LTO: ${{ env.COMPLETO == 'true' && 'true' || 'false' }}
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ env.COMPLETO == 'true' && '1' || '16' }}
         run: |
-          if [ "${{ inputs.completo }}" = true ]; then bash mac/empaquetar.sh; else bash mac/empaquetar.sh aarch64-apple-darwin; fi
+          if [ "$COMPLETO" = true ]; then bash mac/empaquetar.sh; else bash mac/empaquetar.sh aarch64-apple-darwin; fi
       - name: Arranque
         run: bash mac/probar.sh
         timeout-minutes: 6
@@ -33,4 +36,4 @@ jobs:
         with: { name: pruebas, path: target/pruebas, if-no-files-found: ignore, retention-days: 5 }
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: Majin-macos, path: target/mac/Majin-macos.dmg, if-no-files-found: ignore, retention-days: 5 }
+        with: { name: Majin-macos, path: target/mac/Majin-macos.dmg, if-no-files-found: ignore, retention-days: 30 }

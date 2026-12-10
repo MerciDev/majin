@@ -4,11 +4,11 @@
 
 # Majin
 
-**A lightweight, deeply customizable browser for Windows.**
+**A lightweight, deeply customizable browser for Windows and macOS.**
 
-One 7 MB executable. No installer. Your tabs, your colors, your layout.
+A few megabytes. Your tabs, your colors, your layout.
 
-[**Download for Windows**](../../releases/latest) · [Features](#features) · [Build from source](#build-from-source)
+[**Download**](../../releases/latest) · [Features](#features) · [Build from source](#build-from-source)
 
 <img src="docs/demo.gif" alt="Switching between spaces and browser layouts in Majin">
 
@@ -16,10 +16,10 @@ One 7 MB executable. No installer. Your tabs, your colors, your layout.
 
 ## Why Majin
 
-- **Small.** Majin is written in Rust and uses WebView2, the Chromium-based engine that ships with Windows 11, instead of bundling its own.
+- **Small.** Majin is written in Rust and uses the engine your system already has, WebView2 on Windows and WebKit on macOS, instead of bundling its own.
 - **Frugal.** Idle tabs go to sleep and release their memory. You choose how much the browser may use.
 - **Yours.** Colors, layout, animations and even the CSS of the interface can be changed.
-- **Portable.** Everything lives in one folder. Delete it and Majin is gone.
+- **Portable.** On Windows, everything can live in one folder. Delete it and Majin is gone.
 
 ## Features
 
@@ -56,49 +56,57 @@ Pick up to three colors, adjust brightness and grain, turn on the glass effect, 
 - **Content blocking** built in, for ads and trackers.
 - **Password vault**, encrypted on your device with a master password or PIN.
 - **Bitwarden**: use, add and edit logins, and sign in with your saved passkeys.
-- **Extensions**, downloads, media controls and cookie clean-up.
+- Downloads, media controls, cookie clean-up and, on Windows, **extensions**.
 
 ## Download
 
-1. Get `Majin-windows-x64.zip` from the [latest release](../../releases/latest).
-2. Extract it to a folder you own, not `Program Files`.
-3. Run `majin.exe`.
+Get the file for your system from the [latest release](../../releases/latest).
 
-Your data is stored in a `datos` folder next to the executable. To update, close every Majin window and replace `majin.exe`.
+| File | System | How to use it |
+|---|---|---|
+| `Majin-windows-x64-setup.exe` | Windows, installed | Run it. No administrator rights needed |
+| `Majin-windows-x64.zip` | Windows, portable | Extract it to a folder you own, not `Program Files`, and run `majin.exe` |
+| `Majin-macos.dmg` | macOS 14 or later | Open it and drag Majin to Applications |
 
-| Requirement | |
-|---|---|
-| System | 64-bit Windows. Tested on Windows 11 |
-| Engine | [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/), included in Windows 11 |
-| Language | The interface is currently in Spanish |
+On Windows your data is stored in a `datos` folder next to the executable. The installer keeps it when you update, and the uninstaller asks before deleting it. To update the portable version, close every Majin window and replace `majin.exe`. On macOS your data is in `~/Library/Application Support/Majin`.
 
-The executable is not code-signed, so Windows SmartScreen may ask for confirmation the first time. macOS and Linux are not supported: Majin is built directly on Windows APIs.
+Windows needs the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/), included in Windows 11. The interface is currently in Spanish.
+
+Majin is not code-signed. Windows SmartScreen may ask for confirmation the first time. macOS blocks the first launch: allow it in System Settings → Privacy & Security → Open Anyway.
 
 ## Known limitations
 
+- The macOS version is new and has only been tested on a virtual Mac. It has no Chrome extensions and no video buffer setting.
 - Passkeys stored in Bitwarden can be used, but not created.
 - Passkeys don't work in embedded frames or pop-up sign-in windows.
 - Bitwarden items that belong to an organization or require a master password re-prompt are not shown.
 
 ## Build from source
 
-You need [Rust](https://rustup.rs) and the Visual Studio C++ build tools.
+You need [Rust](https://rustup.rs) and, on Windows, the Visual Studio C++ build tools or, on macOS, the Xcode command line tools.
 
 ```powershell
 cargo build --release
 ```
 
-To create the portable zip (PowerShell 7):
+On Windows, create the portable zip and, if [Inno Setup 6](https://jrsoftware.org/isinfo.php) is installed, the installer (PowerShell 7):
 
 ```powershell
 ./empaquetar.ps1
 ```
 
+On macOS, create the disk image for Apple Silicon and Intel:
+
+```sh
+bash mac/empaquetar.sh
+```
+
 | Folder | Contents |
 |---|---|
-| `src` | Application, in Rust |
+| `src` | Application, in Rust. `src/win` and `src/mac` hold what is specific to each system |
 | `ui` | Interface and page scripts |
 | `bloqueo` | Blocking rules and their generator |
+| `mac`, `instalador` | macOS package and Windows installer |
 | `pruebas` | Interface tests |
 | `bench` | Memory and start-up measurements |
 

@@ -48,7 +48,7 @@ raton 270 190; foto 12-aviso; teclas 'key code 36'; sleep 1
 raton 327 190; foto 13-ventana 3; orden w
 foto 13-tras-cerrar
 orden ,; raton 340 262; foto 14-claves; orden w
-raton 500 600; orden +; orden +; foto 14-zoom; orden 0; orden r
+raton 80 215; raton 500 600; orden +; orden +; foto 14-zoom; orden 0; orden r
 orden n; foto 15-otra-ventana 4
 pgrep -x majin | grep -vx $majin | while read -r otra; do kill "$otra"; done; sleep 1; delante
 orden t; escribir "https://www.youtube.com/watch?v=jNQXAC9IVRw"; foto 16-youtube 10
