@@ -33,6 +33,7 @@ class H(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Disposition", 'attachment; filename="grande.bin"')
         self.send_header("Content-Length", str(len(GRANDE) - desde))
         self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Cache-Control", "no-store")
         self.send_header("ETag", '"grande-1"')
         self.send_header("Last-Modified", "Thu, 10 Dec 2026 10:00:00 GMT")
         if desde:

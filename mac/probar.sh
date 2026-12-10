@@ -66,7 +66,7 @@ escape; orden w; sleep 12; foto 28-acabada .1
 [ "$(shasum -a 256 ~/Downloads/grande.bin | cut -d' ' -f1)" = "$buena" ] && echo "bien: entera tras pausar y cerrar su pestaña" || echo "MAL: no está entera"
 xattr -p com.apple.quarantine ~/Downloads/grande.bin || echo "MAL: sin marca de internet"
 orden j; foto 29-lista .5; escape; foto 30-escondido .6
-orden t; escribir "http://localhost:8123/grande"; sleep 3
+orden t; escribir "http://localhost:8123/grande"; sleep 3; orden w; sleep 1
 cerrar
 ls -l ~/Downloads; cat "$d/descargas.json"
 echo "--- otro escritorio"

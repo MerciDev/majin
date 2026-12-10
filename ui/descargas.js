@@ -5,7 +5,7 @@ const I = { archivo: 'M6 3h8l4 4v14H6zM14 3v4h4', pausa: 'M9 6v12M15 6v12', segu
 let listaBajadas = [], sinVer = false;
 
 const cifra = (n, d) => n.toLocaleString('es', { maximumFractionDigits: d });
-const peso = b => { const i = b < 1e6 ? 0 : b < 1e9 ? 1 : 2, n = b / [1e3, 1e6, 1e9][i]; return cifra(n, i && n < 100 ? 1 : 0) + ' ' + ['KB', 'MB', 'GB'][i]; };
+const peso = b => { if (b < 1000) return b + ' B'; const i = b < 1e6 ? 0 : b < 1e9 ? 1 : 2, n = b / [1e3, 1e6, 1e9][i]; return cifra(n, i && n < 100 ? 1 : 0) + ' ' + ['KB', 'MB', 'GB'][i]; };
 const plazo = s => s < 60 ? Math.max(1, Math.round(s)) + ' s' : s < 3600 ? Math.round(s / 60) + ' min' : cifra(s / 3600, 1) + ' h';
 const detalle = d => {
   const van = d.total ? `${peso(d.hechos)} de ${peso(d.total)}` : peso(d.hechos);
