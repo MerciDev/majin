@@ -33,9 +33,10 @@ for _ in $(seq 60); do grep -q "bloqueador 2" "$p/errores.txt" && break; sleep 1
 escribir "http://localhost:8123/a"; sleep 3
 raton 216 47; foto 01-menu; raton 216 200 mover; foto 02-menu-encima .5; escape
 raton 215 93; foto 03-sitio; escape
-raton 198 682; foto 04-monitor 4; raton 198 682
-raton 278 170 der; foto 05-contextual; escape
-raton 278 170 cmd; foto 06-fondo 3
+raton 198 682; foto 04-limite .3; foto 04-limite-luego 4; escape
+raton 24 682; foto 04-monitor 4; raton 500 600
+raton 278 144 der; foto 05-contextual; escape
+raton 278 144 cmd; foto 06-fondo 3
 raton 80 215 der; foto 07-pestana; escape
 raton 80 215; raton 500 600
 orden f; teclas 'keystroke "Prueba"'; foto 08-buscar; escape
@@ -43,9 +44,11 @@ raton 500 600
 ir "http://localhost:8199/" 3; foto 09-fallo
 ir "http://localhost:8123/archivo" 3; ls -l ~/Downloads; foto 10-descarga
 ir "http://localhost:8123/a" 3; foto 11-botones
-raton 270 205; foto 12-aviso; teclas 'key code 36'; sleep 1
-raton 335 205; foto 13-ventana 3; orden w
-orden ,; raton 325 262; foto 14-claves; orden w
+raton 270 190; foto 12-aviso; teclas 'key code 36'; sleep 1
+raton 327 190; foto 13-ventana 3; orden w
+foto 13-tras-cerrar
+orden ,; raton 340 262; foto 14-claves; orden w
+raton 500 600; orden +; orden +; foto 14-zoom; orden 0; orden r
 orden n; foto 15-otra-ventana 4
 pgrep -x majin | grep -vx $majin | while read -r otra; do kill "$otra"; done; sleep 1; delante
 orden t; escribir "https://www.youtube.com/watch?v=jNQXAC9IVRw"; foto 16-youtube 10

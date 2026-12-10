@@ -173,6 +173,10 @@ impl Marco {
         self.aplicar();
     }
 
+    pub fn buscando(&self) -> bool {
+        self.ivars().buscando.get()
+    }
+
     /// La búsqueda de macOS, con la página como documento.
     pub fn buscar(&self, que: NSTextFinderAction) {
         let Some(v) = self.ivars().vista.borrow().load() else { return };

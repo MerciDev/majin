@@ -64,6 +64,13 @@ define_class!(
 
         #[unsafe(method(mouseExited:))]
         fn sale(&self, _: &NSEvent) {}
+
+        #[unsafe(method(majin:))]
+        fn elegida(&self, i: &NSMenuItem) {
+            if let Some(o) = usize::try_from(i.tag()).ok().and_then(|n| ORDENES.get(n)) {
+                self.hacer(&o.2);
+            }
+        }
     }
 );
 
@@ -83,7 +90,51 @@ fn clave(v: &WKWebView) -> usize {
     v as *const WKWebView as usize
 }
 
+enum Orden {
+    Atajo(Atajo),
+    Ui(&'static str),
+    Buscar(NSTextFinderAction),
+}
+
+/// Lo propio de Majin en el menú: nombre, tecla (en mayúscula, con Mayús) y qué hace.
+const ORDENES: &[(&str, &str, Orden)] = &[
+    ("Nueva pestaña", "t", Orden::Atajo(Atajo::Nueva)),
+    ("Nueva ventana", "n", Orden::Atajo(Atajo::Ventana)),
+    ("Reabrir pestaña cerrada", "T", Orden::Atajo(Atajo::Reabrir)),
+    ("Abrir dirección", "l", Orden::Atajo(Atajo::Direccion)),
+    ("Cerrar pestaña", "w", Orden::Atajo(Atajo::Cerrar)),
+    ("Guardar página", "s", Orden::Atajo(Atajo::Pagina("guardar"))),
+    ("Imprimir", "p", Orden::Atajo(Atajo::Pagina("imprimir"))),
+    ("Ajustes", ",", Orden::Atajo(Atajo::Ajustes)),
+    ("Buscar en la página", "f", Orden::Atajo(Atajo::Pagina("buscar"))),
+    ("Buscar siguiente", "g", Orden::Buscar(NSTextFinderAction::NextMatch)),
+    ("Buscar anterior", "G", Orden::Buscar(NSTextFinderAction::PreviousMatch)),
+    ("Recargar", "r", Orden::Ui(r#"{"op":"recargar"}"#)),
+    ("Atrás", "[", Orden::Ui(r#"{"op":"atras"}"#)),
+    ("Adelante", "]", Orden::Ui(r#"{"op":"adelante"}"#)),
+    ("Acercar", "+", Orden::Ui(r#"{"op":"zoom","paso":1}"#)),
+    ("Alejar", "-", Orden::Ui(r#"{"op":"zoom","paso":-1}"#)),
+    ("Tamaño real", "0", Orden::Ui(r#"{"op":"zoom","paso":0}"#)),
+    ("Barra lateral", "b", Orden::Atajo(Atajo::Barra)),
+    ("Contraseñas", "L", Orden::Atajo(Atajo::Claves)),
+    ("Descargas", "j", Orden::Atajo(Atajo::Pagina("descargas"))),
+];
+
 impl Raton {
+    fn hacer(&self, o: &Orden) {
+        let p = &self.ivars().proxy;
+        match o {
+            Orden::Atajo(a) => _ = p.send_event(Ev::Atajo(*a)),
+            Orden::Ui(t) => _ = p.send_event(Ev::Ui((*t).into())),
+            Orden::Buscar(que) => super::VISTAS.with_borrow(|l| {
+                // La que se está viendo y ya tiene la búsqueda abierta.
+                if let Some(m) = l.iter().filter_map(Weak::load).filter(|v| !v.isHidden()).filter_map(|v| super::Marco::de(&v)).find(|m| m.buscando()) {
+                    m.buscar(*que);
+                }
+            }),
+        }
+    }
+
     fn mirar(&self, e: &NSEvent) {
         let d = self.ivars();
         let (Some(barra), p) = (d.barra.load(), e.locationInWindow()) else { return };
@@ -163,6 +214,7 @@ pub fn empezar(barra: &WKWebView, proxy: &EventLoopProxy<Ev>, mtm: MainThreadMar
     }
     // Si no, la vista con el foco recibiría el ratón esté donde esté.
     ventana.setAcceptsMouseMovedEvents(false);
+    menu(&r, mtm);
     RATON.with_borrow_mut(|g| *g = Some(r));
 
     let barra = Weak::from(barra);
@@ -173,7 +225,6 @@ pub fn empezar(barra: &WKWebView, proxy: &EventLoopProxy<Ev>, mtm: MainThreadMar
     let vigia = unsafe { NSEvent::addLocalMonitorForEventsMatchingMask_handler(NSEventMask::KeyDown, &teclas) };
     // Dura lo que la aplicación.
     std::mem::forget(vigia);
-    menu(mtm);
 }
 
 /// Devuelve si la tecla ya está atendida.
@@ -228,33 +279,19 @@ fn tecla(e: &NSEvent, barra: &WKWebView, proxy: &EventLoopProxy<Ev>) -> bool {
         return mandar(a);
     }
     // En las vistas hijas wry no deja que estas teclas lleguen a la página: se le dan aquí.
-    // Si la página no las quiere, WebKit las devuelve y vuelven a pasar.
+    // Si la página no las quiere, WebKit las manda al menú.
     if let Some(f) = &foco {
         let usada: bool = unsafe { msg_send![super(&**f, WKWebView::class()), performKeyEquivalent: e] };
         if usada {
             return true;
         }
     }
-    let pedir = |t: &str| proxy.send_event(Ev::Ui(t.into())).is_ok();
-    match (letra.as_str(), opcion) {
-        ("i", true) => mandar(Atajo::Pagina("inspeccionar")),
-        (_, true) => false,
-        ("r", _) => pedir(r#"{"op":"recargar"}"#),
-        ("[", _) => pedir(r#"{"op":"atras"}"#),
-        ("]", _) => pedir(r#"{"op":"adelante"}"#),
-        ("+" | "=", _) => pedir(r#"{"op":"zoom","paso":1}"#),
-        ("-", _) => pedir(r#"{"op":"zoom","paso":-1}"#),
-        ("0", _) => pedir(r#"{"op":"zoom","paso":0}"#),
-        ("g", _) => foco.as_ref().and_then(|f| super::Marco::de(f)).map(|m| m.buscar(if mayus { NSTextFinderAction::PreviousMatch } else { NSTextFinderAction::NextMatch })).is_some(),
-        ("f", _) => mandar(Atajo::Pagina("buscar")),
-        ("p", _) => mandar(Atajo::Pagina("imprimir")),
-        ("s", _) => mandar(Atajo::Pagina("guardar")),
-        _ => false,
-    }
+    // Las demás están en el menú.
+    false
 }
 
 /// Copiar, pegar y demás solo funcionan en macOS si están en el menú.
-fn menu(mtm: MainThreadMarker) {
+fn menu(raton: &Raton, mtm: MainThreadMarker) {
     let app = NSApplication::sharedApplication(mtm);
     let principal = NSMenu::new(mtm);
     let grupo = |titulo: &str, filas: &[(&str, objc2::runtime::Sel, &str)]| {
@@ -272,17 +309,32 @@ fn menu(mtm: MainThreadMarker) {
         m
     };
     let nada = sel!(self);
-    grupo("Majin", &[
-        ("Acerca de Majin", sel!(orderFrontStandardAboutPanel:), ""), ("", nada, ""),
-        ("Ocultar Majin", sel!(hide:), "h"), ("Mostrar todo", sel!(unhideAllApplications:), ""), ("", nada, ""),
-        ("Salir de Majin", sel!(terminate:), "q"),
-    ]);
+    let propias = |m: &NSMenu, nombres: &[&str]| {
+        for n in nombres {
+            if n.is_empty() {
+                m.addItem(&NSMenuItem::separatorItem(mtm));
+            } else if let Some(k) = ORDENES.iter().position(|o| o.0 == *n) {
+                let i = unsafe { m.addItemWithTitle_action_keyEquivalent(&NSString::from_str(n), Some(sel!(majin:)), &NSString::from_str(ORDENES[k].1)) };
+                i.setTag(k as isize);
+                unsafe { i.setTarget(Some(raton)) };
+            }
+        }
+    };
+    let majin = grupo("Majin", &[("Acerca de Majin", sel!(orderFrontStandardAboutPanel:), ""), ("", nada, "")]);
+    propias(&majin, &["Ajustes", ""]);
+    for (n, a, k) in [("Ocultar Majin", sel!(hide:), "h"), ("Mostrar todo", sel!(unhideAllApplications:), ""), ("Salir de Majin", sel!(terminate:), "q")] {
+        unsafe { majin.addItemWithTitle_action_keyEquivalent(&NSString::from_str(n), Some(a), &NSString::from_str(k)) };
+    }
+    propias(&grupo("Archivo", &[]), &["Nueva pestaña", "Nueva ventana", "Abrir dirección", "Reabrir pestaña cerrada", "", "Cerrar pestaña", "Guardar página", "", "Imprimir"]);
     // Una tecla en mayúscula lleva también Mayús.
-    grupo("Edición", &[
+    let edicion = grupo("Edición", &[
         ("Deshacer", sel!(undo:), "z"), ("Rehacer", sel!(redo:), "Z"), ("", nada, ""),
         ("Cortar", sel!(cut:), "x"), ("Copiar", sel!(copy:), "c"), ("Pegar", sel!(paste:), "v"),
-        ("Pegar sin formato", sel!(pasteAsPlainText:), "V"), ("Seleccionar todo", sel!(selectAll:), "a"),
+        ("Pegar sin formato", sel!(pasteAsPlainText:), "V"), ("Seleccionar todo", sel!(selectAll:), "a"), ("", nada, ""),
     ]);
+    propias(&edicion, &["Buscar en la página", "Buscar siguiente", "Buscar anterior"]);
+    let ver = grupo("Visualización", &[]);
+    propias(&ver, &["Recargar", "Atrás", "Adelante", "", "Acercar", "Alejar", "Tamaño real", "", "Barra lateral", "Contraseñas", "Descargas"]);
     let ventana = grupo("Ventana", &[("Minimizar", sel!(performMiniaturize:), "m"), ("Zoom", sel!(performZoom:), "")]);
     app.setWindowsMenu(Some(&ventana));
     app.setMainMenu(Some(&principal));
