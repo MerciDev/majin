@@ -6,6 +6,7 @@ const MENU = [
   ['reabrir', 'Reabrir pestaña cerrada', 'M4 12a8 8 0 1 0 2.5-5.8M4 3v5h5M12 8v4l3 2', 'Ctrl+Mayús+T'],
   ['carpeta', 'Nueva carpeta', D.carpeta],
   ['espacio', 'Nuevo espacio', ICONOS[9]],
+  ['lateral', 'Ocultar lateral', 'M4 5h16v14H4zM9 5v14', 'Ctrl+B'],
   null,
   ['descargas', 'Descargas', 'M12 4v11M7 11l5 5 5-5M5 20h14', 'Ctrl+J'],
   ['imprimir', 'Imprimir', 'M7 9V4h10v5M7 17H4V9h16v8h-3M7 14h10v6H7z', 'Ctrl+P', true],
@@ -40,6 +41,7 @@ for (const f of MENU) {
   principal.append(b);
 }
 function pintarMenu(e) {
+  principal.querySelector('[data-orden=lateral] span').textContent = e.cfg.ocultar ? 'Fijar lateral' : 'Ocultar lateral';
   const nueva = e.version.estado === 'lista';
   principal.querySelector('[data-orden=version]').hidden = !nueva;
   $('puntos').classList.toggle('nueva', nueva);
