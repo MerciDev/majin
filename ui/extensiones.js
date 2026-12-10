@@ -12,7 +12,7 @@ const hecho = (b, d) => { const v = b.firstChild; v.replaceWith(dibujar(D.si)); 
 function copiar(t) {
   const a = el('textarea', { value: t });
   a.style.cssText = 'position: fixed; top: 0; opacity: 0';
-  (sitio.matches(':popover-open') ? sitio : document.body).append(a);
+  (document.querySelector(':popover-open') ?? document.body).append(a);
   a.select();
   document.execCommand('copy');
   a.remove();

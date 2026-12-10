@@ -33,7 +33,7 @@ use windows::{
             ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX2},
             Threading::{GetCurrentProcessId, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION},
         },
-        UI::Input::KeyboardAndMouse::{GetKeyState, GetLastInputInfo, LASTINPUTINFO, VK_CONTROL, VK_MENU, VK_SHIFT},
+        UI::Input::KeyboardAndMouse::{GetKeyState, GetLastInputInfo, LASTINPUTINFO, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT},
         UI::Shell::{
             FOLDERID_Pictures, FOS_FORCEFILESYSTEM, FOS_PICKFOLDERS, FileOpenDialog, IFileOpenDialog, KF_FLAG_DEFAULT,
             SHGetKnownFolderPath, SIGDN_FILESYSPATH,
@@ -370,6 +370,15 @@ pub fn atajos(v: &WebView, proxy: &EventLoopProxy<Ev>, barra: bool) {
             let _ = proxy.send_event(Ev::Atajo(Atajo::Escape));
             return Ok(());
         }
+        // El atajo del cuentagotas lo elige el usuario y puede llevar Alt.
+        if tipo == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN || tipo == COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN {
+            let mods = crate::cuentagotas::Mods { ctrl: pulsada(VK_CONTROL.0), alt: pulsada(VK_MENU.0), shift: pulsada(VK_SHIFT.0), meta: pulsada(VK_LWIN.0) || pulsada(VK_RWIN.0) };
+            if crate::cuentagotas::es_windows(mods, tecla) {
+                args.SetHandled(true)?;
+                let _ = proxy.send_event(Ev::Atajo(Atajo::Cuentagotas));
+                return Ok(());
+            }
+        }
         // Alt Gr llega como Ctrl+Alt.
         if tipo != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN || !pulsada(VK_CONTROL.0) || pulsada(VK_MENU.0) {
             return Ok(());
@@ -470,6 +479,14 @@ pub fn reproducir(v: &WebView) {
     let guion = "document.getElementById('movie_player')?.playVideo?.()";
     protocolo(v, "Runtime.evaluate", serde_json::json!({"expression": guion, "userGesture": true}));
 }
+
+/// Como si lo hubiera pulsado el usuario: el cuentagotas de Chromium lo exige.
+pub fn con_gesto(v: &WebView, guion: &str) {
+    protocolo(v, "Runtime.evaluate", serde_json::json!({"expression": guion, "userGesture": true}));
+}
+
+/// La barra ya tiene el cuentagotas de Chromium.
+pub fn muestrear(_: &EventLoopProxy<Ev>) {}
 
 fn protocolo(v: &WebView, metodo: &str, params: serde_json::Value) {
     pedir(&v.webview(), metodo, params, |_| ());

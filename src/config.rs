@@ -42,6 +42,10 @@ pub struct Config {
     /// Contraseñas: minutos sin usar el equipo hasta bloquearse, llave en los campos y generador.
     pub claves_min: u64,
     pub claves_icono: bool,
+    /// Cuentagotas en la barra, su atajo («ctrl+shift+KeyC») y los últimos colores.
+    pub cuentagotas_barra: bool,
+    pub cuentagotas_atajo: String,
+    pub colores: Vec<String>,
     pub clave_largo: u64,
     pub clave_simbolos: bool,
     /// Las cuentas nuevas van a Bitwarden si está conectado.
@@ -128,6 +132,9 @@ impl Config {
             ver_ruta: v["ver_ruta"] != false,
             claves_min: v["claves_min"].as_u64().unwrap_or(15).clamp(1, 1440),
             claves_icono: v["claves_icono"] != false,
+            cuentagotas_barra: v["cuentagotas_barra"] == true,
+            cuentagotas_atajo: v["cuentagotas_atajo"].as_str().filter(|t| t.len() < 40).unwrap_or("").into(),
+            colores: v["colores"].as_array().into_iter().flatten().filter_map(|c| crate::cuentagotas::hexa(c.as_str()?)).take(8).collect(),
             clave_largo: v["clave_largo"].as_u64().unwrap_or(20).clamp(8, 64),
             clave_simbolos: v["clave_simbolos"] != false,
             bw_guardar: v["bw_guardar"] != false,
@@ -239,7 +246,7 @@ impl Config {
             "contraida": self.comun["contraida"], "opacidad": self.opacidad, "acento": self.acento, "tema": self.tema,
             "menus_iguales": self.menus_iguales, "opacidad_menus": self.opacidad_menus, "restaurar": self.restaurar, "historial": self.historial,
             "reciente": self.reciente, "saltar_dormidas": self.saltar_dormidas, "nueva_abajo": self.nueva_abajo, "ver_ruta": self.ver_ruta,
-            "claves_min": self.claves_min, "claves_icono": self.claves_icono, "clave_largo": self.clave_largo, "clave_simbolos": self.clave_simbolos, "bw_guardar": self.bw_guardar,
+            "claves_min": self.claves_min, "claves_icono": self.claves_icono, "cuentagotas_barra": self.cuentagotas_barra, "cuentagotas_atajo": self.cuentagotas_atajo, "colores": self.colores, "clave_largo": self.clave_largo, "clave_simbolos": self.clave_simbolos, "bw_guardar": self.bw_guardar,
             "cierre_fijadas": self.cierre_fijadas,
         })
     }

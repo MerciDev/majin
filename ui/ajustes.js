@@ -10,6 +10,7 @@ const ATAJOS = [['Nueva pestaña', 'Ctrl T'], ['Nueva ventana', 'Ctrl Mayús N']
 const SECCIONES = [
   ['General', 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4', {
     'Inicio': [['si', 'restaurar', 'Continuar donde lo dejaste']],
+    'Cuentagotas': [['si', 'cuentagotas_barra', 'Mostrar en la barra'], ['atajo', 'cuentagotas_atajo', 'Atajo']],
     'Actualizaciones': [['si', 'actualizar', 'Actualizar automáticamente'], ['version', 'version', '']],
     'Rendimiento': [
       ['num', 'ram_mb', 'Límite de memoria', { min: .1, max: 256, paso: .1, factor: 1000, unidad: 'GB' }],
@@ -116,6 +117,38 @@ const CONTROLES = {
       [t.textContent, b.textContent, b.dataset.que, b.hidden] = [texto, boton ?? '', que ?? '', !boton];
     });
     return el('div', { className: 'version' }, t, b);
+  },
+  atajo(clave) {
+    const b = el('button', { className: 'caja elegir grabar' });
+    let escuchando = false;
+    const pintar = () => { b.classList.remove('escuchando'); b.textContent = textoCombo(modo.cfg[clave]) || 'Sin atajo'; };
+    const parar = () => { escuchando = false; removeEventListener('keydown', oir, true); removeEventListener('blur', parar); pintar(); };
+    const oir = e => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === 'Escape') return parar();
+      if (e.key === 'Backspace' || e.key === 'Delete') { poner({ [clave]: '' }); return parar(); }
+      const c = comboDe(e);
+      if (!c) return;
+      if (OCUPADOS.includes(c)) {
+        b.classList.add('mal');
+        b.textContent = 'En uso';
+        return setTimeout(() => { b.classList.remove('mal'); if (escuchando) b.textContent = 'Pulsa la combinación'; }, 900);
+      }
+      poner({ [clave]: c });
+      parar();
+    };
+    b.onclick = () => {
+      if (escuchando) return parar();
+      escuchando = true;
+      b.classList.add('escuchando');
+      b.textContent = 'Pulsa la combinación';
+      addEventListener('keydown', oir, true);
+      addEventListener('blur', parar);
+    };
+    const quitar = botonIcono('', 'Quitar atajo', 'M7 7l10 10M17 7L7 17', () => poner({ [clave]: '' }));
+    alCambiar(c => { quitar.hidden = !c[clave]; if (!escuchando) pintar(); });
+    return el('div', { className: 'teclas' }, b, quitar);
   },
   cookies() {
     const b = el('button', { className: 'caja elegir' }, 'Ver', dibujo(D.punta));

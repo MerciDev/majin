@@ -1,0 +1,24 @@
+#gotero { position: fixed; inset: auto; margin: 0; width: 264px; padding: 8px; display: none; flex-direction: column; gap: 8px; }
+#gotero:popover-open { display: flex; }
+#gotero .muestra { position: relative; display: flex; align-items: flex-end; height: 96px; padding: 10px 12px; border-radius: 10px; background: var(--c);
+  box-shadow: 0 10px 28px -10px var(--c), inset 0 0 0 1px rgb(255 255 255 / .12); }
+#gotero .muestra b { font: 600 20px/1 ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: .04em; }
+#gotero .codigos { display: grid; gap: 2px; }
+#gotero .codigo { display: grid; grid-template-columns: 48px 1fr 16px; align-items: center; width: 100%; height: 30px; padding: 0 8px; gap: 6px; text-align: left; font: inherit; opacity: 1; }
+#gotero .codigo small { font-size: 10px; font-weight: 600; letter-spacing: .06em; opacity: .5; }
+#gotero .codigo span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 12px ui-monospace, SFMono-Regular, Consolas, monospace; }
+#gotero .codigo svg { width: 14px; height: 14px; opacity: 0; transition: opacity .15s; }
+#gotero .codigo:is(:hover, :focus-visible, .copiado) svg { opacity: .7; }
+#gotero .codigo.copiado { color: var(--acento); }
+#gotero .recientes { display: flex; gap: 6px; padding: 2px 6px; }
+#gotero .recientes:empty { display: none; }
+#gotero .recientes button { width: 20px; height: 20px; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .18); transition: scale .15s var(--curva); }
+#gotero .recientes button:hover { scale: 1.15; background: var(--c); }
+#gotero .recientes [aria-current] { box-shadow: 0 0 0 2px var(--acento); }
+#gotero .otro { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 32px; border-radius: 8px; font: inherit; background: var(--velo); opacity: 1; }
+#gotero .otro:hover { background: var(--velo-alto); }
+#gotero .otro svg { width: 16px; height: 16px; }
+#gotero-barra[hidden] { display: none; }
+.ajuste .grabar { min-width: 120px; justify-content: center; font-variant-numeric: tabular-nums; }
+.ajuste .grabar.escuchando { color: var(--acento); box-shadow: inset 0 0 0 1px var(--acento); }
+.ajuste .grabar.mal { color: #ff9b8f; }

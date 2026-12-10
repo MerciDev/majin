@@ -123,7 +123,20 @@ function editorColor() {
     t.armonia = ((t.armonia ?? -1) + 1) % 3;
     cambiar(); guardar();
   });
-  mas.append(sumar, restar, armonia);
+  // Coge de la pantalla el color que se está moviendo, o el principal.
+  const gota = botonIcono('', 'Cuentagotas', GOTA, async () => {
+    const c = await cogerColor('tema');
+    if (!c) return;
+    const [L, C, H] = aOklch(c);
+    if (!t.puntos.length) t.puntos.push([.5, .5]);
+    const i = Math.min(cual, t.puntos.length - 1);
+    t.puntos[i] = lugar(H, Math.min(1, C / .11));
+    t.luz = Math.min(.95, Math.max(.35, +L.toFixed(2)));
+    if (i) t.armonia = null;
+    cambiar();
+    guardar();
+  });
+  mas.append(sumar, restar, armonia, gota);
   campo.append(modos, ...puntos, mas);
 
   const muestras = el('div');

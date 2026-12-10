@@ -573,6 +573,23 @@ pub fn ir_a_entrada(v: &WebView, entrada: i64) {
     }
 }
 
+/// WebKit ejecuta los guiones de Majin como si los hubiera pulsado el usuario.
+pub fn con_gesto(v: &WebView, guion: &str) {
+    let _ = v.evaluate_script(guion);
+}
+
+/// El cuentagotas de macOS, que coge el color de cualquier sitio de la pantalla.
+pub fn muestrear(proxy: &EventLoopProxy<Ev>) {
+    let proxy = proxy.clone();
+    let fin = block2::RcBlock::new(move |c: *mut NSColor| {
+        let c = unsafe { c.as_ref() }.and_then(|c| c.colorUsingColorSpace(&NSColorSpace::sRGBColorSpace()));
+        let cifra = |v: f64| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+        let hexa = c.map(|c| format!("#{:02x}{:02x}{:02x}", cifra(c.redComponent()), cifra(c.greenComponent()), cifra(c.blueComponent())));
+        let _ = proxy.send_event(Ev::Color(hexa));
+    });
+    unsafe { NSColorSampler::new().showSamplerWithSelectionHandler(&fin) };
+}
+
 pub fn silenciar(v: &WebView, si: bool) {
     let w = vista(v);
     if responde(&w, sel!(_setPageMuted:)) {

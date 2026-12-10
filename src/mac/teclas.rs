@@ -118,6 +118,7 @@ const ORDENES: &[(&str, &str, Orden)] = &[
     ("Barra lateral", "b", Orden::Atajo(Atajo::Barra)),
     ("Contraseñas", "L", Orden::Atajo(Atajo::Claves)),
     ("Descargas", "j", Orden::Atajo(Atajo::Pagina("descargas"))),
+    ("Cuentagotas", "", Orden::Atajo(Atajo::Cuentagotas)),
 ];
 
 impl Raton {
@@ -247,6 +248,9 @@ fn tecla(e: &NSEvent, barra: &WKWebView, proxy: &EventLoopProxy<Ev>) -> bool {
     let foco = ventana.firstResponder().and_then(|r| r.downcast::<WKWebView>().ok());
     let en_barra = foco.as_ref().is_some_and(|f| std::ptr::eq(&**f, barra));
     let mandar = |a: Atajo| proxy.send_event(Ev::Atajo(a)).is_ok();
+    if crate::cuentagotas::es_mac(crate::cuentagotas::Mods { ctrl: control, alt: opcion, shift: mayus, meta: orden }, codigo) {
+        return mandar(Atajo::Cuentagotas);
+    }
     if codigo == 53 && !orden && !en_barra {
         // La web también la recibe.
         mandar(Atajo::Escape);
@@ -334,7 +338,7 @@ fn menu(raton: &Raton, mtm: MainThreadMarker) {
     ]);
     propias(&edicion, &["Buscar en la página", "Buscar siguiente", "Buscar anterior"]);
     let ver = grupo("Visualización", &[]);
-    propias(&ver, &["Recargar", "Atrás", "Adelante", "", "Acercar", "Alejar", "Tamaño real", "", "Barra lateral", "Contraseñas", "Descargas"]);
+    propias(&ver, &["Recargar", "Atrás", "Adelante", "", "Acercar", "Alejar", "Tamaño real", "", "Barra lateral", "Contraseñas", "Descargas", "Cuentagotas"]);
     let ventana = grupo("Ventana", &[("Minimizar", sel!(performMiniaturize:), "m"), ("Zoom", sel!(performZoom:), "")]);
     app.setWindowsMenu(Some(&ventana));
     app.setMainMenu(Some(&principal));

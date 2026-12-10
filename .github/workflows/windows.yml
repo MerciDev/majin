@@ -5,7 +5,7 @@ on:
       partes: { type: string, default: todo }
   workflow_dispatch:
     inputs:
-      partes: { type: string, default: todo, description: "instalador, descargas, flotar, todo o nada" }
+      partes: { type: string, default: todo, description: "instalador, descargas, flotar, gotero, todo o nada" }
 env:
   PARTES: ${{ inputs.partes || 'todo' }}
 permissions: { contents: read }
@@ -28,7 +28,7 @@ jobs:
           Add-Content $env:SystemRoot\System32\drivers\etc\hosts "`n127.0.0.1 descargas.test"
           $web = Start-Process python mac/prueba.py -PassThru -NoNewWindow -RedirectStandardOutput target/web.txt
           New-Item -ItemType Directory -Force target/pruebas | Out-Null
-          foreach ($p in 'descargas', 'flotar') {
+          foreach ($p in 'descargas', 'flotar', 'gotero') {
             if (& $quiero $p) { node pruebas/$p.mjs target/x86_64-pc-windows-msvc/release/majin.exe target/pruebas; $mal += $LASTEXITCODE }
           }
           Stop-Process -Id $web.Id

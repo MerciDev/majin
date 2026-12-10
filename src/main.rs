@@ -11,6 +11,7 @@ mod bloqueo;
 mod claves;
 mod config;
 mod cookies;
+mod cuentagotas;
 mod descargas;
 mod espacios;
 #[cfg_attr(target_os = "macos", path = "mac/extensiones.rs")]
@@ -94,6 +95,8 @@ const VIGIA: &str = r#"(() => {
 
 pub enum Ev {
     Ui(String),
+    /// Color cogido con el cuentagotas del sistema, o nada si se canceló.
+    Color(Option<String>),
     Titulo(u32, String),
     Carga(u32, bool, String),
     /// Empieza a ir a otra página.
@@ -160,6 +163,7 @@ pub enum Atajo {
     Ventana,
     Pagina(&'static str),
     Rotar(bool),
+    Cuentagotas,
 }
 
 /// Lo que una web puede decir a Majin; la dirección de quien lo dice la pone el motor.
@@ -420,6 +424,8 @@ impl App {
             .replace("/*AJUSTES_JS*/", include_str!("../ui/ajustes.js"))
             .replace("/*DESCARGAS_CSS*/", include_str!("../ui/descargas.css"))
             .replace("/*DESCARGAS_JS*/", include_str!("../ui/descargas.js"))
+            .replace("/*GOTERO_CSS*/", include_str!("../ui/gotero.css"))
+            .replace("/*GOTERO_JS*/", include_str!("../ui/gotero.js"))
             .replace("/*COLOR_CSS*/", include_str!("../ui/color.css"))
             .replace("/*ESPACIOS_CSS*/", include_str!("../ui/espacios.css"))
             .replace("/*ESPACIOS_JS*/", include_str!("../ui/espacios.js"))
@@ -1149,6 +1155,7 @@ impl App {
 
     fn pintar(&mut self) {
         self.decir_sitios();
+        cuentagotas::poner(&self.cfg.cuentagotas_atajo);
         let lista: Vec<Value> = self
             .pestanas
             .iter()
@@ -1258,6 +1265,8 @@ impl App {
                 self.colocar();
             }
             "lateral" => self.atajo(Atajo::Barra),
+            "cuentagotas" => self.muestrear(),
+            "gotero" => self.cuentagotas(),
             "ajuste" => self.ajustar(&m["valores"], m["pantalla"].as_str()),
             "ajustes" => self.abrir_interna(AJUSTES),
             "procesos" if m["que"] == "ver" => self.pedir_procesos(),
@@ -1368,12 +1377,14 @@ impl App {
                 self.ajustar(&json!({"ocultar": !self.cfg.ocultar}), None);
             }
             Atajo::Rotar(atras) => self.rotar(atras),
+            Atajo::Cuentagotas => self.cuentagotas(),
         }
     }
 
     fn evento(&mut self, e: Ev) {
         match e {
             Ev::Ui(t) => self.orden(&t),
+            Ev::Color(c) => self.llega_color(c),
             Ev::Fondo => self.fondo = Some(Instant::now()),
             Ev::Abrir(u) => match self.fondo.take().filter(|f| f.elapsed() < Duration::from_secs(1)) {
                 Some(_) => self.nueva_de_fondo(u),
