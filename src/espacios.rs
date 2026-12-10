@@ -153,7 +153,7 @@ impl App {
         }
         self.dormir(id);
         if self.cfg.cierre_fijadas == "restablecer"
-            && let Some(i) = self.pos(id)
+            && let Some(i) = self.pos(id).filter(|i| self.pestanas[*i].vista.is_none())
         {
             let p = &mut self.pestanas[i];
             (p.url, p.titulo) = p.origen.clone();
@@ -246,7 +246,8 @@ impl App {
                     self.ir_a_espacio(if self.espacio == id { vecino } else { self.espacio });
                     let (fuera, quedan) = std::mem::take(&mut self.pestanas).into_iter().partition(|p| p.espacio == id);
                     self.pestanas = quedan;
-                    let fuera: Vec<crate::Pestana> = fuera;
+                    let mut fuera: Vec<crate::Pestana> = fuera;
+                    fuera.iter_mut().for_each(|p| self.soltar_pagina(p));
                     self.olvidar.extend(fuera.into_iter().map(|p| p.url));
                     self.limpiar = true;
                     self.carpetas.retain(|c| c.espacio != id);

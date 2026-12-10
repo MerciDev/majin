@@ -54,7 +54,21 @@ pgrep -x majin | grep -vx $majin | while read -r otra; do kill "$otra"; done; sl
 orden t; escribir "https://www.youtube.com/watch?v=jNQXAC9IVRw"; foto 16-youtube 10
 orden t; escribir "https://es.wikipedia.org/wiki/WebKit"; foto 17-wikipedia 6
 raton 215 93; raton 235 274; foto 17-oscura 3; escape
+echo "--- descargas"
+buena=$(python3 -c "import hashlib; print(hashlib.sha256((bytes(range(251)) * 47809)[:12_000_000]).hexdigest())")
+baja() { stat -f %z ~/Downloads/"$1" 2> /dev/null || echo no; }
+xattr -p com.apple.quarantine ~/Downloads/archivo* || echo "MAL: sin marca de internet"
+orden t; escribir "http://localhost:8123/grande"; sleep 2; foto 24-bajando .1
+orden j; foto 25-panel .5
+raton 286 ${FILA_Y:-544}; a=$(baja grande.bin); sleep 2; echo "en pausa: $a y $(baja grande.bin)"; foto 26-pausa .1
+raton 286 ${FILA_Y:-544}; sleep 2; echo "sigue: $(baja grande.bin)"; foto 27-sigue .1
+escape; orden w; sleep 12; foto 28-acabada .1
+[ "$(shasum -a 256 ~/Downloads/grande.bin | cut -d' ' -f1)" = "$buena" ] && echo "bien: entera tras pausar y cerrar su pestaña" || echo "MAL: no está entera"
+xattr -p com.apple.quarantine ~/Downloads/grande.bin || echo "MAL: sin marca de internet"
+orden j; foto 29-lista .5; escape; foto 30-escondido .6
+orden t; escribir "http://localhost:8123/grande"; sleep 3
 cerrar
+ls -l ~/Downloads; cat "$d/descargas.json"
 echo "--- otro escritorio"
 abrir
 orden t; escribir "http://localhost:8123/a?ritmo"; sleep 3

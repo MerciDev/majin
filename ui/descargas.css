@@ -1,0 +1,39 @@
+/* El sitio del botón está siempre reservado: al aparecer no mueve los espacios. */
+#pie { display: grid; grid-template-columns: 28px minmax(0, 1fr) 28px; align-items: center; }
+#pie #espacios { grid-column: 2; }
+#ver-bajadas { position: relative; width: 28px; height: 28px; padding: 0; opacity: 0; scale: .6; visibility: hidden; transition: opacity var(--ritmo), scale var(--ritmo) var(--curva), visibility var(--ritmo); }
+#ver-bajadas.a-la-vista { opacity: .85; scale: 1; visibility: visible; }
+#ver-bajadas.hecha { color: var(--acento); opacity: 1; }
+#ver-bajadas .flecha { width: 13px; height: 13px; }
+#ver-bajadas .anillo { position: absolute; inset: 2px; width: 24px; height: 24px; rotate: -90deg; }
+#ver-bajadas circle { fill: none; stroke: rgb(from var(--tinta) r g b / .15); stroke-width: 2; }
+#ver-bajadas circle:last-child { stroke: var(--acento); stroke-dasharray: 100; stroke-dashoffset: 100; transition: stroke-dashoffset .5s linear; }
+#ver-bajadas.girando .anillo { animation: girar-bajada 1.1s linear infinite; }
+@keyframes girar-bajada { to { rotate: 270deg; } }
+.contraida #pie { display: flex; flex-direction: column; }
+.contraida #ver-bajadas:not(.a-la-vista) { display: none; }
+.abajo #pie { order: 2; }
+
+#bajadas { position: fixed; inset: auto; margin: 0; width: min(330px, calc(100vw - 20px)); font-size: 13px; }
+#bajadas h3 { display: flex; align-items: center; justify-content: space-between; min-height: 28px; margin: 0 2px 4px 8px; font-size: 12px; font-weight: 600; }
+#bajadas h3 button { width: auto; height: 24px; padding: 0 8px; font: inherit; font-weight: 400; }
+#bajadas [hidden] { display: none; }
+#bajadas p { margin: 0; padding: 18px 0 22px; text-align: center; opacity: .55; }
+.bajada { position: relative; display: flex; align-items: center; gap: 2px; padding-right: 4px; border-radius: 9px; }
+.bajada:hover { background: var(--velo); }
+.bajada > button { flex: none; width: 28px; height: 28px; }
+.bajada > .que { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; height: 50px; padding: 0 8px; font: inherit; text-align: left; opacity: 1; background: none; }
+.bajada > .que:disabled { opacity: 1; }
+.bajada .que > span:last-child { flex: 1; min-width: 0; }
+.bajada :is(b, small) { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 1.45; }
+.bajada b { font-weight: 500; }
+.bajada small { font-size: 11px; opacity: .6; font-variant-numeric: tabular-nums; }
+.bajada:is(.falta, .cancelada) b { opacity: .55; text-decoration: line-through; }
+.bajada:is(.fallo, .bloqueada) small { color: #ff9b8f; opacity: 1; }
+.avance { position: absolute; inset: auto 10px 2px 10px; height: 2px; border-radius: 1px; overflow: hidden; background: rgb(from var(--tinta) r g b / .12); }
+.avance i { display: block; height: 100%; border-radius: 1px; background: var(--acento); transition: width .5s linear; }
+.pausa .avance i { opacity: .45; }
+.avance.sin-total i { width: 30%; animation: pasar-bajada 1.2s ease-in-out infinite alternate; }
+.pausa .avance.sin-total i { animation: none; }
+@keyframes pasar-bajada { to { translate: 233%; } }
+@media (prefers-reduced-motion: reduce) { #ver-bajadas.girando .anillo, .avance.sin-total i { animation: none; } }

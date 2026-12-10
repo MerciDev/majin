@@ -3,11 +3,15 @@
 
 mod acceso;
 mod actualizar;
+#[cfg_attr(windows, path = "win/bajada.rs")]
+#[cfg_attr(target_os = "macos", path = "mac/bajada.rs")]
+mod bajada;
 mod bitwarden;
 mod bloqueo;
 mod claves;
 mod config;
 mod cookies;
+mod descargas;
 mod espacios;
 #[cfg_attr(target_os = "macos", path = "mac/extensiones.rs")]
 mod extensiones;
@@ -113,7 +117,7 @@ pub enum Ev {
     Borde(bool),
     /// Lo que la web dice de su reproducción.
     Medio(u32, String),
-    Descarga(u32, i32),
+    Baja(u64, descargas::Baja),
     Completa(u32, bool),
     Video(u32, String),
     Bloqueo(bool),
@@ -203,7 +207,6 @@ struct Pestana {
     /// No se duerme nunca.
     despierta: bool,
     protegida: bool,
-    descargas: i32,
     uso: Instant,
     /// Último aviso de un vídeo en marcha.
     avance: Option<Instant>,
@@ -242,6 +245,7 @@ impl Pestana {
 struct App {
     // Las vistas deben destruirse antes que el contexto y la ventana.
     pestanas: Vec<Pestana>,
+    descargas: descargas::Descargas,
     ventanita: Option<extensiones::Ventanita>,
     barra: Option<WebView>,
     ctx: WebContext,
@@ -414,6 +418,8 @@ impl App {
         let html = include_str!("../ui/barra.html")
             .replace("/*AJUSTES_CSS*/", include_str!("../ui/ajustes.css"))
             .replace("/*AJUSTES_JS*/", include_str!("../ui/ajustes.js"))
+            .replace("/*DESCARGAS_CSS*/", include_str!("../ui/descargas.css"))
+            .replace("/*DESCARGAS_JS*/", include_str!("../ui/descargas.js"))
             .replace("/*COLOR_CSS*/", include_str!("../ui/color.css"))
             .replace("/*ESPACIOS_CSS*/", include_str!("../ui/espacios.css"))
             .replace("/*ESPACIOS_JS*/", include_str!("../ui/espacios.js"))
@@ -733,7 +739,6 @@ impl App {
             despierta: false,
             icono: String::new(),
             protegida: false,
-            descargas: 0,
             uso: Instant::now(),
             avance: None,
             oscura: false,
@@ -878,7 +883,8 @@ impl App {
     fn cerrar(&mut self, id: u32) {
         let Some(i) = self.pos(id) else { return };
         let relevo = self.relevo(id);
-        let cerrada = self.pestanas.remove(i);
+        let mut cerrada = self.pestanas.remove(i);
+        self.soltar_pagina(&mut cerrada);
         if !cerrada.url.is_empty() && interna(&cerrada.url).is_none() {
             self.cerradas.push(cerrada.url.clone());
             if self.cerradas.len() > 20 {
@@ -966,7 +972,7 @@ impl App {
     }
 
     fn dormir(&mut self, id: u32) {
-        if id == self.activa {
+        if id == self.activa || self.bajando(id) {
             return;
         }
         if let Some(i) = self.pos(id) {
@@ -976,7 +982,6 @@ impl App {
             p.vista = None;
             p.cargando = false;
             p.protegida = false;
-            p.descargas = 0;
             p.avance = None;
             p.sonido.olvidar();
         }
@@ -1090,7 +1095,7 @@ impl App {
         let mut candidatas: Vec<(Instant, u32)> = self
             .pestanas
             .iter()
-            .filter(|p| p.id != self.activa && !p.despierta && !p.protegida && p.descargas == 0 && !p.reproduce())
+            .filter(|p| p.id != self.activa && !p.despierta && !p.protegida && !self.bajando(p.id) && !p.reproduce())
             .filter(|p| p.vista.as_ref().is_some_and(|v| !motor::suena(v)))
             .map(|p| (p.uso, p.id))
             .collect();
@@ -1290,7 +1295,9 @@ impl App {
                     self.nueva(format!("https://translate.google.com/translate?sl=auto&tl=es&u={}", config::codificar(&url)));
                 }
             }
-            que @ ("descargas" | "imprimir" | "guardar" | "buscar" | "inspeccionar" | "tareas") => self.accion(que),
+            "descargas" => self.abrir_descargas(),
+            "bajada" => self.orden_descarga(&m),
+            que @ ("imprimir" | "guardar" | "buscar" | "inspeccionar" | "tareas") => self.accion(que),
             "estilo" => {
                 let _ = std::fs::write(self.datos.join("estilo.css"), m["css"].as_str().unwrap_or(""));
             }
@@ -1326,6 +1333,7 @@ impl App {
 
     /// Deja todo guardado y suelta las vistas antes que la ventana.
     fn despedir(&mut self) {
+        self.cortar_descargas();
         self.guardar_sesion(true);
         self.guardar_historial();
         self.olvidar_copia(None);
@@ -1344,6 +1352,7 @@ impl App {
             Atajo::Completa => self.pantalla_completa(self.ventana.fullscreen().is_none(), true),
             Atajo::Escape => self.salir_completa(),
             Atajo::Salir => self.salir(),
+            Atajo::Pagina("descargas") => self.abrir_descargas(),
             Atajo::Pagina(que) => self.accion(que),
             Atajo::Direccion => self.enfocar_direccion(),
             Atajo::Ventana => self.nueva_ventana(),
@@ -1440,11 +1449,7 @@ impl App {
                     self.pestanas[i].protegida = true;
                 }
             }
-            Ev::Descarga(id, n) => {
-                if let Some(i) = self.pos(id) {
-                    self.pestanas[i].descargas = (self.pestanas[i].descargas + n).max(0);
-                }
-            }
+            Ev::Baja(n, b) => self.llega_descarga(n, b),
             Ev::Cargando(id, viaje, url) => {
                 // Un correo o una llamada abren otra aplicación y la página se queda.
                 if let Some(i) = self.pos(id).filter(|_| url.starts_with("http") || url.starts_with("file:")) {
@@ -1517,6 +1522,7 @@ fn main() {
     let mut app = App {
         llavero: Default::default(),
         version: Default::default(),
+        descargas: Default::default(),
         pestanas: vec![],
         ventanita: None,
         barra: None,
@@ -1585,12 +1591,15 @@ fn main() {
     let mut siguiente = Instant::now();
     bucle.run(move |evento, _, flujo| {
         match evento {
+            // Solo tocaba medir las descargas.
+            Event::NewEvents(StartCause::ResumeTimeReached { .. }) if Instant::now() < siguiente => return,
             Event::NewEvents(StartCause::Init | StartCause::ResumeTimeReached { .. }) => {
                 app.pulso();
                 siguiente = Instant::now() + PULSO;
             }
             Event::MainEventsCleared => {
-                *flujo = if app.animar() { ControlFlow::Poll } else { ControlFlow::WaitUntil(siguiente) };
+                let medir = app.medir_descargas().unwrap_or(siguiente);
+                *flujo = if app.animar() { ControlFlow::Poll } else { ControlFlow::WaitUntil(siguiente.min(medir)) };
                 return;
             }
             Event::UserEvent(Ev::Salir) => {

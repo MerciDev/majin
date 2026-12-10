@@ -11,7 +11,7 @@ use webview2_com::{
     AcceleratorKeyPressedEventHandler, HistoryChangedEventHandler, NavigationStartingEventHandler, NavigationCompletedEventHandler, FindStartCompletedHandler, ShowSaveAsUICompletedHandler, CallDevToolsProtocolMethodCompletedHandler, ContainsFullScreenElementChangedEventHandler, DownloadStartingEventHandler,
     IsDocumentPlayingAudioChangedEventHandler, BrowserExtensionEnableCompletedHandler, BrowserExtensionRemoveCompletedHandler, FocusChangedEventHandler,
     GetFaviconCompletedHandler, ProfileGetBrowserExtensionsCompletedHandler,
-    Microsoft::Web::WebView2::Win32::*, ProfileAddBrowserExtensionCompletedHandler, StateChangedEventHandler, take_pwstr,
+    Microsoft::Web::WebView2::Win32::*, ProfileAddBrowserExtensionCompletedHandler, take_pwstr,
 };
 use windows::{
     Win32::{
@@ -338,7 +338,6 @@ pub fn accion(v: &WebView, que: &str) -> Result<()> {
                 let fin = FindStartCompletedHandler::create(Box::new(|_| Ok(())));
                 w.cast::<ICoreWebView2_28>()?.Find()?.Start(&opciones, &fin)
             }
-            "descargas" => w.cast::<ICoreWebView2_9>()?.OpenDefaultDownloadDialog(),
             "inspeccionar" => w.OpenDevToolsWindow(),
             "tareas" => w.cast::<ICoreWebView2_6>()?.OpenTaskManagerWindow(),
             _ => Ok(()),
@@ -402,20 +401,8 @@ pub fn atajos(v: &WebView, proxy: &EventLoopProxy<Ev>, barra: bool) {
 /// Descargas en curso y pantalla completa.
 pub fn vigilar(v: &WebView, id: u32, proxy: &EventLoopProxy<Ev>) {
     let (p1, p2) = (proxy.clone(), proxy.clone());
-    let descarga = DownloadStartingEventHandler::create(Box::new(move |_, args| unsafe {
-        let Some(args) = args else { return Ok(()) };
-        let _ = p1.send_event(Ev::Descarga(id, 1));
-        let p = p1.clone();
-        let fin = StateChangedEventHandler::create(Box::new(move |op, _| {
-            let mut e = COREWEBVIEW2_DOWNLOAD_STATE::default();
-            if let Some(op) = op {
-                op.State(&mut e)?;
-            }
-            let n = if e == COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS { 1 } else { -1 };
-            let _ = p.send_event(Ev::Descarga(id, n));
-            Ok(())
-        }));
-        args.DownloadOperation()?.add_StateChanged(&fin, &mut 0)
+    let descarga = DownloadStartingEventHandler::create(Box::new(move |_, args| {
+        args.map_or(Ok(()), |a| crate::bajada::empezar(&a, id, &p1))
     }));
     let completa = ContainsFullScreenElementChangedEventHandler::create(Box::new(move |w, _| unsafe {
         let mut si = BOOL::default();

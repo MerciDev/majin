@@ -29,7 +29,7 @@ use wry::{Rect, WebView, WebViewBuilder, WebViewBuilderExtMacos, WebViewExtMacOS
 mod delegado;
 mod marco;
 mod teclas;
-use delegado::Delegado;
+pub use delegado::Delegado;
 use marco::Marco;
 
 pub const BARRA_CSS: &str = include_str!("../../ui/mac.css");
@@ -69,7 +69,7 @@ fn almacen() -> Retained<WKWebsiteDataStore> {
     }
 }
 
-fn vista(v: &WebView) -> Retained<WKWebView> {
+pub fn vista(v: &WebView) -> Retained<WKWebView> {
     Retained::into_super(v.webview())
 }
 
@@ -268,14 +268,14 @@ fn descargas() -> Option<PathBuf> {
 }
 
 /// Dónde dejar una descarga sin pisar otra.
-fn libre(nombre: &str) -> Option<PathBuf> {
+pub fn libre(nombre: &str) -> Option<PathBuf> {
     let dir = descargas()?;
     let nombre = Path::new(nombre).file_name()?.to_str()?;
     let (base, resto) = match nombre.split_once('.') {
         Some((b, r)) if !b.is_empty() => (b, format!(".{r}")),
         _ => (nombre, String::new()),
     };
-    std::iter::once(nombre.to_string()).chain((1..1000).map(|n| format!("{base} ({n}){resto}"))).map(|n| dir.join(n)).find(|r| !r.exists())
+    std::iter::once(nombre.to_string()).chain((1..1000).map(|n| format!("{base} ({n}){resto}"))).map(|n| dir.join(n)).find(|r| !r.exists() && !crate::bajada::ocupada(r))
 }
 
 fn png(i: &NSImage, lado: Option<f64>) -> Option<Vec<u8>> {
@@ -418,11 +418,6 @@ pub fn accion(v: &WebView, que: &str) -> wry::Result<()> {
             }
         }
         "inspeccionar" => v.open_devtools(),
-        "descargas" => {
-            if let Some(d) = descargas() {
-                NSWorkspace::sharedWorkspace().openURL(&NSURL::fileURLWithPath(&NSString::from_str(&d.to_string_lossy())));
-            }
-        }
         "guardar" => guardar(&w),
         _ => {}
     }

@@ -1,3 +1,4 @@
 /target
 /datos
 *.exe
+__pycache__/

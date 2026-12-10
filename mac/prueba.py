@@ -1,5 +1,5 @@
 """Webs de mentira para probar Majin en un Mac sin nadie delante; apunta lo que se le pide."""
-import http.server, sys, threading, urllib.parse
+import http.server, time, urllib.parse
 
 PAGINA = """<!doctype html><title>Prueba {n}</title><link rel=icon href=/icono.png>
 <style>body{{font:20px sans-serif;background:{c};height:2000px}}#AD_300{{width:300px;height:50px;background:red}}</style>
@@ -20,10 +20,36 @@ for (const t of ['keydown', 'input', 'click', 'contextmenu']) addEventListener(t
 </script>"""
 
 
+GRANDE = (bytes(range(251)) * 47809)[:12_000_000]
+
+
 class H(http.server.BaseHTTPRequestHandler):
+    def grande(self):
+        """12 MB a 1 MB/s, que se pueden seguir por donde iban."""
+        desde = int((self.headers.get("Range") or "bytes=0-")[6:].split("-")[0])
+        print("grande desde", desde, flush=True)
+        self.send_response(206 if desde else 200)
+        self.send_header("Content-Type", "application/octet-stream")
+        self.send_header("Content-Disposition", 'attachment; filename="grande.bin"')
+        self.send_header("Content-Length", str(len(GRANDE) - desde))
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("ETag", '"grande-1"')
+        self.send_header("Last-Modified", "Thu, 10 Dec 2026 10:00:00 GMT")
+        if desde:
+            self.send_header("Content-Range", f"bytes {desde}-{len(GRANDE) - 1}/{len(GRANDE)}")
+        self.end_headers()
+        try:
+            for i in range(desde, len(GRANDE), 100_000):
+                self.wfile.write(GRANDE[i:i + 100_000])
+                time.sleep(.1)
+        except OSError:
+            print("grande cortada", flush=True)
+
     def do_GET(self):
         r = urllib.parse.urlparse(self.path)
         print(self.headers.get("Host"), urllib.parse.unquote(self.path), "cookie" if self.headers.get("Cookie") else "", flush=True)
+        if r.path == "/grande":
+            return self.grande()
         if r.path in ("/a", "/b"):
             tipo, d = "text/html", PAGINA.format(n=r.path[1].upper(), c="#cfe8ff" if r.path == "/a" else "#ffe2c9").encode()
         elif r.path == "/icono.png":

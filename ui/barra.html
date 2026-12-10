@@ -174,6 +174,7 @@ footer span { line-height: 28px; white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { :root { --ritmo: 0ms !important; } *, ::details-content { transition: none !important; animation: none !important; } }
 /*AJUSTES_CSS*/
 /*MENU_CSS*/
+/*DESCARGAS_CSS*/
 /*COLOR_CSS*/
 /*ESPACIOS_CSS*/
 /*BUSCADOR_CSS*/
@@ -205,6 +206,7 @@ html::before { content: ""; position: fixed; inset: 0; z-index: -1; background: 
 <div id="recorrido" class="flotante" popover></div>
 <div id="llavero" class="flotante" popover></div>
 <div id="contexto" class="flotante" role="menu" popover></div>
+<div id="bajadas" class="flotante" popover><h3>Descargas<button id="limpiar-bajadas" hidden>Limpiar</button></h3><div id="lista-bajadas"><p>Sin descargas</p></div></div>
 <div id="panel">
 <header>
   <nav>
@@ -238,7 +240,10 @@ html::before { content: ""; position: fixed; inset: 0; z-index: -1; background: 
   <input id="volumen" type="range" min="0" max="100" aria-label="Volumen">
   </div>
 </div>
-<div id="espacios"></div>
+<div id="pie">
+  <div id="espacios"></div>
+  <button id="ver-bajadas" aria-label="Descargas" data-globo="Descargas" popovertarget="bajadas"><svg class="flecha" viewBox="0 0 24 24"><path d="M12 4v15M5 12l7 7 7-7"/></svg><svg class="anillo" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10.5"/><circle cx="12" cy="12" r="10.5" pathLength="100"/></svg></button>
+</div>
 <footer>
   <button aria-label="Memoria" id="abrir-memoria" popovertarget="memoria"><svg viewBox="0 0 24 24"><path d="M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/></svg></button>
   <span id="ram"></span>
@@ -547,6 +552,7 @@ function pintar(e) {
 /*RUTA_JS*/
 /*CLAVES_JS*/
 /*PROCESOS_JS*/
+/*DESCARGAS_JS*/
 /*GLOBO_JS*/
 function ensenarSalida(si) {
   const s = $('salida'), abierta = s.matches(':popover-open');

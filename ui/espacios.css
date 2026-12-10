@@ -1,10 +1,7 @@
 #espacio { display: flex; align-items: center; height: 24px; padding: 0 10px; font-weight: 600; opacity: .75; }
 #espacio span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 1.4; }
-#espacios { display: flex; gap: 4px; overflow: auto hidden; scrollbar-width: none; }
+#espacios { display: flex; justify-content: safe center; gap: 4px; overflow: auto hidden; scrollbar-width: none; }
 #espacios [aria-current] { opacity: 1; color: var(--acento); background: var(--velo-alto); }
-/* El hueco inicial equilibra el botón de añadir, para que los iconos queden en el centro. */
-#espacios::before { content: ""; flex: 0 1 28px; }
-#espacios button:first-child, #espacios .mas { margin-left: auto; }
 #espacios .mas { opacity: .45; }
 #espacios .temporal { outline: 1.5px dashed color-mix(in srgb, currentColor 45%, transparent); outline-offset: -2px; }
 #espacio.temporal { color: var(--acento); opacity: 1; }
@@ -29,9 +26,6 @@ input.renombrar { flex: 1; width: 100%; height: 24px; padding: 0 6px; border-rad
 .contraida .c { justify-content: center; padding: 0; }
 .contraida .p.dentro { margin-left: 0; }
 .contraida #espacios { flex-direction: column; align-items: center; }
-.contraida #espacios::before { display: none; }
-.contraida #espacios button { margin: 0; }
-.abajo #espacios { order: 2; }
 
 /* Los menús flotantes comparten forma, animación y cristal con el tema. */
 #contexto { position: fixed; inset: auto; left: var(--x); top: var(--y); margin: 0; width: 230px; }

@@ -2,8 +2,8 @@
 use crate::pantallas::Monitor;
 use chacha20poly1305::{KeyInit, XChaCha20Poly1305, XNonce, aead::Aead};
 use objc2::MainThreadMarker;
-use objc2_app_kit::NSScreen;
-use objc2_foundation::{NSNumber, ns_string};
+use objc2_app_kit::{NSScreen, NSWorkspace};
+use objc2_foundation::{NSArray, NSNumber, NSString, NSURL, ns_string};
 use p256::ecdsa::{Signature, SigningKey, signature::hazmat::PrehashSigner};
 use std::{
     fs::{self, File, OpenOptions},
@@ -106,6 +106,17 @@ pub fn quitar_restos() {
 
 fn abrir(ruta: &Path) -> Option<File> {
     OpenOptions::new().read(true).write(true).create(true).truncate(false).open(ruta).ok()
+}
+
+/// Con su programa; macOS avisa antes si viene de internet.
+pub fn abrir_archivo(ruta: &Path) {
+    NSWorkspace::sharedWorkspace().openURL(&NSURL::fileURLWithPath(&NSString::from_str(&ruta.to_string_lossy())));
+}
+
+/// Su carpeta, con él elegido.
+pub fn ensenar_archivo(ruta: &Path) {
+    let u = NSURL::fileURLWithPath(&NSString::from_str(&ruta.to_string_lossy()));
+    NSWorkspace::sharedWorkspace().activateFileViewerSelectingURLs(&NSArray::from_retained_slice(&[u]));
 }
 
 /// Abre un archivo si nadie más lo tiene abierto.

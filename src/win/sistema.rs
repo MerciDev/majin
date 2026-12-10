@@ -17,6 +17,13 @@ use windows::Win32::{
         BCryptGenRandom, BCryptImportKeyPair, BCryptSignHash, CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CryptProtectData, CryptUnprotectData,
     },
 };
+use windows::{
+    Win32::UI::{
+        Shell::{ILCreateFromPathW, ILFree, SHOpenFolderAndSelectItems, ShellExecuteW},
+        WindowsAndMessaging::SW_SHOWNORMAL,
+    },
+    core::{HSTRING, w},
+};
 use zeroize::Zeroizing;
 
 /// Junto al programa, para poder llevarlo todo en una carpeta.
@@ -112,6 +119,22 @@ pub fn quitar_restos() {
     for f in dir.and_then(|d| fs::read_dir(d).ok()).into_iter().flatten().flatten() {
         if f.file_name().to_str().is_some_and(|n| n.starts_with("majin.viejo-") && n.ends_with(".exe")) {
             let _ = fs::remove_file(f.path());
+        }
+    }
+}
+
+/// Con su programa; Windows avisa antes si no se fía.
+pub fn abrir_archivo(ruta: &Path) {
+    unsafe { ShellExecuteW(None, w!("open"), &HSTRING::from(ruta), None, None, SW_SHOWNORMAL) };
+}
+
+/// Su carpeta, con él elegido.
+pub fn ensenar_archivo(ruta: &Path) {
+    unsafe {
+        let id = ILCreateFromPathW(&HSTRING::from(ruta));
+        if !id.is_null() {
+            let _ = SHOpenFolderAndSelectItems(id, None, 0);
+            ILFree(Some(id));
         }
     }
 }

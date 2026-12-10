@@ -1,6 +1,6 @@
 //! Lo que WebKit pregunta y cuenta de cada página: viajes, descargas, ventanas, diálogos y mensajes.
 use super::{BLOQUEO, ruta_de};
-use crate::{Ev, bloqueo};
+use crate::{Ev, bajada, bloqueo};
 use block2::{DynBlock, RcBlock};
 use objc2::{
     DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send,
@@ -37,8 +37,6 @@ pub struct Datos {
 thread_local! {
     /// Ventanas abiertas por las webs.
     static EMERGENTES: RefCell<Vec<(Retained<NSWindow>, Retained<Delegado>)>> = const { RefCell::new(vec![]) };
-    /// Descargas en marcha, con quien las atiende: pueden durar más que su pestaña.
-    static DESCARGAS: RefCell<Vec<(Retained<WKDownload>, Retained<Delegado>)>> = const { RefCell::new(vec![]) };
 }
 
 fn texto(u: Option<Retained<NSURL>>) -> String {
@@ -163,12 +161,12 @@ define_class!(
 
         #[unsafe(method(webView:navigationAction:didBecomeDownload:))]
         fn baja_enlace(&self, _: &WKWebView, _: &WKNavigationAction, b: &WKDownload) {
-            self.bajar(b);
+            bajada::empezar(b, self);
         }
 
         #[unsafe(method(webView:navigationResponse:didBecomeDownload:))]
         fn baja_respuesta(&self, _: &WKWebView, _: &WKNavigationResponse, b: &WKDownload) {
-            self.bajar(b);
+            bajada::empezar(b, self);
         }
 
         #[unsafe(method(webView:didReceiveAuthenticationChallenge:completionHandler:))]
@@ -209,14 +207,14 @@ define_class!(
 
         #[unsafe(method(_webView:contextMenuDidCreateDownload:))]
         fn baja_menu(&self, _: &WKWebView, b: &WKDownload) {
-            self.bajar(b);
+            bajada::empezar(b, self);
         }
     }
 
     unsafe impl WKDownloadDelegate for Delegado {
         #[unsafe(method(download:decideDestinationUsingResponse:suggestedFilename:completionHandler:))]
-        fn destino(&self, _: &WKDownload, _: &NSURLResponse, nombre: &NSString, fin: &DynBlock<dyn Fn(*mut NSURL)>) {
-            match super::libre(&nombre.to_string()) {
+        fn destino(&self, b: &WKDownload, _: &NSURLResponse, nombre: &NSString, fin: &DynBlock<dyn Fn(*mut NSURL)>) {
+            match bajada::destino(b, &nombre.to_string(), self.ivars().id) {
                 Some(r) => {
                     let u = NSURL::fileURLWithPath(&NSString::from_str(&r.to_string_lossy()));
                     fin.call((Retained::as_ptr(&u) as *mut _,));
@@ -227,12 +225,12 @@ define_class!(
 
         #[unsafe(method(downloadDidFinish:))]
         fn bajada(&self, b: &WKDownload) {
-            self.fin_descarga(b);
+            bajada::acaba(b, true, None);
         }
 
         #[unsafe(method(download:didFailWithError:resumeData:))]
-        fn bajada_mal(&self, b: &WKDownload, _: &NSError, _: Option<&NSData>) {
-            self.fin_descarga(b);
+        fn bajada_mal(&self, b: &WKDownload, _: &NSError, resto: Option<&NSData>) {
+            bajada::acaba(b, false, resto);
         }
     }
 
@@ -372,7 +370,7 @@ impl Delegado {
         self.ivars().icono.borrow().clone()
     }
 
-    fn avisar(&self, e: Ev) {
+    pub fn avisar(&self, e: Ev) {
         if self.ivars().id != 0 {
             let _ = self.ivars().proxy.send_event(e);
         }
@@ -504,17 +502,5 @@ impl Delegado {
         let t: String = t.to_string().chars().take(2000).collect();
         dialogo(&w, &host, &t, botones, dentro, fin);
         true
-    }
-
-    fn bajar(&self, b: &WKDownload) {
-        unsafe { b.setDelegate(Some(ProtocolObject::from_ref(self))) };
-        DESCARGAS.with_borrow_mut(|l| l.push((b.into(), self.into())));
-        self.avisar(Ev::Descarga(self.ivars().id, 1));
-    }
-
-    fn fin_descarga(&self, b: &WKDownload) {
-        self.avisar(Ev::Descarga(self.ivars().id, -1));
-        let una = DESCARGAS.with_borrow_mut(|l| l.iter().position(|d| std::ptr::eq(&*d.0, b)).map(|i| l.remove(i)));
-        drop(una);
     }
 }

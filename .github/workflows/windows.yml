@@ -14,5 +14,16 @@ jobs:
       - run: rustup update stable --no-self-update && rustup default stable && rustup target add x86_64-pc-windows-msvc
       - run: ./empaquetar.ps1
       - run: ./instalador/probar.ps1
+      - run: |
+          $web = Start-Process python mac/prueba.py -PassThru -NoNewWindow -RedirectStandardOutput target/web.txt
+          New-Item -ItemType Directory target/pruebas | Out-Null
+          node pruebas/descargas.mjs target/x86_64-pc-windows-msvc/release/majin.exe target/pruebas
+          $mal = $LASTEXITCODE
+          Stop-Process -Id $web.Id
+          Select-String grande target/web.txt
+          exit $mal
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: pruebas-windows, path: target/pruebas/*.jpg, retention-days: 5 }
       - uses: actions/upload-artifact@v4
         with: { name: Majin-windows, path: target/portable, retention-days: 30 }
