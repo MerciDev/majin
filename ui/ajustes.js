@@ -10,6 +10,7 @@ const ATAJOS = [['Nueva pestaña', 'Ctrl T'], ['Nueva ventana', 'Ctrl Mayús N']
 const SECCIONES = [
   ['General', 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4', {
     'Inicio': [['si', 'restaurar', 'Continuar donde lo dejaste']],
+    'Actualizaciones': [['si', 'actualizar', 'Actualizar automáticamente'], ['version', 'version', '']],
     'Rendimiento': [
       ['num', 'ram_mb', 'Límite de memoria', { min: .1, max: 256, paso: .1, factor: 1000, unidad: 'GB' }],
       ['num', 'max_vivas', 'Pestañas despiertas', { min: 1, max: 100 }],
@@ -105,6 +106,17 @@ const alCambiar = f => { refrescos.push(f); f(enPantalla(pantallaElegida())); };
 const refrescar = () => { const c = enPantalla(pantallaElegida()); for (const f of refrescos) f(c); };
 
 const CONTROLES = {
+  version() {
+    const t = el('span'), b = el('button', { className: 'caja elegir' });
+    b.onclick = () => enviar('version', { que: b.dataset.que });
+    alCambiar(() => {
+      const v = modo.version, [texto, boton, que] = {
+        buscando: ['Buscando…'], al_dia: ['Al día', 'Buscar', 'buscar'], fallo: ['No se pudo actualizar', 'Descargar', 'bajar'], lista: [v.nueva, 'Reiniciar', 'reiniciar'],
+      }[v.estado] || ['', 'Buscar', 'buscar'];
+      [t.textContent, b.textContent, b.dataset.que, b.hidden] = [texto, boton ?? '', que ?? '', !boton];
+    });
+    return el('div', { className: 'version' }, t, b);
+  },
   cookies() {
     const b = el('button', { className: 'caja elegir' }, 'Ver', dibujo(D.punta));
     b.popoverTargetElement = $('cookies');
@@ -261,7 +273,7 @@ function filaAjuste([tipo, clave, nombre, extra = {}]) {
   if (tipo === 'bitwarden') return seccionBitwarden();
   if (tipo === 'claves') return seccionClaves();
   if (tipo === 'editor') return editorColor();
-  const texto = el('span', { className: 'nombre' }, tipo === 'tecla' ? clave : nombre);
+  const texto = el('span', { className: 'nombre' }, tipo === 'tecla' ? clave : tipo === 'version' ? 'Majin ' + modo.version.actual : nombre);
   if (extra.reinicio) {
     const aviso = el('small', { hidden: true }, 'Al reiniciar');
     texto.append(aviso);
@@ -284,7 +296,7 @@ function abrirSeccion(n) {
 
 function pintarAjustes(e, antes) {
   // Solo si algo cambió, para no deshacer lo que se está arrastrando.
-  const cambia = JSON.stringify(antes) !== JSON.stringify(e.cfg), pantallas = JSON.stringify([e.pantallas, e.pantalla]), otras = pantallas !== pantallasVistas;
+  const cambia = JSON.stringify(antes) !== JSON.stringify(e.cfg), pantallas = JSON.stringify([e.pantallas, e.pantalla, e.version]), otras = pantallas !== pantallasVistas;
   pantallasVistas = pantallas;
   if (cambia) tema(e.cfg);
   const url = e.pestanas.find(p => p.activa)?.url ?? '', cual = esPropia(url) ? url : '', otra = cual !== hoja;

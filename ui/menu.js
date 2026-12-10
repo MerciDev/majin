@@ -1,5 +1,6 @@
 // Menú principal. Cada fila: [orden, nombre, icono, atajo, necesita página].
 const MENU = [
+  ['version', 'Reiniciar para actualizar', 'M12 20V8M7 12l5-5 5 5M5 4h14'],
   ['nueva', 'Nueva pestaña', 'M4 5h16v14H4zM12 9v6M9 12h6', 'Ctrl+T'],
   ['ventana', 'Nueva ventana', 'M4 8h12v11H4zM8 8V5h12v11h-4', 'Ctrl+Mayús+N'],
   ['reabrir', 'Reabrir pestaña cerrada', 'M4 12a8 8 0 1 0 2.5-5.8M4 3v5h5M12 8v4l3 2', 'Ctrl+Mayús+T'],
@@ -34,10 +35,13 @@ for (const f of MENU) {
   const b = el('button', { role: 'menuitem' }, ...dibujo(d).childNodes, el('span', {}, nombre), el('kbd', {}, atajo ?? ''));
   if (pagina) b.dataset.pagina = '';
   b.dataset.orden = op;
-  b.onclick = () => { principal.hidePopover(); op === 'carpeta' ? nuevaCarpeta() : op === 'espacio' ? nuevoEspacio() : enviar(op); };
+  b.onclick = () => { principal.hidePopover(); op === 'carpeta' ? nuevaCarpeta() : op === 'espacio' ? nuevoEspacio() : enviar(op, op === 'version' ? { que: 'reiniciar' } : undefined); };
   principal.append(b);
 }
 function pintarMenu(e) {
+  const nueva = e.version.estado === 'lista';
+  principal.querySelector('[data-orden=version]').hidden = !nueva;
+  $('puntos').classList.toggle('nueva', nueva);
   for (const b of principal.querySelectorAll('[data-pagina]')) b.disabled = e.zoom === null;
   principal.querySelector('[data-orden=reabrir]').disabled = !e.reabrir;
   $('porcentaje').textContent = (e.zoom ?? 100) + '%';

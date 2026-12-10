@@ -2,6 +2,7 @@
 #![recursion_limit = "256"]
 
 mod acceso;
+mod actualizar;
 mod bitwarden;
 mod bloqueo;
 mod claves;
@@ -132,6 +133,8 @@ pub enum Ev {
     /// El enlace que se acaba de pulsar va en segundo plano.
     Fondo,
     Procesos(Vec<procesos::Proceso>),
+    /// Versión que se acaba de poner, si había alguna.
+    Version(Result<Option<String>, ()>),
     /// Ya hace rato que se copió una contraseña.
     Copiada(u32),
     Atajo(Atajo),
@@ -280,6 +283,7 @@ struct App {
     paso: Option<paso::Paso>,
     guardar: bool,
     sesion: bool,
+    version: actualizar::Version,
     /// Webs recién cerradas, pendientes de olvidar.
     olvidar: Vec<String>,
     limpiar: bool,
@@ -1119,6 +1123,7 @@ impl App {
 
     fn pulso(&mut self) {
         self.ajustes_al_dia();
+        self.actualizar_si_toca();
         self.leer_pantallas();
         self.contar_ventanas();
         for i in 0..self.pestanas.len() {
@@ -1165,7 +1170,7 @@ impl App {
             "ancho": self.cfg.lado(), "visible": self.asomada || self.barra_fija(),
             "derecha": self.cfg.derecha, "ocultar": self.cfg.ocultar, "arriba": self.cfg.arriba,
             "pantallas": self.pantallas, "pantalla": self.cfg.pantalla,
-            "cfg": self.cfg.vista(), "inicial": self.inicial, "ritmo": self.cfg.animacion_ms, "rechazar": self.cfg.rechazar, "limpiar": self.cfg.limpiar,
+            "version": self.version(), "cfg": self.cfg.vista(), "inicial": self.inicial, "ritmo": self.cfg.animacion_ms, "rechazar": self.cfg.rechazar, "limpiar": self.cfg.limpiar,
         }).to_string();
         if estado != self.enviado
             && let Some(b) = &self.barra
@@ -1273,6 +1278,7 @@ impl App {
             }
             "reabrir" => self.reabrir(),
             "ventana" => self.nueva_ventana(),
+            "version" => self.orden_version(m["que"].as_str().unwrap_or("")),
             "extension" => self.orden_extension(&m),
             "capturar" => self.capturar(),
             "zoom" => self.zoom(m["paso"].as_i64().unwrap_or(0)),
@@ -1365,6 +1371,7 @@ impl App {
             Ev::Campo(id, url, campo) => _ = self.mostrar_claves(id, Some(&url), Some(campo)),
             Ev::Acceso(id, url, t) => self.pedir_acceso(id, &url, &t),
             Ev::Procesos(l) => self.enviar_procesos(l),
+            Ev::Version(r) => self.llega_version(r),
             Ev::Bw(b) => self.llega_bw(b),
             Ev::Copiada(t) => self.olvidar_copia(Some(t)),
             Ev::Video(id, t) => self.estado_video(id, &t),
@@ -1486,6 +1493,7 @@ impl App {
 }
 
 fn main() {
+    sistema::quitar_restos();
     let op = config::Opciones::leer();
     let mut cfg = Config::leer(&op.datos);
     if op.sin_limites {
@@ -1508,6 +1516,7 @@ fn main() {
     motor::vestir(&ventana, cfg.cristal);
     let mut app = App {
         llavero: Default::default(),
+        version: Default::default(),
         pestanas: vec![],
         ventanita: None,
         barra: None,
@@ -1586,6 +1595,7 @@ fn main() {
             }
             Event::UserEvent(Ev::Salir) => {
                 app.despedir();
+                app.volver_a_abrir();
                 *flujo = ControlFlow::Exit;
                 return;
             }

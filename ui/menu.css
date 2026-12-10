@@ -9,3 +9,6 @@ header nav button { flex: 0 1 28px; min-width: 0; }
 #zoom > svg { margin-right: 8px; }
 #zoom #porcentaje { width: 52px; font: inherit; font-variant-numeric: tabular-nums; }
 #zoom i { width: 1px; height: 18px; margin: 0 4px; background: rgb(from var(--tinta) r g b / .12); }
+#principal [hidden] { display: none; }
+#puntos.nueva { position: relative; }
+#puntos.nueva::after { content: ''; position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--acento); }

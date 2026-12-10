@@ -1,9 +1,10 @@
 //! Lo que cada sistema hace a su manera: azar, cifrado con la cuenta, firmas, archivos entre ventanas y monitores.
 use crate::pantallas::Monitor;
 use std::{
-    fs::{File, OpenOptions},
-    os::windows::fs::OpenOptionsExt,
+    fs::{self, File, OpenOptions},
+    os::windows::{fs::OpenOptionsExt, process::CommandExt},
     path::{Path, PathBuf},
+    process::Command,
 };
 use windows::Win32::{
     Devices::Display::{
@@ -59,14 +60,58 @@ pub fn firmar_p256(partes: &[u8; 96], resumen: &[u8]) -> Option<[u8; 64]> {
     bien.then_some(firma)
 }
 
-#[cfg(test)]
 pub fn verificar_p256(publica: &[u8], resumen: &[u8], firma: &[u8]) -> bool {
     use windows::Win32::Security::Cryptography::{BCRYPT_ECCPUBLIC_BLOB, BCRYPT_ECDSA_PUBLIC_P256_MAGIC, BCryptVerifySignature};
     let clave = [&BCRYPT_ECDSA_PUBLIC_P256_MAGIC.to_le_bytes()[..], &32u32.to_le_bytes(), publica].concat();
     let mut k = BCRYPT_KEY_HANDLE::default();
     unsafe {
-        BCryptImportKeyPair(BCRYPT_ECDSA_P256_ALG_HANDLE, None, BCRYPT_ECCPUBLIC_BLOB, &mut k, &clave, 0).ok().unwrap();
-        BCryptVerifySignature(k, None, resumen, firma, BCRYPT_FLAGS(0)).is_ok()
+        if BCryptImportKeyPair(BCRYPT_ECDSA_P256_ALG_HANDLE, None, BCRYPT_ECCPUBLIC_BLOB, &mut k, &clave, 0).is_err() {
+            return false;
+        }
+        let bien = BCryptVerifySignature(k, None, resumen, firma, BCRYPT_FLAGS(0)).is_ok();
+        let _ = BCryptDestroyKey(k);
+        bien
+    }
+}
+
+/// Lo que se baja para actualizar.
+pub const ARCHIVO: &str = "Majin-windows-x64.zip";
+
+/// Una herramienta de Windows, sin su ventana negra.
+pub fn orden(nombre: &str) -> Option<Command> {
+    let mut c = Command::new(PathBuf::from(std::env::var_os("SystemRoot")?).join("System32").join(nombre).with_extension("exe"));
+    c.creation_flags(0x0800_0000);
+    Some(c)
+}
+
+/// Un programa en marcha no se puede borrar, pero sí cambiar de nombre.
+pub fn poner_version(zip: &Path, obra: &Path, version: &str) -> Option<()> {
+    orden("tar")?.arg("-xf").arg(zip).arg("-C").arg(obra).arg("majin.exe").status().ok()?.success().then_some(())?;
+    let exe = std::env::current_exe().ok()?;
+    let dir = exe.parent()?;
+    let (nuevo, viejo) = (dir.join("majin.nuevo.exe"), dir.join(format!("majin.viejo-{}.exe", std::process::id())));
+    fs::copy(obra.join("majin.exe"), &nuevo).ok()?;
+    let _ = fs::remove_file(&viejo);
+    let puesto = fs::rename(&exe, &viejo).and_then(|_| fs::rename(&nuevo, &exe).inspect_err(|_| _ = fs::rename(&viejo, &exe)));
+    if puesto.is_err() {
+        let _ = fs::remove_file(&nuevo);
+        return None;
+    }
+    // Para que la lista de aplicaciones de Windows diga la versión buena.
+    if dir.join("unins000.exe").exists() {
+        let clave = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\{7B0E3C52-5E0B-4C0E-9C86-3D1B6E5A4F21}_is1";
+        let _ = orden("reg").map(|mut c| c.args(["add", clave, "/v", "DisplayVersion", "/d", version, "/f"]).status());
+    }
+    Some(())
+}
+
+/// Versiones anteriores que ya no usa ninguna ventana.
+pub fn quitar_restos() {
+    let dir = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf));
+    for f in dir.and_then(|d| fs::read_dir(d).ok()).into_iter().flatten().flatten() {
+        if f.file_name().to_str().is_some_and(|n| n.starts_with("majin.viejo-") && n.ends_with(".exe")) {
+            let _ = fs::remove_file(f.path());
+        }
     }
 }
 

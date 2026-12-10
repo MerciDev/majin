@@ -92,3 +92,6 @@ section:has(> .tarjeta > .pantallas[hidden]) { display: none; }
 .abajo #lista { order: 0; }
 .abajo #panel footer { order: 2; }
 .abajo header { order: -1; }
+.ajuste > .version { display: flex; align-items: center; gap: 12px; }
+.version > span { opacity: .6; }
+.version > [hidden] { display: none; }

@@ -8,6 +8,7 @@ use p256::ecdsa::{Signature, SigningKey, signature::hazmat::PrehashSigner};
 use std::{
     fs::{self, File, OpenOptions},
     path::{Path, PathBuf},
+    process::{Command, Stdio},
     time::Duration,
 };
 use zeroize::Zeroizing;
@@ -58,11 +59,48 @@ pub fn firmar_p256(partes: &[u8; 96], resumen: &[u8]) -> Option<[u8; 64]> {
     Some(f.to_bytes().into())
 }
 
-#[cfg(test)]
 pub fn verificar_p256(publica: &[u8], resumen: &[u8], firma: &[u8]) -> bool {
     use p256::ecdsa::{VerifyingKey, signature::hazmat::PrehashVerifier};
-    let clave = VerifyingKey::from_sec1_bytes(&[&[4], publica].concat()).unwrap();
-    clave.verify_prehash(resumen, &Signature::from_slice(firma).unwrap()).is_ok()
+    let clave = VerifyingKey::from_sec1_bytes(&[&[4], publica].concat());
+    clave.is_ok_and(|c| Signature::from_slice(firma).is_ok_and(|f| c.verify_prehash(resumen, &f).is_ok()))
+}
+
+/// Lo que se baja para actualizar.
+pub const ARCHIVO: &str = "Majin-macos.dmg";
+
+pub fn orden(nombre: &str) -> Option<Command> {
+    Some(Command::new(Path::new("/usr/bin").join(nombre)))
+}
+
+/// La carpeta Majin.app; nada si macOS la está abriendo desde una copia de solo lectura.
+fn aplicacion() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let app = exe.ancestors().nth(3)?;
+    (app.extension()? == "app" && !app.to_str()?.contains("/AppTranslocation/")).then(|| app.into())
+}
+
+/// Cambia Majin.app entera; lo que está en marcha sigue con la anterior hasta reiniciar.
+pub fn poner_version(dmg: &Path, obra: &Path, _: &str) -> Option<()> {
+    let app = aplicacion()?;
+    let (nueva, vieja, disco) = (app.with_file_name(".Majin-nueva.app"), app.with_file_name(".Majin-vieja.app"), obra.join("disco"));
+    let hacer = |c: &mut Command| c.stdout(Stdio::null()).status().ok().filter(|s| s.success()).map(|_| ());
+    let _ = (fs::remove_dir_all(&nueva), fs::remove_dir_all(&vieja));
+    hacer(orden("hdiutil")?.args(["attach", "-quiet", "-nobrowse", "-readonly", "-noautoopen", "-mountpoint"]).arg(&disco).arg(dmg))?;
+    let copiada = hacer(orden("ditto")?.arg(disco.join("Majin.app")).arg(&nueva));
+    let _ = hacer(orden("hdiutil")?.args(["detach", "-quiet", "-force"]).arg(&disco));
+    let entera = copiada.and_then(|_| hacer(orden("codesign")?.args(["--verify", "--strict"]).arg(&nueva)));
+    let puesta = entera.and_then(|_| fs::rename(&app, &vieja).and_then(|_| fs::rename(&nueva, &app).inspect_err(|_| _ = fs::rename(&vieja, &app))).ok());
+    if puesta.is_none() {
+        let _ = fs::remove_dir_all(&nueva);
+    }
+    puesta
+}
+
+/// La versión anterior, si se acaba de actualizar.
+pub fn quitar_restos() {
+    if let Some(app) = aplicacion() {
+        let _ = fs::remove_dir_all(app.with_file_name(".Majin-vieja.app"));
+    }
 }
 
 fn abrir(ruta: &Path) -> Option<File> {

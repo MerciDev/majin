@@ -1,12 +1,14 @@
 name: macOS
 on:
+  workflow_call:
+    inputs:
+      completo: { type: boolean, default: false }
   workflow_dispatch:
     inputs:
       completo: { type: boolean, default: false, description: "Apple Silicon e Intel, para publicar" }
 env:
   COMPLETO: ${{ inputs.completo }}
 permissions: { contents: read }
-concurrency: { group: mac, cancel-in-progress: true }
 jobs:
   mac:
     runs-on: macos-15

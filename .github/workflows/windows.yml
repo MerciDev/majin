@@ -1,8 +1,8 @@
 name: Windows
 on:
+  workflow_call:
   workflow_dispatch:
 permissions: { contents: read }
-concurrency: { group: windows, cancel-in-progress: true }
 jobs:
   windows:
     runs-on: windows-2022

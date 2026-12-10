@@ -1,0 +1,21 @@
+name: Publicar
+# Compila y prueba todo, y deja en «publicar» los archivos de la versión con su lista firmada.
+on: workflow_dispatch
+permissions: { contents: read }
+jobs:
+  mac:
+    uses: ./.github/workflows/mac.yml
+    with: { completo: true }
+  windows:
+    uses: ./.github/workflows/windows.yml
+  firmar:
+    needs: [mac, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: Majin-*, path: publicar, merge-multiple: true }
+      - run: node instalador/firmar.mjs publicar
+        env: { MAJIN_FIRMA: "${{ secrets.MAJIN_FIRMA }}" }
+      - uses: actions/upload-artifact@v4
+        with: { name: publicar, path: publicar, retention-days: 30 }
