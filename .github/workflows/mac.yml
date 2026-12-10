@@ -3,7 +3,9 @@ on:
   workflow_dispatch:
     inputs:
       completo: { type: boolean, default: false, description: "Apple Silicon e Intel, para publicar" }
-  push: { branches: [mac] }
+  push:
+    branches: [mac]
+    paths: [src/**, ui/**, bloqueo/**, mac/**, Cargo.*, .github/workflows/mac.yml]
 permissions: { contents: read }
 concurrency: { group: mac, cancel-in-progress: true }
 jobs:
@@ -31,4 +33,4 @@ jobs:
         with: { name: pruebas, path: target/pruebas, if-no-files-found: ignore, retention-days: 5 }
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: Majin-macos, path: target/mac/Majin-macos.zip, if-no-files-found: ignore, retention-days: 5 }
+        with: { name: Majin-macos, path: target/mac/Majin-macos.dmg, if-no-files-found: ignore, retention-days: 5 }

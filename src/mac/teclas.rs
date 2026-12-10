@@ -280,8 +280,8 @@ fn tecla(e: &NSEvent, barra: &WKWebView, proxy: &EventLoopProxy<Ev>) -> bool {
     }
     // En las vistas hijas wry no deja que estas teclas lleguen a la página: se le dan aquí.
     // Si la página no las quiere, WebKit las manda al menú.
-    if let Some(f) = &foco {
-        let usada: bool = unsafe { msg_send![super(&**f, WKWebView::class()), performKeyEquivalent: e] };
+    if let Some(f) = foco.filter(|_| !en_barra) {
+        let usada: bool = unsafe { msg_send![super(&*f, WKWebView::class()), performKeyEquivalent: e] };
         if usada {
             return true;
         }

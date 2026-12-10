@@ -1,5 +1,5 @@
 #!/bin/bash
-# Monta Majin.app y su zip en target/mac. Sin argumentos, para Apple Silicon e Intel; con uno, solo para ese destino.
+# Monta Majin.app y su .dmg en target/mac. Sin argumentos, para Apple Silicon e Intel; con uno, solo para ese destino.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export MACOSX_DEPLOYMENT_TARGET=14.0
@@ -25,6 +25,11 @@ done
 iconutil -c icns "$iconos" -o "$app/Contents/Resources/majin.icns"
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"
-ditto -c -k --keepParent "$app" "$salida/Majin-macos.zip"
+# Para instalarlo: se abre y se arrastra a Aplicaciones.
+mkdir "$salida/disco"
+ditto "$app" "$salida/disco/Majin.app"
+ln -s /Applications "$salida/disco/Applications"
+hdiutil create -quiet -volname Majin -srcfolder "$salida/disco" -fs HFS+ -format UDZO "$salida/Majin-macos.dmg"
+hdiutil verify -quiet "$salida/Majin-macos.dmg"
 lipo -info "$app/Contents/MacOS/majin"
 ls -l "$salida"

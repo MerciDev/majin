@@ -2,7 +2,7 @@
 use objc2::{
     DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send,
     rc::{Retained, Weak},
-    runtime::{AnyObject, ProtocolObject},
+    runtime::{AnyObject, ProtocolObject, Sel},
     sel,
 };
 use objc2_app_kit::{NSAutoresizingMaskOptions, NSTextFinder, NSTextFinderAction, NSTextFinderBarContainer, NSView, NSWindowOrderingMode};
@@ -50,6 +50,14 @@ define_class!(
         #[unsafe(method_id(hitTest:))]
         fn toca(&self, p: NSPoint) -> Option<Retained<NSView>> {
             self.bajo(p)
+        }
+
+        /// La vista de tao, que va detrás, da por hechas todas las órdenes y WebKit no devolvería las teclas que la página no usa.
+        #[unsafe(method(doCommandBySelector:))]
+        fn ordena(&self, s: Sel) {
+            if let Some(w) = self.window() {
+                let _: () = unsafe { msg_send![&*w, doCommandBySelector: s] };
+            }
         }
 
         /// La página se va al cerrarse o, un rato, a la pantalla completa de WebKit, que deja otra vista en su sitio.

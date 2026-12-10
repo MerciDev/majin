@@ -34,7 +34,7 @@ escribir "http://localhost:8123/a"; sleep 3
 raton 216 47; foto 01-menu; raton 216 200 mover; foto 02-menu-encima .5; escape
 raton 215 93; foto 03-sitio; escape
 raton 198 682; foto 04-limite .3; foto 04-limite-luego 4; escape
-raton 24 682; foto 04-monitor 4; raton 500 600
+raton 24 682; raton 100 639; foto 04-monitor 4; escape; raton 500 600
 raton 278 144 der; foto 05-contextual; escape
 raton 278 144 cmd; foto 06-fondo 3
 raton 80 215 der; foto 07-pestana; escape
@@ -53,6 +53,7 @@ orden n; foto 15-otra-ventana 4
 pgrep -x majin | grep -vx $majin | while read -r otra; do kill "$otra"; done; sleep 1; delante
 orden t; escribir "https://www.youtube.com/watch?v=jNQXAC9IVRw"; foto 16-youtube 10
 orden t; escribir "https://es.wikipedia.org/wiki/WebKit"; foto 17-wikipedia 6
+raton 215 93; raton 235 274; foto 17-oscura 3; escape
 cerrar
 echo "--- segunda vez"
 abrir

@@ -1,4 +1,4 @@
-# Compila Majin sin dependencias externas y crea el zip portable.
+# Compila Majin sin dependencias externas y crea el zip portable y, si está Inno Setup 6, el instalador.
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 $cargo = $env:CARGO_HOME ? $env:CARGO_HOME : "$HOME\.cargo"
@@ -13,4 +13,12 @@ try {
 $null = New-Item -ItemType Directory -Force "$obra/portable"
 $zip = "$obra/portable/Majin-windows-x64.zip"
 Compress-Archive "$obra/x86_64-pc-windows-msvc/release/majin.exe" $zip -Force
-Get-FileHash $zip | Format-List Hash, Path
+$hechos = @($zip)
+$inno = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+if (Test-Path $inno) {
+    $version = (Select-String '^version = "(.+)"' Cargo.toml | Select-Object -First 1).Matches.Groups[1].Value
+    & $inno /Qp "/DVersion=$version" "/DPrograma=$(Resolve-Path "$obra/x86_64-pc-windows-msvc/release/majin.exe")" "/O$(Resolve-Path "$obra/portable")" instalador/majin.iss
+    if ($LASTEXITCODE) { throw 'No se pudo crear el instalador' }
+    $hechos += "$obra/portable/Majin-windows-x64-setup.exe"
+}
+Get-FileHash $hechos | Format-List Hash, Path
