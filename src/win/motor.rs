@@ -485,8 +485,7 @@ pub fn con_gesto(v: &WebView, guion: &str) {
     protocolo(v, "Runtime.evaluate", serde_json::json!({"expression": guion, "userGesture": true}));
 }
 
-/// La barra ya tiene el cuentagotas de Chromium.
-pub fn muestrear(_: &EventLoopProxy<Ev>) {}
+pub use crate::gotero::muestrear;
 
 fn protocolo(v: &WebView, metodo: &str, params: serde_json::Value) {
     pedir(&v.webview(), metodo, params, |_| ());

@@ -17,7 +17,7 @@ await b.foto(dir+'/go1.jpg');
 await b(`enviar('activar',{id:modo.pestanas.find(p=>p.url.endsWith('/a')).id});1`,1500);
 const [x,y]=await b(`[screenX+modo.ancho+420,screenY+420]`);
 await b(`enviar('gotero');1`,1200);pulsar(x,y);await w(1500);
-console.log('diag',await b(`typeof EyeDropper+' '+(window.errorGota||'')+' '+document.hasFocus()`));const c=await b(`modo.cfg.colores?.[0]`);ok('coge el color de la página',c==='#cfe8ff',c);ok('y lo enseña',await b(`gotero.matches(':popover-open')&&gotero.querySelector('.codigo span').textContent`)==='#CFE8FF');
+const c=await b(`modo.cfg.colores?.[0]`);ok('coge el color de la página',c==='#cfe8ff',c);ok('y lo enseña',await b(`gotero.matches(':popover-open')&&gotero.querySelector('.codigo span').textContent`)==='#CFE8FF');
 await b.foto(dir+'/go2.jpg');
 }catch(e){console.log('ERROR',e);mal++}
 await a.cerrar();console.log(mal?`MAL: ${mal}`:'bien: cuentagotas');process.exit(mal?1:0);

@@ -14,6 +14,9 @@ mod cookies;
 mod cuentagotas;
 mod descargas;
 mod espacios;
+#[cfg(windows)]
+#[path = "win/gotero.rs"]
+mod gotero;
 #[cfg_attr(target_os = "macos", path = "mac/extensiones.rs")]
 mod extensiones;
 mod historial;
