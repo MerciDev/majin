@@ -20,6 +20,8 @@ jobs:
           New-Item -ItemType Directory target/pruebas | Out-Null
           node pruebas/descargas.mjs target/x86_64-pc-windows-msvc/release/majin.exe target/pruebas
           $mal = $LASTEXITCODE
+          node pruebas/flotar.mjs target/x86_64-pc-windows-msvc/release/majin.exe target/pruebas
+          $mal += $LASTEXITCODE
           Stop-Process -Id $web.Id
           Select-String grande target/web.txt
           exit $mal

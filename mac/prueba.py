@@ -20,6 +20,17 @@ for (const t of ['keydown', 'input', 'click', 'contextmenu']) addEventListener(t
 </script>"""
 
 
+VIDEO = """<!doctype html><title>Vídeo</title><body style="margin:0;background:#111">
+<canvas id=c width=320 height=180 hidden></canvas><video id=v width=640 height=360 autoplay playsinline></video>
+<script>
+const c = document.getElementById('c'), x = c.getContext('2d'), v = document.getElementById('v'), decir = t => fetch('/dice?pip=' + t);
+let n = 0;
+setInterval(() => { x.fillStyle = `hsl(${n++ * 4} 70% 50%)`; x.fillRect(0, 0, 320, 180); }, 50);
+v.srcObject = c.captureStream(20);
+v.play();
+for (const t of ['enterpictureinpicture', 'leavepictureinpicture', 'webkitpresentationmodechanged']) v.addEventListener(t, () => decir(t + '-' + (v.webkitPresentationMode || !!document.pictureInPictureElement)));
+</script>"""
+
 GRANDE = (bytes(range(251)) * 47809)[:12_000_000]
 
 
@@ -51,7 +62,9 @@ class H(http.server.BaseHTTPRequestHandler):
         print(self.headers.get("Host"), urllib.parse.unquote(self.path), "cookie" if self.headers.get("Cookie") else "", flush=True)
         if r.path == "/grande":
             return self.grande()
-        if r.path in ("/a", "/b"):
+        if r.path == "/video":
+            tipo, d = "text/html", VIDEO.encode()
+        elif r.path in ("/a", "/b"):
             tipo, d = "text/html", PAGINA.format(n=r.path[1].upper(), c="#cfe8ff" if r.path == "/a" else "#ffe2c9").encode()
         elif r.path == "/icono.png":
             tipo, d = "image/png", open("docs/logo.png", "rb").read()

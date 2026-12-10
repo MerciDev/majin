@@ -105,7 +105,9 @@ input::placeholder { color: color-mix(in srgb, var(--texto) 60%, transparent); }
 #medio { flex: none; padding: 3px; border-radius: var(--radio); background: var(--velo); box-shadow: var(--canto); }
 #medio > div button { flex: none; width: 30px; height: 30px; }
 #medio svg path { fill: currentColor; }
-#medio [data-medio=silencio] path { fill: none; }
+#medio :is([data-medio=silencio], [data-medio=flotar]) path { fill: none; }
+#medio [data-medio=flotar][hidden] { display: none; }
+#medio [data-medio=flotar][aria-pressed=true] { color: var(--acento); }
 :is(#medio, #campo) button:disabled { opacity: .25; pointer-events: none; }
 .contraida #medio :is(#suena, #volumen, button:not([data-medio=pausa])) { display: none; }
 .contraida #medio > div { justify-content: center; }
@@ -236,6 +238,7 @@ html::before { content: ""; position: fixed; inset: 0; z-index: -1; background: 
   <button data-medio="previoustrack" aria-label="Anterior"><svg viewBox="0 0 24 24"><path d="M6 6v12M18 6v12l-9-6z"/></svg></button>
   <button data-medio="pausa" aria-label="Pausar"><svg viewBox="0 0 24 24"><path d=""/></svg></button>
   <button data-medio="nexttrack" aria-label="Siguiente"><svg viewBox="0 0 24 24"><path d="M18 6v12M6 6v12l9-6z"/></svg></button>
+  <button data-medio="flotar" aria-label="Imagen en imagen" data-globo="Imagen en imagen"><svg viewBox="0 0 24 24"><path d="M3 5h18v14H3zM12 12h6v4.5h-6z"/></svg></button>
   <button data-medio="silencio"><svg viewBox="0 0 24 24"><path d=""/></svg></button>
   <input id="volumen" type="range" min="0" max="100" aria-label="Volumen">
   </div>
@@ -580,6 +583,8 @@ function pintarMedio(m) {
   mando.pausa.ariaLabel = m.marcha ? 'Pausar' : 'Reproducir';
   mando.pausa.querySelector('path').setAttribute('d', m.marcha ? 'M8 6h2v12H8zM14 6h2v12h-2z' : 'M8 5.5v13l10-6.5z');
   altavoz(mando.silencio, m.mudo);
+  mando.flotar.hidden = !m.video;
+  mando.flotar.ariaPressed = m.video === 2;
 }
 /*SISTEMA_JS*/
 enviar('lista');

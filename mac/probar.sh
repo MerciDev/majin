@@ -69,6 +69,12 @@ orden j; foto 29-lista .5; escape; foto 30-escondido .6
 orden t; escribir "http://localhost:8123/grande"; sleep 3; orden w; sleep 1
 cerrar
 ls -l ~/Downloads; cat "$d/descargas.json"
+echo "--- imagen en imagen"
+abrir
+orden t; escribir "http://localhost:8123/video"; foto 31-video 4
+raton ${FLOTAR_X:-150} ${FLOTAR_Y:-612}; foto 32-flotando 3
+grep pip "$p/web.txt" || echo "MAL: no flota"
+cerrar
 echo "--- otro escritorio"
 abrir
 orden t; escribir "http://localhost:8123/a?ritmo"; sleep 3
