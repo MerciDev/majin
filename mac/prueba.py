@@ -31,12 +31,12 @@ v.play();
 for (const t of ['enterpictureinpicture', 'leavepictureinpicture', 'webkitpresentationmodechanged']) v.addEventListener(t, () => decir(t + '-' + (v.webkitPresentationMode || !!document.pictureInPictureElement)));
 </script>"""
 
-GRANDE = (bytes(range(251)) * 47809)[:12_000_000]
+GRANDE = (bytes(range(251)) * 39841)[:10_000_000]
 
 
 class H(http.server.BaseHTTPRequestHandler):
     def grande(self):
-        """12 MB a 1 MB/s, que se pueden seguir por donde iban."""
+        """10 MB a 2 MB/s, que se pueden seguir por donde iban."""
         desde = int((self.headers.get("Range") or "bytes=0-")[6:].split("-")[0])
         print("grande desde", desde, flush=True)
         self.send_response(206 if desde else 200)
@@ -51,8 +51,8 @@ class H(http.server.BaseHTTPRequestHandler):
             self.send_header("Content-Range", f"bytes {desde}-{len(GRANDE) - 1}/{len(GRANDE)}")
         self.end_headers()
         try:
-            for i in range(desde, len(GRANDE), 100_000):
-                self.wfile.write(GRANDE[i:i + 100_000])
+            for i in range(desde, len(GRANDE), 200_000):
+                self.wfile.write(GRANDE[i:i + 200_000])
                 time.sleep(.1)
         except OSError:
             print("grande cortada", flush=True)

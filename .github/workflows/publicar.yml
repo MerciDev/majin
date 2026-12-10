@@ -1,14 +1,15 @@
 name: Publicar
-# Compila y prueba todo, y deja la versión de Cargo.toml en un borrador de release.
+# Compila sin volver a probar (la misma versión ya pasó sus pruebas) y deja la de Cargo.toml en un borrador de release.
 # Al publicarlo, los Majin ya instalados se actualizan solos con su version.json.
 on: workflow_dispatch
 permissions: { contents: read }
 jobs:
   mac:
     uses: ./.github/workflows/mac.yml
-    with: { completo: true }
+    with: { completo: true, partes: nada }
   windows:
     uses: ./.github/workflows/windows.yml
+    with: { partes: nada }
   borrador:
     needs: [mac, windows]
     runs-on: ubuntu-latest

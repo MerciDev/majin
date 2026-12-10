@@ -3,11 +3,14 @@ on:
   workflow_call:
     inputs:
       completo: { type: boolean, default: false }
+      partes: { type: string, default: todo }
   workflow_dispatch:
     inputs:
       completo: { type: boolean, default: false, description: "Apple Silicon e Intel, para publicar" }
+      partes: { type: string, default: todo, description: "general, descargas, flotar, escritorio, todo o nada" }
 env:
   COMPLETO: ${{ inputs.completo }}
+  PARTES: ${{ inputs.partes || 'todo' }}
 permissions: { contents: read }
 jobs:
   mac:
@@ -24,9 +27,11 @@ jobs:
         run: |
           if [ "$COMPLETO" = true ]; then bash mac/empaquetar.sh; else bash mac/empaquetar.sh aarch64-apple-darwin; fi
       - name: Arranque
+        if: env.PARTES != 'nada'
         run: bash mac/probar.sh
         timeout-minutes: 12
       - name: Tests
+        if: env.PARTES != 'nada'
         env: { CARGO_PROFILE_RELEASE_LTO: "false", CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16" }
         run: cargo test --release --locked --target aarch64-apple-darwin
       - uses: actions/upload-artifact@v4

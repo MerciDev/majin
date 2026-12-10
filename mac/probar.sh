@@ -1,6 +1,6 @@
 #!/bin/bash
 # Arranca Majin en el Mac de GitHub, que empieza limpio, lo maneja con teclado y ratón y deja capturas en target/pruebas.
-# Las posiciones son para su pantalla, de 1024 × 768.
+# Las posiciones son para su pantalla, de 1024 × 768. PARTES elige qué probar: general, descargas, flotar, escritorio o todo.
 cd "$(dirname "$0")/.."
 p=$PWD/target/pruebas d=$PWD/target/datos-prueba
 mkdir -p "$p" "$d"
@@ -28,6 +28,10 @@ cerrar() {
   kill -0 $majin 2> /dev/null && { echo "NO SE CIERRA"; sample $majin 2 -file "$p/muestra.txt" > /dev/null; kill -9 $majin; }
   wait $majin; echo "codigo $?"
 }
+quiero() { [ "${PARTES:-todo}" = todo ] || [[ " $PARTES " == *" $1 "* ]]; }
+limpio() { d=$PWD/target/datos-$1; mkdir -p "$d"; abrir; sleep 4; }
+if quiero general || quiero escritorio; then
+echo "--- general"
 abrir
 for _ in $(seq 60); do grep -q "bloqueador 2" "$p/errores.txt" && break; sleep 1; done
 escribir "http://localhost:8123/a"; sleep 3
@@ -54,28 +58,38 @@ pgrep -x majin | grep -vx $majin | while read -r otra; do kill "$otra"; done; sl
 orden t; escribir "https://www.youtube.com/watch?v=jNQXAC9IVRw"; foto 16-youtube 10
 orden t; escribir "https://es.wikipedia.org/wiki/WebKit"; foto 17-wikipedia 6
 raton 215 93; raton 235 274; foto 17-oscura 3; escape
+cerrar
+fi
+if quiero descargas; then
 echo "--- descargas"
-buena=$(python3 -c "import hashlib; print(hashlib.sha256((bytes(range(251)) * 47809)[:12_000_000]).hexdigest())")
+limpio descargas
+ir "http://localhost:8123/archivo" 3
+buena=$(python3 -c "import hashlib; print(hashlib.sha256((bytes(range(251)) * 39841)[:10_000_000]).hexdigest())")
 baja() { stat -f %z ~/Downloads/"$1" 2> /dev/null || echo no; }
 xattr -p com.apple.quarantine ~/Downloads/archivo* || echo "MAL: sin marca de internet"
 orden t; escribir "http://localhost:8123/grande"; sleep 2; foto 24-bajando .1
 orden j; foto 25-panel .5
 raton 286 ${FILA_Y:-544}; a=$(baja grande.bin); sleep 2; echo "en pausa: $a y $(baja grande.bin)"; foto 26-pausa .1
 raton 286 ${FILA_Y:-544}; sleep 2; echo "sigue: $(baja grande.bin)"; foto 27-sigue .1
-escape; orden w; sleep 12; foto 28-acabada .1
+escape; orden w; sleep 7; foto 28-acabada .1
 [ "$(shasum -a 256 ~/Downloads/grande.bin | cut -d' ' -f1)" = "$buena" ] && echo "bien: entera tras pausar y cerrar su pestaña" || echo "MAL: no está entera"
 xattr -p com.apple.quarantine ~/Downloads/grande.bin || echo "MAL: sin marca de internet"
 orden j; foto 29-lista .5; escape; foto 30-escondido .6
 orden t; escribir "http://localhost:8123/grande"; sleep 3; orden w; sleep 1
 cerrar
 ls -l ~/Downloads; cat "$d/descargas.json"
+fi
+if quiero flotar; then
 echo "--- imagen en imagen"
-abrir
+limpio flotar
 orden t; escribir "http://localhost:8123/video"; foto 31-video 4
 raton 216 47; foto 32-menu .5; raton 300 422; foto 33-flotando 3
 grep pip "$p/web.txt" || echo "MAL: no flota"
 cerrar
+fi
+if quiero escritorio; then
 echo "--- otro escritorio"
+d=$PWD/target/datos-prueba
 abrir
 orden t; escribir "http://localhost:8123/a?ritmo"; sleep 3
 otro_escritorio() {
@@ -91,12 +105,16 @@ activa=${ACTIVA_Y:-371}
 raton 80 $activa der; foto 21-menu-pestana; raton 150 $((activa + 99)); raton 80 $activa der; foto 22-marcada; escape
 otro_escritorio "mantenida" 23-otro-con
 cerrar
+fi
+if quiero general; then
 echo "--- segunda vez"
+d=$PWD/target/datos-prueba
 abrir
 foto 18-reabierto 4
 ps -axo pid,rss,comm | grep -iE "majin|WebKit" | grep -v grep
 footprint $majin 2> /dev/null | head -5
 cerrar
+fi
 echo "--- errores"; cat "$p/errores.txt"
 echo "--- web"; sort "$p/web.txt" | uniq -c
 kill $web
