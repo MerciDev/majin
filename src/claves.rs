@@ -4,7 +4,7 @@
 //! otra vez por el PIN y por la cuenta de Windows: un PIN es corto y por sí solo se adivinaría.
 use argon2::{Algorithm, Argon2, Params, Version};
 use chacha20poly1305::{KeyInit, XChaCha20Poly1305, XNonce, aead::{Aead, Payload}};
-use crate::bitwarden::Sesion;
+use crate::{acceso::Acceso, bitwarden::Sesion};
 use serde_json::{Value, json};
 use std::{fs, io::Write, path::{Path, PathBuf}};
 use windows::Win32::{
@@ -41,6 +41,8 @@ pub struct Entrada {
     pub clave: Secreto,
     /// Espera a guardarse en Bitwarden.
     pub subir: bool,
+    /// Claves de acceso; solo las hay en cuentas de Bitwarden.
+    pub accesos: Vec<Acceso>,
 }
 
 impl Entrada {
@@ -229,7 +231,7 @@ pub fn destruir(datos: &Path) -> Result<(), Fallo> {
 }
 
 fn sellar(llave: &Llave, d: &Dentro) -> String {
-    let l = |l: &[Entrada]| l.iter().map(|e| json!({"uid": e.uid, "nombre": e.nombre, "webs": e.webs, "usuario": e.usuario, "clave": *e.clave, "subir": e.subir})).collect::<Vec<Value>>();
+    let l = |l: &[Entrada]| l.iter().map(|e| json!({"uid": e.uid, "nombre": e.nombre, "webs": e.webs, "usuario": e.usuario, "clave": *e.clave, "subir": e.subir, "accesos": e.accesos.iter().map(Acceso::json).collect::<Vec<_>>()})).collect::<Vec<Value>>();
     let bw = d.bw.as_ref().map(|(s, c)| json!({"sesion": s.json(), "lista": l(c)}));
     let mut t = Zeroizing::new(json!({"lista": l(&d.lista), "bw": bw}).to_string());
     // Relleno, para que el tamaño no diga cuánto hay.
@@ -250,6 +252,7 @@ pub fn leer(datos: &Path, llave: &Llave) -> Result<Dentro, Fallo> {
         usuario: texto(&e["usuario"]),
         clave: Zeroizing::new(texto(&e["clave"])),
         subir: e["subir"] == true,
+        accesos: e["accesos"].as_array().into_iter().flatten().filter_map(Acceso::leer).collect(),
     }).collect::<Vec<_>>());
     // Las primeras cajas eran solo la lista.
     let lista = leer(if v.is_array() { &v } else { &v["lista"] }).ok_or(Fallo::Disco)?;
@@ -316,7 +319,7 @@ mod tests {
     }
 
     fn una() -> Entrada {
-        Entrada { uid: "1".into(), nombre: "Uno".into(), webs: vec!["https://a.com".into()], usuario: "ana".into(), clave: Zeroizing::new("s3creto-ñ\"".into()), subir: false }
+        Entrada { uid: "1".into(), nombre: "Uno".into(), webs: vec!["https://a.com".into()], usuario: "ana".into(), clave: Zeroizing::new("s3creto-ñ\"".into()), subir: false, accesos: vec![] }
     }
 
     #[test]

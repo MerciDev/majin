@@ -30,29 +30,37 @@ fn nombre(v: &Value) -> Option<String> {
     (!n.is_empty()).then_some(n)
 }
 
+impl Espacio {
+    pub fn leer(e: &Value) -> Option<Self> {
+        let (nombre, tema) = (nombre(&e["nombre"]).unwrap_or("Espacio".into()), config::tema(&e["tema"]));
+        Some(Espacio { id: numero(&e["id"])?, nombre, icono: e["icono"].as_u64().unwrap_or(0), tema, activa: 0, temporal: false })
+    }
+}
+
+impl Carpeta {
+    pub fn leer(c: &Value) -> Option<Self> {
+        Some(Carpeta { id: numero(&c["id"])?, nombre: nombre(&c["nombre"]).unwrap_or("Carpeta".into()), espacio: numero(&c["espacio"])?, abierta: c["abierta"] != false })
+    }
+}
+
 impl App {
-    /// Lee espacios y carpetas; las sesiones antiguas eran solo una lista de pestañas.
+    /// Lee espacios y carpetas de una sesión ya normalizada. Las ventanas temporales empiezan en un espacio suyo.
     pub fn leer_espacios(&mut self, v: &Value) {
-        for e in v["espacios"].as_array().into_iter().flatten() {
-            if let Some(id) = numero(&e["id"]).filter(|id| !self.espacios.iter().any(|x| x.id == *id)) {
-                let (nombre, tema) = (nombre(&e["nombre"]).unwrap_or("Espacio".into()), config::tema(&e["tema"]));
-                self.espacios.push(Espacio { id, nombre, icono: e["icono"].as_u64().unwrap_or(0), tema, activa: 0, temporal: false });
-            }
+        self.espacios = v["espacios"].as_array().into_iter().flatten().filter_map(Espacio::leer).collect();
+        self.carpetas = v["carpetas"].as_array().into_iter().flatten().filter_map(Carpeta::leer).collect();
+        if self.sesion && self.espacios.is_empty() {
+            self.espacios.push(Espacio { id: 1, nombre: "Personal".into(), icono: 0, tema: self.cfg.tema.clone(), activa: 0, temporal: false });
         }
-        if self.espacios.is_empty() {
-            let nombre = if self.sesion { "Personal" } else { "Temporal" };
-            self.espacios.push(Espacio { id: 1, nombre: nombre.into(), icono: 0, tema: self.cfg.tema.clone(), activa: 0, temporal: !self.sesion });
+        self.espacio_fijo = numero(&v["espacio"]).filter(|id| self.hay_espacio(*id)).or(self.espacios.first().map(|e| e.id)).unwrap_or(1);
+        self.espacio = self.espacio_fijo;
+        if !self.sesion {
+            self.espacio = self.id_libre();
+            let icono = self.espacios.len() as u64;
+            self.espacios.push(Espacio { id: self.espacio, nombre: "Temporal".into(), icono, tema: self.cfg.tema.clone(), activa: 0, temporal: true });
         }
-        self.espacio = numero(&v["espacio"]).filter(|id| self.hay_espacio(*id)).unwrap_or(self.espacios[0].id);
         // El color apuntado en los ajustes puede ser el de otra ventana.
         if let Some(e) = self.espacios.iter().find(|e| e.id == self.espacio) {
             self.cfg.tema = e.tema.clone();
-        }
-        for c in v["carpetas"].as_array().into_iter().flatten() {
-            if let (Some(id), Some(espacio)) = (numero(&c["id"]), numero(&c["espacio"]).filter(|e| self.hay_espacio(*e))) {
-                let nombre = nombre(&c["nombre"]).unwrap_or("Carpeta".into());
-                self.carpetas.push(Carpeta { id, nombre, espacio, abierta: c["abierta"] != false });
-            }
         }
     }
 
@@ -75,9 +83,14 @@ impl App {
         numero(v).filter(|id| self.carpetas.iter().any(|c| c.id == *id && c.espacio == espacio))
     }
 
+    /// Al azar, para que dos ventanas no usen el mismo número.
     fn id_libre(&self) -> u32 {
-        let ids = self.espacios.iter().map(|e| e.id).chain(self.carpetas.iter().map(|c| c.id));
-        ids.max().unwrap_or(0).saturating_add(1)
+        loop {
+            let id = crate::sesion::azar() as u32;
+            if id > 1000 && !self.espacios.iter().any(|e| e.id == id) && !self.carpetas.iter().any(|c| c.id == id) {
+                return id;
+            }
+        }
     }
 
     /// Mismo orden que en la barra: fijadas sueltas, carpetas y el resto.
@@ -216,7 +229,7 @@ impl App {
             "nuevo" => {
                 let (id, n) = (self.id_libre(), self.espacios.len());
                 let tema = self.cfg.tema.clone();
-                let temporal = m["temporal"] == true || !self.sesion;
+                let temporal = m["temporal"] == true;
                 let nombre = if temporal { "Temporal".into() } else { format!("Espacio {}", n + 1) };
                 self.espacios.push(Espacio { id, nombre, icono: n as u64, tema, activa: 0, temporal });
                 self.ir_a_espacio(id);

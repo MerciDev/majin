@@ -14,6 +14,7 @@ const SECCIONES = [
       ['num', 'ram_mb', 'Límite de memoria', { min: .1, max: 256, paso: .1, factor: 1000, unidad: 'GB' }],
       ['num', 'max_vivas', 'Pestañas despiertas', { min: 1, max: 100 }],
       ['num', 'minutos', 'Dormir pestañas inactivas', { min: 1, max: 1440, unidad: 'min' }],
+      ['num', 'reserva_mb', 'Reserva de vídeo', { min: 20, max: 1000, unidad: 'MB', ...REINICIO }],
       ['si', 'gpu', 'Aceleración gráfica', REINICIO],
     ],
     'YouTube': [
@@ -33,6 +34,7 @@ const SECCIONES = [
     ],
   }],
   ['Apariencia', 'M12 3a9 9 0 1 0 0 18c2 0 2-1.5 1.5-2.5-.8-1.7.3-3 2-3H18a3 3 0 0 0 3-3C21 7 17 3 12 3zM7.5 11v.01M11 7.5v.01M15.5 8.5v.01', {
+    'Pantallas': [['pantallas']],
     'Diseño del navegador': [['diseno']],
     'Barra lateral': [
       ['si', 'derecha', 'Barra a la derecha'],
@@ -92,8 +94,15 @@ const SECCIONES = [
 let seccion = 0, refrescos = [], hoja = '';
 const el = (tipo, props = {}, ...hijos) => { const n = Object.assign(document.createElement(tipo), props); n.append(...hijos); return n; };
 const dibujo = d => { const s = el('span', { className: 'ico' }); s.innerHTML = `<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`; return s; };
-const poner = valores => enviar('ajuste', { valores });
-const alCambiar = f => { refrescos.push(f); f(modo.cfg); };
+// La disposición se elige para todas las pantallas ('') o solo para una.
+const DISPOSICION = ['derecha', 'ocultar', 'arriba', 'contraida', 'ancho'];
+let paraPantalla = null, pantallasVistas = '';
+const propia = id => modo.cfg.pantallas[id];
+const pantallaElegida = () => paraPantalla === '' || modo.pantallas.some(p => p.id === paraPantalla) ? paraPantalla : propia(modo.pantalla) ? modo.pantalla : '';
+const enPantalla = id => { const c = { ...modo.cfg, ...modo.cfg.comun, ...propia(id) }; c.arriba ||= c.contraida; return c; };
+const poner = valores => enviar('ajuste', { valores, ...(DISPOSICION.some(k => k in valores) && { pantalla: pantallaElegida() }) });
+const alCambiar = f => { refrescos.push(f); f(enPantalla(pantallaElegida())); };
+const refrescar = () => { const c = enPantalla(pantallaElegida()); for (const f of refrescos) f(c); };
 
 const CONTROLES = {
   cookies() {
@@ -103,7 +112,7 @@ const CONTROLES = {
   },
   si(clave, nombre) {
     const b = el('button', { role: 'switch', className: 'llave', ariaLabel: nombre }, el('i'));
-    b.onclick = () => poner({ [clave]: !modo.cfg[clave] });
+    b.onclick = () => poner({ [clave]: b.ariaChecked !== 'true' });
     alCambiar(c => { b.ariaChecked = c[clave]; });
     return b;
   },
@@ -183,6 +192,41 @@ const CONTROLES = {
   tecla: (combo) => el('span', { className: 'teclas' }, ...combo.split(' ').map(t => el('kbd', {}, t))),
 };
 
+function selectorPantallas() {
+  const todas = el('button', { role: 'radio' }), mapa = el('div', { className: 'mapa' }), nombre = el('span', { className: 'nombre' });
+  const quitar = el('button', { className: 'caja elegir' }, 'Restablecer');
+  const caja = el('div', { className: 'pantallas' }, el('div', { className: 'elige' }, todas, mapa), el('div', { className: 'ajuste' }, nombre, quitar));
+  const elegir = id => { paraPantalla = id; refrescar(); };
+  const dibujar = (b, id) => {
+    const c = enPantalla(id);
+    b.className = ['pantalla', c.derecha && 'der', c.arriba && 'sup', c.contraida && 'min', c.ocultar && 'oc', id && propia(id) && 'propia'].filter(Boolean).join(' ');
+    b.ariaChecked = pantallaElegida() === id;
+    b.onclick = () => elegir(id);
+    return b;
+  };
+  todas.append(el('b'), el('u'), el('span', {}, 'Todas'));
+  quitar.onclick = () => { const id = paraPantalla = pantallaElegida(); enviar('ajuste', { pantalla: id, valores: null }); };
+  alCambiar(() => {
+    const l = modo.pantallas, id = pantallaElegida();
+    caja.hidden = l.length < 2 && !propia(modo.pantalla);
+    const x = Math.min(...l.map(p => p.x)), y = Math.min(...l.map(p => p.y));
+    const ancho = Math.max(...l.map(p => p.x + p.ancho)) - x, alto = Math.max(...l.map(p => p.y + p.alto)) - y;
+    mapa.style.aspectRatio = ancho / alto;
+    mapa.style.setProperty('--forma', ancho / alto);
+    while (mapa.children.length > l.length) mapa.lastChild.remove();
+    l.forEach((p, i) => {
+      const b = mapa.children[i] ?? mapa.appendChild(el('button', { role: 'radio' }, el('b'), el('u'), el('span')));
+      b.lastChild.textContent = b.ariaLabel = p.nombre;
+      Object.assign(b.style, { left: (p.x - x) / ancho * 100 + '%', top: (p.y - y) / alto * 100 + '%', width: p.ancho / ancho * 100 + '%', height: p.alto / alto * 100 + '%' });
+      dibujar(b, p.id);
+    });
+    dibujar(todas, '');
+    nombre.textContent = l.find(p => p.id === id)?.nombre ?? 'Todas las pantallas';
+    quitar.style.visibility = id && propia(id) ? '' : 'hidden';
+  });
+  return caja;
+}
+
 function diseno() {
   const caja = el('div', { className: 'disenos' });
   for (const [nombre, clase, valores] of [
@@ -210,6 +254,7 @@ function editorCss() {
 }
 
 function filaAjuste([tipo, clave, nombre, extra = {}]) {
+  if (tipo === 'pantallas') return selectorPantallas();
   if (tipo === 'diseno') return diseno();
   if (tipo === 'css') return editorCss();
   if (tipo === 'extensiones') return listaExtensiones();
@@ -239,7 +284,8 @@ function abrirSeccion(n) {
 
 function pintarAjustes(e, antes) {
   // Solo si algo cambió, para no deshacer lo que se está arrastrando.
-  const cambia = JSON.stringify(antes) !== JSON.stringify(e.cfg);
+  const cambia = JSON.stringify(antes) !== JSON.stringify(e.cfg), pantallas = JSON.stringify([e.pantallas, e.pantalla]), otras = pantallas !== pantallasVistas;
+  pantallasVistas = pantallas;
   if (cambia) tema(e.cfg);
   const url = e.pestanas.find(p => p.activa)?.url ?? '', cual = esPropia(url) ? url : '', otra = cual !== hoja;
   if (otra && hoja) {
@@ -256,7 +302,7 @@ function pintarAjustes(e, antes) {
     if (!$('secciones').children.length)
       $('secciones').append(...SECCIONES.map(([t, d], i) => { const b = el('button', {}, dibujo(d), t); b.onclick = () => abrirSeccion(i); return b; }));
     abrirSeccion(seccion);
-  } else if (cambia) {
-    for (const f of refrescos) f(e.cfg);
+  } else if (cambia || otras) {
+    refrescar();
   }
 }

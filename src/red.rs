@@ -16,7 +16,7 @@ fn asa(p: *mut core::ffi::c_void) -> Option<Asa> {
 }
 
 /// Código y cuerpo de la respuesta. No sigue redirecciones: llevarían las credenciales a otro sitio.
-pub fn pedir(url: &str, cuerpo: Option<&[u8]>, cabeceras: &[(&str, &str)]) -> Option<(u32, Vec<u8>)> {
+pub fn pedir(metodo: &str, url: &str, cuerpo: Option<&[u8]>, cabeceras: &[(&str, &str)]) -> Option<(u32, Vec<u8>)> {
     let (protocolo, resto) = url.split_once("://")?;
     let (sitio, ruta) = resto.split_once('/').unwrap_or((resto, ""));
     let seguro = protocolo == "https";
@@ -29,9 +29,8 @@ pub fn pedir(url: &str, cuerpo: Option<&[u8]>, cabeceras: &[(&str, &str)]) -> Op
         let s = asa(WinHttpOpen(w!("Majin"), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, PCWSTR::null(), PCWSTR::null(), 0))?;
         WinHttpSetTimeouts(s.0, 10_000, 15_000, 30_000, 60_000).ok()?;
         let c = asa(WinHttpConnect(s.0, &HSTRING::from(host), puerto, 0))?;
-        let metodo = if cuerpo.is_some() { w!("POST") } else { w!("GET") };
         let marcas = if seguro { WINHTTP_FLAG_SECURE } else { WINHTTP_OPEN_REQUEST_FLAGS(0) };
-        let r = asa(WinHttpOpenRequest(c.0, metodo, &HSTRING::from(format!("/{ruta}")), PCWSTR::null(), PCWSTR::null(), std::ptr::null(), marcas))?;
+        let r = asa(WinHttpOpenRequest(c.0, &HSTRING::from(metodo), &HSTRING::from(format!("/{ruta}")), PCWSTR::null(), PCWSTR::null(), std::ptr::null(), marcas))?;
         let quita = WINHTTP_DISABLE_REDIRECTS | WINHTTP_DISABLE_COOKIES | WINHTTP_DISABLE_AUTHENTICATION;
         WinHttpSetOption(Some(r.0), WINHTTP_OPTION_DISABLE_FEATURE, Some(&quita.to_ne_bytes())).ok()?;
         let lineas: Vec<u16> = lineas.encode_utf16().collect();

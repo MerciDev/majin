@@ -1,11 +1,12 @@
-//! Cliente de Bitwarden: entra con correo y contraseña, lee las cuentas y añade nuevas.
-//! Nunca cambia ni borra lo que ya hay. Todo se cifra y descifra aquí; al servidor no llega la contraseña maestra.
-use crate::{claves::{Entrada, Secreto, azar}, red};
+//! Cliente de Bitwarden: entra con correo y contraseña, lee las cuentas, añade nuevas y cambia las que se editan.
+//! Nunca borra lo que ya hay. Todo se cifra y descifra aquí; al servidor no llega la contraseña maestra.
+use crate::{acceso::{Acceso, credencial}, claves::{Entrada, Secreto, azar}, red};
 use aes::cipher::{BlockDecryptMut, BlockEncryptMut, KeyIvInit, block_padding::Pkcs7};
 use base64ct::{Base64, Base64UrlUnpadded, Encoding};
 use hmac::{Hmac, Mac};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
+use windows::Win32::System::SystemInformation::GetSystemTime;
 use zeroize::Zeroizing;
 
 /// Cifrado (32) y autenticación (32).
@@ -44,6 +45,20 @@ pub struct Sincro {
     pub subidas: Vec<String>,
     /// Alguna no se ha podido subir.
     pub falta: bool,
+    /// Algún cambio no se ha podido guardar.
+    pub perdido: bool,
+}
+
+/// Lo que se cambia de una cuenta; el resto se queda como esté en el servidor.
+#[derive(Default)]
+pub struct Cambio {
+    pub uid: String,
+    pub nombre: Option<String>,
+    pub webs: Option<Vec<String>>,
+    pub usuario: Option<String>,
+    pub clave: Option<Secreto>,
+    /// Usos de una clave de acceso.
+    pub contador: Option<(String, u64)>,
 }
 
 impl Sesion {
@@ -93,10 +108,14 @@ fn de<'a>(v: &'a Value, k: &str) -> &'a Value {
 }
 
 fn pedir(url: &str, cuerpo: Option<(&str, &[u8])>, mas: &[(&str, &str)]) -> Result<(u32, Value), Fallo> {
+    pedir_con(if cuerpo.is_some() { "POST" } else { "GET" }, url, cuerpo, mas)
+}
+
+fn pedir_con(metodo: &str, url: &str, cuerpo: Option<(&str, &[u8])>, mas: &[(&str, &str)]) -> Result<(u32, Value), Fallo> {
     let mut cabeceras = vec![("Accept", "application/json"), ("Bitwarden-Client-Name", "cli"), ("Bitwarden-Client-Version", "2024.12.0"), ("Device-Type", "23")];
     cabeceras.extend(cuerpo.map(|c| ("Content-Type", c.0)));
     cabeceras.extend(mas);
-    let (codigo, d) = red::pedir(url, cuerpo.map(|c| c.1), &cabeceras).ok_or(Fallo::Red)?;
+    let (codigo, d) = red::pedir(metodo, url, cuerpo.map(|c| c.1), &cabeceras).ok_or(Fallo::Red)?;
     Ok((codigo, serde_json::from_slice(&Zeroizing::new(d)).unwrap_or_default()))
 }
 
@@ -232,48 +251,138 @@ fn renovar(s: &mut Sesion) -> Result<Secreto, Fallo> {
     Ok(Zeroizing::new(format!("Bearer {}", r["access_token"].as_str().ok_or(Fallo::Red)?)))
 }
 
+/// Clave con la que está cifrada una cuenta: la suya, si la tiene, o la general.
+fn suya(p: &Par, c: &Value) -> Option<Par> {
+    match de(c, "key").as_str() {
+        Some(k) => como_par(&descifrar(p, k)?),
+        None => Some(p.clone()),
+    }
+}
+
+fn claro(p: &Par, v: &Value) -> Option<Secreto> {
+    descifrar(p, v.as_str()?).and_then(|d| std::str::from_utf8(&d).ok().map(|t| Zeroizing::new(t.to_string())))
+}
+
+/// Origen de una dirección guardada. En «match», 4 es una expresión regular y 5, nunca.
+fn web(p: &Par, u: &Value) -> Option<String> {
+    let t = claro(p, de(u, "uri")).filter(|_| de(u, "match").as_u64().unwrap_or(0) < 4)?;
+    crate::claves::origen(&if t.contains("://") { t.to_string() } else { format!("https://{}", *t) })
+}
+
 /// Una cuenta de acceso propia; nada si es de otro tipo, de una empresa, está borrada o pide confirmar la contraseña.
 fn cuenta(p: &Par, c: &Value) -> Option<Entrada> {
     let fuera = de(c, "type") != 1 || ["organizationId", "deletedDate", "archivedDate"].iter().any(|k| !de(c, k).is_null()) || de(c, "reprompt").as_u64().unwrap_or(0) != 0;
     if fuera {
         return None;
     }
-    let suya = match de(c, "key").as_str() {
-        Some(k) => Some(como_par(&descifrar(p, k)?)?),
-        None => None,
-    };
-    let p = suya.as_ref().unwrap_or(p);
-    let claro = |v: &Value| v.as_str().and_then(|t| descifrar(p, t)).and_then(|d| std::str::from_utf8(&d).ok().map(|t| Zeroizing::new(t.to_string())));
+    let p = &suya(p, c)?;
+    let claro = |v: &Value| claro(p, v);
     let l = de(c, "login");
     let uris = de(l, "uris").as_array().cloned().unwrap_or_default();
     Some(Entrada {
         uid: format!("bw:{}", de(c, "id").as_str()?),
         nombre: claro(de(c, "name"))?.to_string(),
-        // 4 es una expresión regular y 5, nunca.
-        webs: uris.iter().filter(|u| de(u, "match").as_u64().unwrap_or(0) < 4).filter_map(|u| {
-            let t = claro(de(u, "uri"))?;
-            crate::claves::origen(&if t.contains("://") { t.to_string() } else { format!("https://{}", *t) })
-        }).collect(),
+        webs: uris.iter().filter_map(|u| web(p, u)).collect(),
         usuario: claro(de(l, "username")).map(|t| t.to_string()).unwrap_or_default(),
         clave: claro(de(l, "password")).unwrap_or_default(),
         subir: false,
+        accesos: de(l, "fido2Credentials").as_array().into_iter().flatten().filter_map(|a| {
+            let t = |k: &str| claro(de(a, k));
+            (*t("keyCurve")? == "P-256").then_some(())?;
+            Some(Acceso {
+                id: credencial(&t("credentialId")?)?,
+                rp: t("rpId")?.to_ascii_lowercase(),
+                usuario: t("userName").or_else(|| t("userDisplayName")).map(|t| t.to_string()).unwrap_or_default(),
+                asa: t("userHandle").map(|t| t.trim_end_matches('=').to_string()).unwrap_or_default(),
+                llave: t("keyValue")?,
+                contador: t("counter").and_then(|t| t.parse().ok()).unwrap_or(0),
+                visible: t("discoverable").is_some_and(|t| *t == "true"),
+            })
+        }).collect(),
     })
+}
+
+fn uri(p: &Par, w: &str) -> Value {
+    json!({"uri": cifrar(p, w), "uriChecksum": cifrar(p, &Base64::encode_string(&Sha256::digest(w))), "match": null})
+}
+
+/// Con la primera letra de cada nombre en minúscula, como los servidores actuales.
+fn actual(v: &Value) -> Value {
+    match v {
+        Value::Object(o) => o.iter().map(|(k, v)| (k.chars().take(1).flat_map(char::to_lowercase).chain(k.chars().skip(1)).collect::<String>(), actual(v))).collect::<serde_json::Map<_, _>>().into(),
+        Value::Array(l) => l.iter().map(actual).collect(),
+        _ => v.clone(),
+    }
+}
+
+/// La cuenta entera, tal como está en el servidor, con el cambio puesto: lo que no se envía se borra.
+fn cambiada(p: &Par, c: &Value, x: &Cambio, ahora: &str) -> Option<Value> {
+    cuenta(p, c)?;
+    let p = &suya(p, c)?;
+    let c = actual(c);
+    let mut r = json!({"organizationId": null, "lastKnownRevisionDate": c["revisionDate"]});
+    for k in ["type", "folderId", "favorite", "reprompt", "key", "name", "notes", "fields", "passwordHistory", "login"] {
+        r[k] = c[k].clone();
+    }
+    let cifra = |t: &str| if t.is_empty() { Value::Null } else { json!(cifrar(p, t)) };
+    if let Some(n) = x.nombre.as_ref().filter(|n| !n.is_empty()) {
+        r["name"] = cifra(n);
+    }
+    let l = r["login"].as_object_mut()?;
+    // Repite la primera dirección: al enviarla, saldría dos veces.
+    l.remove("uri");
+    if let Some(u) = &x.usuario {
+        l.insert("username".into(), cifra(u));
+    }
+    if let Some(webs) = &x.webs {
+        // Se conservan enteras las que siguen y las que aquí no se enseñan.
+        let mut uris: Vec<Value> = l.get("uris").and_then(Value::as_array).into_iter().flatten().filter(|u| web(p, u).is_none_or(|w| webs.contains(&w))).cloned().collect();
+        let faltan: Vec<Value> = webs.iter().filter(|w| !uris.iter().any(|u| web(p, u).as_ref() == Some(w))).map(|w| uri(p, w)).collect();
+        uris.extend(faltan);
+        l.insert("uris".into(), json!(uris));
+    }
+    if let Some((id, n)) = &x.contador {
+        let a = l.get_mut("fido2Credentials")?.as_array_mut()?.iter_mut().find(|a| claro(p, &a["credentialId"]).and_then(|t| credencial(&t)).as_ref() == Some(id))?;
+        a["counter"] = json!(cifrar(p, &n.to_string()));
+    }
+    if let Some(k) = &x.clave {
+        let vieja = l.insert("password".into(), cifra(k)).filter(Value::is_string);
+        l.insert("passwordRevisionDate".into(), json!(ahora));
+        if let Some(v) = vieja {
+            let mut antes = r["passwordHistory"].as_array().cloned().unwrap_or_default();
+            antes.insert(0, json!({"password": v, "lastUsedDate": ahora}));
+            antes.truncate(5);
+            r["passwordHistory"] = json!(antes);
+        }
+    }
+    Some(r)
+}
+
+fn guardar_cambio(s: &Sesion, p: &Par, pase: &str, x: &Cambio) -> Option<()> {
+    let id = x.uid.strip_prefix("bw:").filter(|i| !i.is_empty() && i.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-'))?;
+    let url = direccion(&s.servidor, "api", &format!("/ciphers/{id}"));
+    let (200, c) = pedir(&url, None, &[("Authorization", pase)]).ok()? else { return None };
+    let t = unsafe { GetSystemTime() };
+    let ahora = format!("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:03}Z", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, t.wMilliseconds);
+    let m = cambiada(p, &c, x, &ahora)?.to_string();
+    (pedir_con("PUT", &url, Some((JSON, m.as_bytes())), &[("Authorization", pase)]).ok()?.0 == 200).then_some(())
 }
 
 fn nueva(p: &Par, e: &Entrada) -> Value {
     let c = |t: &str| if t.is_empty() { Value::Null } else { json!(cifrar(p, t)) };
-    let uris: Vec<Value> = e.webs.iter().map(|w| json!({"uri": c(w), "uriChecksum": c(&Base64::encode_string(&Sha256::digest(w))), "match": null})).collect();
+    let uris: Vec<Value> = e.webs.iter().map(|w| uri(p, w)).collect();
     json!({
         "type": 1, "name": c(&e.nombre), "notes": null, "favorite": false, "reprompt": 0, "folderId": null, "organizationId": null,
         "login": {"username": c(&e.usuario), "password": c(&e.clave), "totp": null, "uris": uris},
     })
 }
 
-/// Trae las cuentas y sube las pendientes.
-pub fn sincronizar(mut s: Sesion, pendientes: Vec<Entrada>) -> Result<Sincro, (Fallo, Sesion)> {
+/// Guarda los cambios, trae las cuentas y sube las pendientes.
+pub fn sincronizar(mut s: Sesion, pendientes: Vec<Entrada>, cambios: Vec<Cambio>) -> Result<Sincro, (Fallo, Sesion)> {
     let r = (|| {
         let pase = renovar(&mut s)?;
         let p = s.par().ok_or(Fallo::Formato)?;
+        let perdido = cambios.iter().filter(|x| guardar_cambio(&s, &p, &pase, x).is_none()).count() > 0;
         let (c, r) = pedir(&direccion(&s.servidor, "api", "/sync?excludeDomains=true"), None, &[("Authorization", &pase)])?;
         let todas = de(&r, "ciphers").as_array().filter(|_| c == 200).ok_or(if c == 401 { Fallo::Caducada } else { Fallo::Red })?;
         let mut lista: Vec<Entrada> = todas.iter().filter_map(|c| cuenta(&p, c)).collect();
@@ -298,10 +407,10 @@ pub fn sincronizar(mut s: Sesion, pendientes: Vec<Entrada>) -> Result<Sincro, (F
             }
         }
         lista.sort_by_key(|e| e.nombre.to_lowercase());
-        Ok((lista, subidas, falta))
+        Ok((lista, subidas, falta, perdido))
     })();
     match r {
-        Ok((lista, subidas, falta)) => Ok(Sincro { sesion: s, lista, subidas, falta }),
+        Ok((lista, subidas, falta, perdido)) => Ok(Sincro { sesion: s, lista, subidas, falta, perdido }),
         // El pase de refresco ha podido cambiar aunque falle lo demás.
         Err(f) => Err((f, s)),
     }
@@ -333,6 +442,38 @@ mod tests {
         assert!(descifrar(&p, &format!("{}{otra}{}", &t[..i], &t[i + 1..])).is_none());
     }
 
+    #[test]
+    fn cambiar_sin_perder_nada() {
+        let (p, k) = (Par::new(azar()), Par::new(azar()));
+        let t = |t: &str| json!(cifrar(&k, t));
+        let llave = {
+            let iv = azar::<16>();
+            let d = cbc::Encryptor::<aes::Aes256>::new_from_slices(&p[..32], &iv).unwrap().encrypt_padded_vec_mut::<Pkcs7>(&k[..]);
+            format!("2.{}|{}|{}", Base64::encode_string(&iv), Base64::encode_string(&d), Base64::encode_string(&firma(&p, &iv, &d).finalize().into_bytes()))
+        };
+        let c = json!({
+            "Id": "ab-1", "Type": 1, "Key": llave, "Name": t("Uno"), "Notes": t("nota"), "FolderId": "f", "Favorite": true, "RevisionDate": "2026-01-01T00:00:00Z", "Fields": [{"Type": 0, "Name": t("x")}],
+            "Login": {"Uri": t("https://a.com/entrar"), "Username": t("ana"), "Password": t("vieja"), "Totp": t("otp"),
+                "Uris": [{"Uri": t("https://a.com/entrar"), "Match": 3}, {"Uri": t("androidapp://a"), "Match": null}, {"Uri": t("b.com"), "Match": null}],
+                "Fido2Credentials": [{"CredentialId": t("00010203-0405-0607-0809-0a0b0c0d0e0f"), "KeyCurve": t("P-256"), "KeyValue": t("k"), "RpId": t("a.com"), "Counter": t("4"), "Discoverable": t("true"), "UserName": t("ana")}]},
+        });
+        let e = cuenta(&p, &c).unwrap();
+        assert!(e.webs == ["https://a.com", "https://b.com"] && e.accesos.len() == 1 && e.accesos[0].contador == 4 && e.accesos[0].visible);
+        let x = Cambio { webs: Some(vec!["https://a.com".into(), "https://c.com".into()]), clave: Some("nueva".to_string().into()), contador: Some((e.accesos[0].id.clone(), 5)), ..Default::default() };
+        let r = cambiada(&p, &c, &x, "hoy").unwrap();
+        let lee = |v: &Value| claro(&k, v).unwrap().to_string();
+        let l = &r["login"];
+        assert!(r["name"] == c["Name"] && r["notes"] == c["Notes"] && r["folderId"] == "f" && r["favorite"] == true && r["key"] == c["Key"] && r["fields"][0]["name"] == c["Fields"][0]["Name"]);
+        assert!(r["lastKnownRevisionDate"] == c["RevisionDate"] && l["totp"] == c["Login"]["Totp"] && l["username"] == c["Login"]["Username"] && l.get("uri").is_none());
+        assert_eq!(l["uris"].as_array().unwrap().iter().map(|u| lee(&u["uri"])).collect::<Vec<_>>(), ["https://a.com/entrar", "androidapp://a", "https://c.com"]);
+        assert!(l["uris"][0]["match"] == 3 && lee(&l["password"]) == "nueva" && lee(&r["passwordHistory"][0]["password"]) == "vieja");
+        assert!(lee(&l["fido2Credentials"][0]["counter"]) == "5" && lee(&l["fido2Credentials"][0]["keyValue"]) == "k");
+        // Las de empresa no se tocan.
+        let mut ajena = c.clone();
+        ajena["OrganizationId"] = json!("o");
+        assert!(cambiada(&p, &ajena, &x, "hoy").is_none());
+    }
+
     // cargo test -- --ignored: pregunta a los servidores de verdad cómo derivar la clave de un correo inventado.
     #[test]
     #[ignore]
@@ -344,9 +485,9 @@ mod tests {
         }
         // Certificados caducado, de otro sitio y sin autoridad.
         for malo in ["expired", "wrong.host", "self-signed"] {
-            assert!(red::pedir(&format!("https://{malo}.badssl.com/"), None, &[]).is_none(), "{malo}");
+            assert!(red::pedir("GET", &format!("https://{malo}.badssl.com/"), None, &[]).is_none(), "{malo}");
         }
-        assert!(red::pedir("https://badssl.com/", None, &[]).is_some_and(|r| r.0 == 200));
+        assert!(red::pedir("GET", "https://badssl.com/", None, &[]).is_some_and(|r| r.0 == 200));
     }
 
     #[test]

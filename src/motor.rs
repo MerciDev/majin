@@ -604,6 +604,11 @@ pub fn base64(datos: &[u8]) -> String {
     s
 }
 
+pub fn avisar_sin_motor(ventana: isize) {
+    use windows::{Win32::{Foundation::HWND, UI::WindowsAndMessaging::{MB_ICONERROR, MessageBoxW}}, core::w};
+    unsafe { MessageBoxW(Some(HWND(ventana as _)), w!("No se pudo abrir WebView2"), w!("Majin"), MB_ICONERROR) };
+}
+
 /// Memoria privada en uso de la aplicación y de todos los procesos del motor.
 pub fn ram_mb(v: &WebView) -> u64 {
     let motor = || -> Result<u64> {

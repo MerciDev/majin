@@ -1,6 +1,6 @@
 //! Varias ventanas a la vez: cada una es un proceso con el mismo perfil y los mismos ajustes.
 use crate::{App, config};
-use serde_json::json;
+use serde_json::{Value, json};
 use std::{
     fs::{self, File, OpenOptions},
     io::{Seek, Write},
@@ -24,6 +24,19 @@ impl Otras {
     }
 }
 
+/// Las ventanas abiertas a la vez comparten motor y tienen que pedirlo igual: manda la primera.
+/// El archivo se queda abierto mientras viva la ventana; así se sabe si hay otra.
+pub fn motor_comun(datos: &Path, mio: Value) -> (Value, Option<File>) {
+    let ruta = datos.join("motor.json");
+    let sola = OpenOptions::new().write(true).create(true).truncate(true).share_mode(0).open(&ruta);
+    if let Ok(mut f) = sola {
+        let _ = f.write_all(mio.to_string().as_bytes());
+    }
+    let abierto = File::open(&ruta).ok();
+    let v = config::leer_json(&ruta);
+    (if v.is_object() { v } else { mio }, abierto)
+}
+
 fn avisos(datos: &Path) -> impl Iterator<Item = fs::DirEntry> {
     fs::read_dir(datos.join("ventanas")).into_iter().flatten().flatten()
 }
@@ -37,8 +50,7 @@ impl App {
     /// Abre otra ventana con un espacio temporal.
     pub fn nueva_ventana(&self) {
         let (Ok(exe), Ok(datos)) = (std::env::current_exe(), std::path::absolute(&self.datos)) else { return };
-        let gpu = if self.inicial["gpu"] == false { "--sin-gpu" } else { "--con-gpu" };
-        let _ = std::process::Command::new(exe).arg("--datos").arg(datos).args(["--temporal", gpu]).spawn();
+        let _ = std::process::Command::new(exe).arg("--datos").arg(datos).arg("--temporal").spawn();
     }
 
     /// Para que la ventana de la sesión no borre las cookies de las webs de esta.
@@ -88,8 +100,27 @@ impl App {
         }
         v["tema"] = json!(self.cfg.tema);
         if config::Config::desde(&v).json() != self.cfg.json() {
-            self.ajustar(&v);
+            self.ajustar(&v, Some(""));
             self.otras.ajustes = config::fecha(&ruta);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn manda_la_primera_ventana() {
+        let d = std::env::temp_dir().join(format!("majin-motor-{}", std::process::id()));
+        fs::create_dir_all(&d).unwrap();
+        let (a, primera) = motor_comun(&d, json!({"reserva_mb": 40}));
+        let (b, segunda) = motor_comun(&d, json!({"reserva_mb": 80}));
+        assert!(a == b && a["reserva_mb"] == 40);
+        drop(primera);
+        assert_eq!(motor_comun(&d, json!({"reserva_mb": 80})).0["reserva_mb"], 40);
+        drop(segunda);
+        assert_eq!(motor_comun(&d, json!({"reserva_mb": 80})).0["reserva_mb"], 80);
+        let _ = fs::remove_dir_all(&d);
     }
 }

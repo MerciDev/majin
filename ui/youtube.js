@@ -6,6 +6,25 @@
   const anuncio = p => p.classList.contains('ad-showing');
   const actual = () => new URLSearchParams(location.search).get('v') || '';
 
+  // Si la gráfica no descodifica AV1 lo haría el procesador: se dice que no se admite y YouTube manda VP9 o H.264.
+  const capaz = navigator.mediaCapabilities, AV1 = 'majin-sin-av1', esAv1 = t => /av01/i.test(t);
+  if (capaz && window.MediaSource) {
+    let sin = localStorage.getItem(AV1) === '1';
+    const informe = capaz.decodingInfo.bind(capaz), admite = MediaSource.isTypeSupported.bind(MediaSource), puede = HTMLMediaElement.prototype.canPlayType;
+    const prueba = contentType => informe({ type: 'media-source', video: { contentType, width: 1920, height: 1080, bitrate: 4e6, framerate: 60 } });
+    // Solo si VP9 sí va por la gráfica: si no, AV1 no sale peor.
+    Promise.all([prueba('video/mp4; codecs="av01.0.09M.08"'), prueba('video/webm; codecs="vp09.00.41.08"')]).then(([av1, vp9]) => {
+      sin = !av1.powerEfficient && vp9.powerEfficient;
+      localStorage.setItem(AV1, sin ? '1' : '0');
+    }, () => {});
+    MediaSource.isTypeSupported = t => !(sin && esAv1(t)) && admite(t);
+    HTMLMediaElement.prototype.canPlayType = function (t) { return sin && esAv1(t) ? '' : puede.call(this, t); };
+    capaz.decodingInfo = async c => {
+      const r = await informe(c);
+      return sin && esAv1(c?.video?.contentType) ? { ...r, supported: false, smooth: false, powerEfficient: false, configuration: c } : r;
+    };
+  }
+
   // Luz ambiental: el vídeo, diminuto y difuminado, detrás del reproductor.
   // Con menos desenfoque se prolonga en espejo por los lados y gana detalle.
   let luz = cfg.luz, blur = 1, k = 1, ajuste = '';
@@ -91,6 +110,39 @@
   document.addEventListener('DOMContentLoaded', () => raiz().toggleAttribute('majin-luz', luz));
   document.addEventListener('playing', e => { const p = jugador(); if (p && p.contains(e.target)) { video = e.target; seguir(); } }, true);
   addEventListener('resize', () => setTimeout(situar, 100));
+
+  // Reserva de vídeo, en el menú del clic derecho: cada pulsación pasa al tamaño siguiente.
+  const TAMANOS = [40, 80, 150, 300];
+  let reserva = null, usada = null;
+  const opcion = document.createElement('div'), valor = document.createElement('div');
+  {
+    const icono = document.createElement('div'), nombre = document.createElement('div');
+    [opcion.className, icono.className, nombre.className, valor.className] = ['ytp-menuitem', 'ytp-menuitem-icon', 'ytp-menuitem-label', 'ytp-menuitem-content'];
+    opcion.role = 'menuitem';
+    opcion.tabIndex = 0;
+    nombre.textContent = 'Reserva de vídeo';
+    valor.style.whiteSpace = 'nowrap';
+    opcion.append(icono, nombre, valor);
+  }
+  const escribir = () => { valor.textContent = `${reserva} MB${reserva === usada ? '' : ' · Al reiniciar'}`; };
+  document.addEventListener('majin-luz', ({ detail: d }) => { [reserva, usada] = [d.reserva, d.usada]; escribir(); });
+  opcion.addEventListener('click', e => {
+    e.stopPropagation();
+    if (e.isTrusted && window.ipc) window.ipc.postMessage('yt:reserva:' + (TAMANOS.find(t => t > reserva) || TAMANOS[0]));
+  });
+  document.addEventListener('contextmenu', e => {
+    if (!reserva || !jugador()?.contains(e.target)) return;
+    // YouTube monta y mide su menú en este mismo aviso.
+    setTimeout(() => {
+      const menu = document.querySelector('.ytp-contextmenu'), lista = menu?.querySelector('.ytp-panel-menu');
+      if (!lista || !menu.offsetHeight) return;
+      if (lista.lastElementChild !== opcion) lista.append(opcion);
+      const panel = lista.parentElement, falta = panel.scrollHeight - panel.clientHeight;
+      if (falta > 0) for (const c of [menu, panel]) c.style.height = c.clientHeight + falta + 'px';
+      const sobra = menu.getBoundingClientRect().bottom - innerHeight;
+      if (sobra > 0) menu.style.top = menu.offsetTop - sobra + 'px';
+    });
+  }, true);
 
   // A ventana completa no queda marco: se mueve arrastrando la parte de arriba.
   let agarre = null;

@@ -1,4 +1,4 @@
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use std::{
     env, fs,
     path::{Path, PathBuf},
@@ -70,7 +70,16 @@ pub struct Config {
     /// Modo cine sin barras negras, con el título por debajo.
     pub yt_grande: bool,
     pub yt_pausa_s: u64,
+    /// MB de vídeo que guarda el motor por adelantado.
+    pub reserva_mb: u64,
+    /// Disposición de las pantallas sin una propia. Los campos sueltos llevan la de la pantalla actual.
+    comun: Value,
+    /// Lo que cambia en cada pantalla, por su identificador.
+    pantallas: Value,
+    pub pantalla: String,
 }
+
+const DISPOSICION: [&str; 5] = ["derecha", "ocultar", "arriba", "contraida", "ancho"];
 
 impl Config {
     pub fn leer(datos: &Path) -> Self {
@@ -84,11 +93,11 @@ impl Config {
 
     /// Interpreta los ajustes; lo que falte o no valga toma su valor por defecto.
     pub fn desde(v: &Value) -> Self {
-        Config {
+        let mut c = Config {
             max_vivas: v["max_vivas"].as_u64().unwrap_or(5).max(1) as usize,
             minutos: v["minutos"].as_u64().unwrap_or(10).clamp(1, 100_000),
             ram_mb: v["ram_mb"].as_u64().unwrap_or(1000).max(100),
-            ancho: v["ancho"].as_f64().unwrap_or(240.0).clamp(160.0, 600.0),
+            ancho: 0.0,
             buscador: v["buscador"].as_str().filter(|b| b.starts_with("http")).unwrap_or("https://duckduckgo.com/?q=").into(),
             gpu: v["gpu"] != false,
             cristal: v["cristal"] != false,
@@ -99,10 +108,10 @@ impl Config {
                 Some(l) => l.iter().filter_map(|s| s.as_str()).map(crate::cookies::base).collect(),
                 None => vec!["google.com".into(), "youtube.com".into()],
             },
-            derecha: v["derecha"] == true,
-            ocultar: v["ocultar"] == true,
-            arriba: v["arriba"] == true || v["contraida"] == true,
-            contraida: v["contraida"] == true,
+            derecha: false,
+            ocultar: false,
+            arriba: false,
+            contraida: false,
             opacidad: v["opacidad"].as_u64().map(|n| n.min(100)),
             acento: v["acento"].as_str().filter(|c| es_color(c)).map(Into::into),
             menus_iguales: v["menus_iguales"] != false,
@@ -146,20 +155,85 @@ impl Config {
             yt_chat: v["yt_chat"] == true,
             yt_grande: v["yt_grande"] != false,
             yt_pausa_s: v["yt_pausa_s"].as_u64().unwrap_or(30).clamp(5, 100_000),
+            reserva_mb: v["reserva_mb"].as_u64().unwrap_or(40).clamp(20, 1000),
+            comun: json!({
+                "derecha": v["derecha"] == true, "ocultar": v["ocultar"] == true, "contraida": v["contraida"] == true,
+                "arriba": v["arriba"] == true || v["contraida"] == true, "ancho": ancho(&v["ancho"]),
+            }),
+            pantallas: v["pantallas"].as_object().into_iter().flatten().filter_map(|(id, p)| {
+                let propia: Map<String, Value> = DISPOSICION.into_iter().filter_map(|k| match &p[k] {
+                    Value::Bool(b) if k != "ancho" => Some((k.into(), json!(b))),
+                    n @ Value::Number(_) if k == "ancho" => Some((k.into(), json!(ancho(n)))),
+                    _ => None,
+                }).collect();
+                (!propia.is_empty()).then(|| (id.clone(), Value::Object(propia)))
+            }).collect::<Map<_, _>>().into(),
+            pantalla: String::new(),
+        };
+        c.situar("");
+        c
+    }
+
+    /// Toma la disposición de una pantalla.
+    pub fn situar(&mut self, pantalla: &str) {
+        self.pantalla = pantalla.into();
+        let propia = &self.pantallas[pantalla];
+        let d = |k| propia.get(k).unwrap_or(&self.comun[k]).clone();
+        let [derecha, ocultar, arriba, contraida] = ["derecha", "ocultar", "arriba", "contraida"].map(|k| d(k) == true);
+        self.ancho = ancho(&d("ancho"));
+        (self.derecha, self.ocultar, self.arriba, self.contraida) = (derecha, ocultar, arriba || contraida, contraida);
+    }
+
+    pub fn disposicion(&self) -> Value {
+        json!({"derecha": self.derecha, "ocultar": self.ocultar, "arriba": self.arriba, "contraida": self.contraida, "ancho": self.ancho})
+    }
+
+    /// Ajustes con unos valores cambiados. La disposición va a la pantalla indicada o, con "", a la común;
+    /// sin indicarla, a donde salga cada valor en la pantalla actual. Sin valores, la pantalla vuelve a la común.
+    pub fn con(&self, valores: &Value, pantalla: Option<&str>) -> Self {
+        let mut v = self.json();
+        if let (Value::Null, Some(id), Some(p)) = (valores, pantalla, v["pantallas"].as_object_mut()) {
+            p.remove(id);
         }
+        for (clave, valor) in valores.as_object().into_iter().flatten() {
+            let id = match pantalla {
+                _ if !DISPOSICION.contains(&clave.as_str()) => "",
+                Some(id) => id,
+                None if self.pantallas[&self.pantalla].get(clave).is_some() => &self.pantalla,
+                None => "",
+            };
+            if !id.is_empty() {
+                v["pantallas"][id][clave] = valor.clone();
+            } else if v.get(clave).is_some() {
+                v[clave] = valor.clone();
+            }
+        }
+        let mut c = Self::desde(&v);
+        c.situar(&self.pantalla);
+        c
+    }
+
+    /// Lo que se ve en la pantalla actual, con la disposición común aparte.
+    pub fn vista(&self) -> Value {
+        let mut v = self.json();
+        for k in DISPOSICION {
+            v[k] = self.disposicion()[k].clone();
+        }
+        v["comun"] = self.comun.clone();
+        v
     }
 
     pub fn json(&self) -> Value {
         json!({
             "max_vivas": self.max_vivas, "minutos": self.minutos, "ram_mb": self.ram_mb,
-            "ancho": self.ancho, "buscador": self.buscador, "gpu": self.gpu,
-            "derecha": self.derecha, "ocultar": self.ocultar, "arriba": self.arriba,
+            "ancho": self.comun["ancho"], "pantallas": self.pantallas, "buscador": self.buscador, "gpu": self.gpu,
+            "derecha": self.comun["derecha"], "ocultar": self.comun["ocultar"], "arriba": self.comun["arriba"],
             "rechazar": self.rechazar, "limpiar": self.limpiar, "conservar": self.conservar,
             "animacion_ms": self.animacion_ms, "cristal": self.cristal, "bloqueo": self.bloqueo, "sin_bloqueo": self.sin_bloqueo, "radio": self.radio,
             "yt_ligero": self.yt_ligero, "yt_ventana": self.yt_ventana, "yt_sin_anuncios": self.yt_sin_anuncios, "yt_audio": self.yt_audio, "yt_luz": self.yt_luz, "yt_luz_fuerza": self.yt_luz_fuerza, "yt_luz_blur": self.yt_luz_blur,
             "webs_oscuras": self.webs_oscuras, "sin_oscuro": self.sin_oscuro, "yt_descripcion": self.yt_descripcion,
-            "yt_comentarios": self.yt_comentarios, "yt_sugerencias": self.yt_sugerencias, "yt_chat": self.yt_chat, "yt_grande": self.yt_grande, "yt_pausa_s": self.yt_pausa_s,
-            "contraida": self.contraida, "opacidad": self.opacidad, "acento": self.acento, "tema": self.tema,
+            "yt_comentarios": self.yt_comentarios, "yt_sugerencias": self.yt_sugerencias, "yt_chat": self.yt_chat, "yt_grande": self.yt_grande, "yt_pausa_s": self.yt_pausa_s, "reserva_mb": self.reserva_mb,
+            "contraida": self.comun["contraida"], "opacidad": self.opacidad, "acento": self.acento, "tema": self.tema,
             "menus_iguales": self.menus_iguales, "opacidad_menus": self.opacidad_menus, "restaurar": self.restaurar, "historial": self.historial,
             "reciente": self.reciente, "saltar_dormidas": self.saltar_dormidas, "nueva_abajo": self.nueva_abajo, "ver_ruta": self.ver_ruta,
             "claves_min": self.claves_min, "claves_icono": self.claves_icono, "clave_largo": self.clave_largo, "clave_simbolos": self.clave_simbolos, "bw_guardar": self.bw_guardar,
@@ -182,7 +256,7 @@ pub struct Opciones {
     pub sin_limites: bool,
     /// Ventana de usar y tirar: no lee ni guarda la sesión.
     pub temporal: bool,
-    /// Las ventanas abiertas a la vez tienen que usar los mismos gráficos.
+    /// En lugar del ajuste guardado.
     pub gpu: Option<bool>,
     pub urls: Vec<String>,
 }
@@ -213,6 +287,10 @@ impl Opciones {
     }
 }
 
+fn ancho(v: &Value) -> f64 {
+    v.as_f64().unwrap_or(240.0).clamp(160.0, 600.0)
+}
+
 pub fn tema(v: &Value) -> Value {
     let punto = |p: &Value| Some([p[0].as_f64()?.clamp(0.0, 1.0), p[1].as_f64()?.clamp(0.0, 1.0)]);
     let puntos: Vec<_> = v["puntos"].as_array().into_iter().flatten().filter_map(punto).take(3).collect();
@@ -233,17 +311,15 @@ pub fn leer_json(ruta: &Path) -> Value {
     fs::read_to_string(ruta).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null)
 }
 
-/// Escribe en un temporal y renombra, para no dejar el archivo a medias.
 pub fn fecha(ruta: &Path) -> Option<std::time::SystemTime> {
     fs::metadata(ruta).and_then(|m| m.modified()).ok()
 }
 
-pub fn escribir(ruta: &Path, v: &Value) {
+/// Escribe en un temporal y renombra, para no dejar el archivo a medias.
+pub fn escribir(ruta: &Path, v: &Value) -> bool {
     // Puede haber otra ventana guardando a la vez.
     let tmp = ruta.with_extension(format!("{}.tmp", std::process::id()));
-    if fs::write(&tmp, format!("{v:#}")).is_ok() {
-        let _ = fs::rename(tmp, ruta);
-    }
+    fs::write(&tmp, format!("{v:#}")).is_ok() && fs::rename(tmp, ruta).is_ok()
 }
 
 /// CSS propio del usuario para la barra.
@@ -293,7 +369,33 @@ pub fn codificar(t: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::destino;
+    use super::{Config, destino};
+    use serde_json::{Value, json};
+
+    #[test]
+    fn disposicion_por_pantalla() {
+        let mut c = Config::desde(&json!({"arriba": true, "ancho": 300, "pantallas": {"B": {"derecha": true, "ancho": "x", "gpu": false}, "C": {"nada": 1}, "D": 3}}));
+        assert_eq!(c.json()["pantallas"], json!({"B": {"derecha": true}}));
+        assert!(!c.derecha && c.arriba);
+        c.situar("B");
+        assert!(c.derecha && c.arriba && c.ancho == 300.0 && c.json()["derecha"] == false && c.vista()["derecha"] == true);
+        // Sin decir dónde: lo propio se queda en la pantalla y lo demás es común.
+        c = c.con(&json!({"derecha": false, "ocultar": true, "radio": 5}), None);
+        assert!(!c.derecha && c.ocultar && c.radio == 5.0);
+        assert_eq!(c.json()["pantallas"], json!({"B": {"derecha": false}}));
+        assert_eq!(c.json()["ocultar"], true);
+        // En otra pantalla no cambia la actual.
+        c = c.con(&json!({"contraida": true, "arriba": true}), Some("A"));
+        assert!(!c.contraida && c.pantalla == "B");
+        c.situar("A");
+        assert!(c.contraida && c.lado() == 56.0);
+        // Lo común no pisa lo propio.
+        c = c.con(&json!({"contraida": false, "derecha": true}), Some(""));
+        assert!(c.contraida && c.derecha);
+        c = c.con(&Value::Null, Some("A"));
+        assert!(!c.contraida && c.json()["pantallas"] == json!({"B": {"derecha": false}}));
+        assert_eq!(Config::desde(&c.json()).json(), c.json());
+    }
 
     #[test]
     fn direcciones_y_busquedas() {

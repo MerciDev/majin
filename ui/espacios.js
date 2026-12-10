@@ -94,7 +94,7 @@ const nuevaCarpeta = pestana => { porNombrar = 'carpeta'; enviar('carpeta', { qu
 const nuevoEspacio = () => { porNombrar = 'espacio'; enviar('espacio', { que: 'nuevo' }); };
 const nuevoTemporal = () => enviar('espacio', { que: 'nuevo', temporal: true });
 const RELOJ = 'M7 4h10M7 20h10M8 4c0 5 8 5 8 10v6M16 4c0 5-8 5-8 10v6';
-const creaEspacios = () => modo.espacios.every(s => s.temporal) ? [['Nuevo espacio', RELOJ, nuevoEspacio]] : [['Nuevo espacio', ICONOS[9], nuevoEspacio], ['Nuevo espacio temporal', RELOJ, nuevoTemporal]];
+const creaEspacios = () => [['Nuevo espacio', ICONOS[9], nuevoEspacio], ['Nuevo espacio temporal', RELOJ, nuevoTemporal]];
 function menuPestana(id) {
   const p = modo.pestanas.find(p => p.id === id);
   if (!p) return;

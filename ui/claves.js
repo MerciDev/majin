@@ -2,7 +2,8 @@
 const llavero = $('llavero'), clave = (que, mas) => enviar('clave', { que, ...mas });
 const OJO = 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z', DADO = 'M20 12a8 8 0 1 1-2.5-5.8M20 3v5h-5', PERSONA = 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21c0-4 3.5-6 8-6s8 2 8 6';
 const LLAVE = 'M8 11a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM11 12l9-9M16 7l3 3', CERROJO = 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3';
-let cuentas = [], aqui = null, origenClaves = '', campoClaves = null, editando = null, conMaestra = false, creando = false, hojaClaves = null, pidiendo = null, caja = {};
+const CON_LLAVE = 'M9 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM2 20c0-4 3-6 7-6 1.5 0 2.8.3 4 .8M18 11a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM18 16v5M18 19h2', APARATO = 'M7 3h10v18H7zM11 18h2';
+let cuentas = [], aqui = null, origenClaves = '', campoClaves = null, editando = null, conMaestra = false, creando = false, hojaClaves = null, pidiendo = null, caja = {}, accesos = [], pideAcceso = false;
 
 // Campo con botones a la derecha.
 const entrada = (nombre, props = {}, ...botones) => {
@@ -61,10 +62,18 @@ const ficha = (c, ...botones) => el('div', { className: 'ajuste cuenta' }, dibuj
 // Menú junto al campo.
 function pintarLlavero() {
   if (!llavero.matches(':popover-open')) return;
-  const titulo = el('h3', {}, el('span', {}, anfitrion(origenClaves)));
+  const titulo = el('h3', {}, el('span', {}, (pideAcceso ? 'Clave de acceso · ' : '') + anfitrion(origenClaves)));
+  const fila = (icono, nombre, detalle, accion) => {
+    const b = el('button', { className: 'fila' }, dibujar(icono), el('span', {}, nombre, detalle ? el('small', {}, detalle) : ''));
+    b.onclick = accion;
+    return b;
+  };
+  const conAcceso = accesos.map(a => fila(CON_LLAVE, a.usuario || a.nombre, pideAcceso ? a.nombre : 'Clave de acceso', () => { clave('acceso', { uid: a.uid, id: a.id }); llavero.hidePopover(); }));
+  const otro = fila(APARATO, 'Usar otro dispositivo', '', () => { clave('acceso_otro'); llavero.hidePopover(); });
   let cuerpo;
   if (!caja.hay) cuerpo = [formaCrear()];
-  else if (!caja.abierta) cuerpo = [formaAbrir()];
+  else if (!caja.abierta) cuerpo = [formaAbrir(), pideAcceso ? otro : ''];
+  else if (pideAcceso) cuerpo = [...(conAcceso.length ? conAcceso : [el('p', {}, 'Cargando…')]), otro];
   else if (creando) {
     const u = entrada('Usuario'), k = campoClave();
     cuerpo = [forma('', () => { if (!largo(k, 1)) return; clave('guardar', { aqui: true, usuario: u.campo.value, clave: k.campo.value }); llavero.hidePopover(); }, 'Guardar y rellenar', u, k)];
@@ -72,7 +81,7 @@ function pintarLlavero() {
     titulo.append(botonIcono('', 'Bloquear', CERROJO, () => { clave('cerrar'); llavero.hidePopover(); }));
     const nueva = el('button', { className: 'fila' }, dibujar(D.mas), el('span', {}, 'Añadir cuenta'));
     nueva.onclick = () => { creando = true; pintarLlavero(); };
-    cuerpo = [...(aqui || []).map(c => {
+    cuerpo = [...conAcceso, ...(aqui || []).map(c => {
       const b = el('button', { className: 'fila' }, dibujar(LLAVE), el('span', {}, c.usuario || c.nombre, el('small', {}, c.nombre)));
       b.onclick = () => { clave('rellenar', { uid: c.uid }); llavero.hidePopover(); };
       return b;
@@ -87,7 +96,7 @@ function pintarLlavero() {
   recortarDebajo(llavero, 0);
   (llavero.querySelector('input') || llavero.querySelector('.fila'))?.focus();
 }
-llavero.addEventListener('toggle', e => { if (e.newState === 'closed') { llavero.replaceChildren(); pidiendo = null; creando = false; clave('suelta'); } });
+llavero.addEventListener('toggle', e => { if (e.newState === 'closed') { llavero.replaceChildren(); pidiendo = null; creando = pideAcceso = false; accesos = []; clave('suelta'); } });
 
 // Sección de Ajustes.
 function editorCuenta(c) {
@@ -102,7 +111,7 @@ function editorCuenta(c) {
   const no = el('button', { type: 'button' }, 'Cancelar');
   no.onclick = () => { editando = null; pintarClaves(true); };
   f.append(no);
-  if (c.uid) {
+  if (c.uid && !c.bw) {
     const b = el('button', { type: 'button', className: 'peligro' }, 'Borrar');
     b.onclick = () => { if (b.textContent === 'Borrar') { b.textContent = 'Pulsa otra vez para borrar'; return; } clave('borrar', { uid: c.uid }); editando = null; };
     f.append(b);
@@ -129,7 +138,7 @@ function pintarHoja() {
       return ficha(c, c.bw ? el('em', {}, 'Bitwarden') : '',
         botonIcono('', 'Copiar usuario', PERSONA, b => { clave('copiar', { uid: c.uid, campo: 'usuario' }); hecho(b, PERSONA); }),
         botonIcono('', 'Copiar contraseña', COPIAR, b => { clave('copiar', { uid: c.uid, campo: 'clave' }); hecho(b, COPIAR); }),
-        c.bw ? '' : botonIcono('', 'Editar', D.lapiz, () => { editando = c.uid; ver(); lista.querySelector('input')?.focus(); }));
+        botonIcono('', 'Editar', D.lapiz, () => { editando = c.uid; ver(); lista.querySelector('input')?.focus(); }));
     }), cuentas.length || editando === '' ? '' : el('p', {}, 'Sin cuentas'));
   };
   busca.campo.addEventListener('input', ver);
@@ -157,7 +166,7 @@ function seccionClaves() {
 }
 
 // Conexión con Bitwarden.
-const AVISOS_BW = { mal: 'Datos incorrectos', paso: 'Verificación no compatible', formato: 'Cuenta no compatible', red: 'Sin conexión', servidor: 'Servidor no válido', caducada: 'Sesión caducada', falta: 'Hay cuentas sin subir' };
+const AVISOS_BW = { mal: 'Datos incorrectos', paso: 'Verificación no compatible', formato: 'Cuenta no compatible', red: 'Sin conexión', servidor: 'Servidor no válido', caducada: 'Sesión caducada', falta: 'Hay cuentas sin subir', cambio: 'No se pudo guardar el cambio' };
 const CODIGOS = { 0: 'Código de la aplicación', 1: 'Código del correo', 9: 'Código del correo' };
 let hojaBw = null, formaBw = null, firmaBw = '';
 function entrarBw() {
@@ -225,11 +234,11 @@ function pintarClaves(ya) {
 window.claves = m => {
   const formas = () => [...document.querySelectorAll('.forma.espera')];
   if (m.que === 'menu') {
-    [origenClaves, campoClaves, creando] = [m.origen, m.campo, false];
+    [origenClaves, campoClaves, creando, pideAcceso, accesos] = [m.origen, m.campo, false, m.acceso, []];
     if (!llavero.matches(':popover-open')) llavero.showPopover();
     pintarLlavero();
   } else if (m.que === 'lista') {
-    [cuentas, aqui] = [m.lista, m.aqui];
+    [cuentas, aqui, accesos] = [m.lista, m.aqui, m.accesos];
     // Sin deshacer lo que se esté editando.
     if (editando === null) pintarHoja();
     if (!creando) pintarLlavero();
@@ -241,7 +250,8 @@ window.claves = m => {
     c.campo.type = 'text';
     c.classList.remove('mal');
     if (m.que === 'generada') c.cambiada = true;
-  } else if (m.que === 'bw') formaBw?.contesta(m);
+  } else if (m.que === 'fuera') llavero.hidePopover();
+  else if (m.que === 'bw') formaBw?.contesta(m);
   else if (m.que === 'cerrada') {
     modo.claves = { ...modo.claves, abierta: false, bw: null };
     pintarClaves();

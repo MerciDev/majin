@@ -1,7 +1,7 @@
 //! La caja fuerte dentro del navegador: cuándo se bloquea, qué ve la barra y en qué página se rellena.
-use crate::{App, Ev, bitwarden::{self, Sesion, Sincro}, claves::{self, Entrada, Fallo, Llave, Secreto}, motor};
+use crate::{App, Ev, acceso::{Acceso, Peticion}, bitwarden::{self, Cambio, Sesion, Sincro}, claves::{self, Entrada, Fallo, Llave, Secreto}, motor};
 use serde_json::{Value, json};
-use std::time::Duration;
+use std::{collections::HashMap, time::Duration};
 use tao::platform::windows::WindowExtWindows;
 use zeroize::Zeroizing;
 
@@ -21,6 +21,8 @@ pub struct Llavero {
     /// Turno del portapapeles con lo último copiado.
     copiada: Option<u32>,
     bw: Conexion,
+    /// Claves de acceso que esperan las páginas, por pestaña.
+    peticiones: HashMap<u32, Peticion>,
 }
 
 /// Lo que se enseña de la conexión con Bitwarden.
@@ -32,6 +34,9 @@ struct Conexion {
     ocupada: bool,
     /// Se ha añadido algo mientras sincronizaba.
     otra: bool,
+    /// Los que esperan a enviarse, y si hay alguno de camino.
+    cambios: Vec<Cambio>,
+    cambiando: bool,
     aviso: &'static str,
     /// El mismo en todos los intentos: el código del correo solo vale para él.
     aparato: String,
@@ -62,6 +67,7 @@ impl App {
     }
 
     pub fn cerrar_caja(&mut self) {
+        self.llavero.bw.cambios.clear();
         if self.llavero.llave.take().is_some() {
             self.decir_claves(json!({"que": "cerrada"}));
         }
@@ -95,11 +101,12 @@ impl App {
                 // El estado antes que la lista.
                 self.pintar();
                 self.decir_claves(json!({"que": "hecho", "orden": que}));
-                self.enviar_lista();
-                self.avisar_campos();
+                // Antes que la lista: puede traer la clave de acceso que se espera.
                 if ["abrir", "pin"].contains(&que) {
                     self.sincronizar();
                 }
+                self.enviar_lista();
+                self.avisar_campos();
             }
             Err(Fallo::Mal(n)) => self.decir_claves(json!({"que": "mal", "orden": que, "quedan": n})),
             Err(Fallo::Disco) => self.decir_claves(json!({"que": "error"})),
@@ -125,9 +132,11 @@ impl App {
             self.llavero.bw.otra = true;
             return;
         }
+        let cambios = std::mem::take(&mut self.llavero.bw.cambios);
+        self.llavero.bw.cambiando = !cambios.is_empty();
         let (proxy, pendientes) = (self.proxy.clone(), d.lista.into_iter().filter(|e| e.subir).collect());
         std::thread::spawn(move || {
-            let r = bitwarden::sincronizar(sesion, pendientes);
+            let r = bitwarden::sincronizar(sesion, pendientes, cambios);
             let _ = proxy.send_event(Ev::Bw(Bw::Sincro(k, Box::new(r))));
         });
     }
@@ -157,8 +166,8 @@ impl App {
             }
             Bw::Sincro(k, r) => {
                 let (nueva, cuentas, aviso) = match *r {
-                    Ok(s) => (s.sesion, Some((s.lista, s.subidas)), if s.falta { "falta" } else { "" }),
-                    Err((f, s)) => (s, None, if matches!(f, bitwarden::Fallo::Caducada | bitwarden::Fallo::Formato) { "caducada" } else { "red" }),
+                    Ok(s) => (s.sesion, Some((s.lista, s.subidas)), if s.perdido { "cambio" } else if s.falta { "falta" } else { "" }),
+                    Err((f, s)) => (s, None, if matches!(f, bitwarden::Fallo::Caducada | bitwarden::Fallo::Formato) { "caducada" } else if self.llavero.bw.cambiando { "cambio" } else { "red" }),
                 };
                 let guardar = |d: &mut claves::Dentro| {
                     // Han podido desconectarla o entrar con otra mientras.
@@ -190,19 +199,105 @@ impl App {
         let de = |e: &Entrada| json!({"uid": e.uid, "nombre": e.nombre, "webs": e.webs, "usuario": e.usuario, "bw": e.uid.starts_with("bw:")});
         let lista = self.entradas();
         let aqui = self.llavero.sitio.as_ref().map(|(_, o)| lista.iter().filter(|e| e.webs.iter().any(|w| claves::coincide(w, o))).map(de).collect::<Vec<_>>());
-        self.decir_claves(json!({"que": "lista", "lista": lista.iter().map(de).collect::<Vec<_>>(), "aqui": aqui}));
+        let pide = self.llavero.sitio.as_ref().and_then(|(id, o)| self.llavero.peticiones.get(id).filter(|p| p.origen == *o));
+        let accesos: Vec<Value> = pide.into_iter().flat_map(|p| lista.iter().flat_map(move |e| e.accesos.iter().filter(|a| p.sirve(a)).map(move |a| (e, a))))
+            .map(|(e, a)| json!({"uid": e.uid, "id": a.id, "nombre": e.nombre, "usuario": if a.usuario.is_empty() { &e.usuario } else { &a.usuario }})).collect();
+        // Si no hay ninguna para esta web, que pregunte Windows.
+        if accesos.is_empty() && pide.is_some_and(|p| p.modal) && !self.llavero.bw.ocupada {
+            self.soltar_acceso(json!({"normal": true}));
+            return self.decir_claves(json!({"que": "fuera"}));
+        }
+        self.decir_claves(json!({"que": "lista", "lista": lista.iter().map(de).collect::<Vec<_>>(), "aqui": aqui, "accesos": accesos}));
+    }
+
+    fn contestar_acceso(&self, id: u32, n: u64, origen: &str, mut r: Value) {
+        r["n"] = json!(n);
+        if let Some(v) = self.vista_de(id) {
+            // La página ha podido cambiar mientras.
+            let _ = v.evaluate_script(&format!("if (location.origin === {}) document.dispatchEvent(new CustomEvent('majin-acceso', {{ detail: {r} }}))", json!(origen)));
+        }
+    }
+
+    /// Contesta a la página del menú sin darle ninguna clave y le devuelve el teclado.
+    fn soltar_acceso(&mut self, r: Value) {
+        let Some((id, _)) = self.llavero.sitio.take() else { return };
+        if self.llavero.peticiones.get(&id).is_some_and(|p| p.modal)
+            && let Some(p) = self.llavero.peticiones.remove(&id)
+        {
+            if let Some(v) = self.vista_de(id).filter(|_| id == self.activa) {
+                let _ = v.focus();
+            }
+            self.contestar_acceso(id, p.n, &p.origen, r);
+        }
+    }
+
+    /// Una página pide una clave de acceso, o deja de esperarla.
+    pub fn pedir_acceso(&mut self, id: u32, emisor: &str, t: &str) {
+        let v: Value = serde_json::from_str(t).unwrap_or_default();
+        let Some(n) = v["n"].as_u64() else { return };
+        if v["fin"] == true {
+            if self.llavero.peticiones.get(&id).is_some_and(|p| p.n == n)
+                && let Some(p) = self.llavero.peticiones.remove(&id)
+                && p.modal
+                && self.llavero.sitio.as_ref().is_some_and(|s| s.0 == id)
+            {
+                self.llavero.sitio = None;
+                self.decir_claves(json!({"que": "fuera"}));
+            }
+            return;
+        }
+        // El origen lo dice el motor, no la página.
+        let Some(o) = self.vista_de(id).and_then(|v| v.url().ok()).and_then(|u| claves::origen(&u)).filter(|o| claves::origen(emisor).as_ref() == Some(o)) else { return };
+        let normal = json!({"normal": true});
+        let Some(p) = Peticion::leer(o.clone(), &v).filter(|_| self.llavero.disco.0) else { return self.contestar_acceso(id, n, &o, normal) };
+        let hay = match &self.llavero.llave {
+            Some(k) if !self.llavero.bw.ocupada => claves::leer(&self.datos, k).is_ok_and(|d| d.bw.iter().flat_map(|b| &b.1).flat_map(|e| &e.accesos).any(|a| p.sirve(a))),
+            _ => true,
+        };
+        let modal = p.modal;
+        self.llavero.peticiones.insert(id, p);
+        if modal && (!hay || !self.mostrar_claves(id, Some(emisor), None)) {
+            self.llavero.peticiones.remove(&id);
+            self.contestar_acceso(id, n, &o, normal);
+        }
+    }
+
+    fn usar_acceso(&mut self, uid: &str, cual: &str) {
+        let Some((id, o)) = self.llavero.sitio.take().filter(|(id, _)| *id == self.activa) else { return };
+        let Some(p) = self.llavero.peticiones.remove(&id).filter(|p| p.origen == o) else { return };
+        let d = self.llavero.llave.as_ref().and_then(|k| claves::leer(&self.datos, k).ok());
+        let a: Option<Acceso> = d.and_then(|d| d.bw).and_then(|b| b.1.into_iter().find(|e| e.uid == uid)).and_then(|e| e.accesos.into_iter().find(|a| a.id == cual));
+        let usos = a.as_ref().map_or(0, |a| if a.contador > 0 { a.contador + 1 } else { 0 });
+        let r = a.and_then(|a| p.firmar(&a, usos));
+        if let Some(v) = self.vista_de(id) {
+            let _ = v.focus();
+        }
+        let bien = r.is_some();
+        self.contestar_acceso(id, p.n, &o, r.unwrap_or(json!({})));
+        // Las que cuentan los usos no pueden repetir número en otro aparato.
+        if bien && usos > 0 {
+            if let Some(k) = &self.llavero.llave {
+                let _ = claves::modificar(&self.datos, k, |d| {
+                    if let Some(a) = d.bw.iter_mut().flat_map(|b| &mut b.1).flat_map(|e| &mut e.accesos).find(|a| a.id == cual) {
+                        a.contador = usos;
+                    }
+                });
+            }
+            self.llavero.bw.cambios.push(Cambio { uid: uid.into(), contador: Some((cual.into(), usos)), ..Default::default() });
+            self.sincronizar();
+        }
     }
 
     /// Abre el menú de cuentas para la pestaña activa; `campo` es dónde está el campo en la página.
-    pub fn mostrar_claves(&mut self, id: u32, emisor: Option<&str>, campo: Option<[f64; 4]>) {
+    pub fn mostrar_claves(&mut self, id: u32, emisor: Option<&str>, campo: Option<[f64; 4]>) -> bool {
         if id != self.activa || self.completa || (campo.is_some() && !self.cfg.claves_icono) {
-            return;
+            return false;
         }
-        let Some(v) = self.vista_de(id) else { return };
+        let Some(v) = self.vista_de(id) else { return false };
         // El origen lo dice el motor, no la página.
-        let Some(o) = v.url().ok().and_then(|u| claves::origen(&u)) else { return };
+        let Some(o) = v.url().ok().and_then(|u| claves::origen(&u)) else { return false };
         if emisor.is_some_and(|e| claves::origen(e).as_ref() != Some(&o)) {
-            return;
+            return false;
         }
         let (z, p) = (motor::zoom(v), self.zonas().1.position.to_logical::<f64>(self.ventana.scale_factor()));
         let campo = campo.map(|[x, y, a, h]| [p.x + x * z, p.y + y * z, a * z, h * z]);
@@ -212,8 +307,10 @@ impl App {
         if let Some(b) = &self.barra {
             let _ = b.focus();
         }
-        self.decir_claves(json!({"que": "menu", "origen": o, "campo": campo}));
+        let acceso = self.llavero.peticiones.get(&id).is_some_and(|p| p.modal && p.origen == o);
+        self.decir_claves(json!({"que": "menu", "origen": o, "campo": campo, "acceso": acceso}));
         self.enviar_lista();
+        true
     }
 
     /// Dice a las páginas abiertas si deben enseñar la llave en sus campos.
@@ -257,10 +354,9 @@ impl App {
             "lista" => return self.enviar_lista(),
             "cerrar" => return self.cerrar_caja(),
             "bw_sincronizar" => return self.sincronizar(),
-            "suelta" => {
-                self.llavero.sitio = None;
-                return;
-            }
+            "suelta" => return self.soltar_acceso(json!({})),
+            "acceso_otro" => return self.soltar_acceso(json!({"normal": true})),
+            "acceso" => return self.usar_acceso(&uid, m["id"].as_str().unwrap_or("")),
             "generar" => {
                 let c = claves::generar(self.cfg.clave_largo as usize, self.cfg.clave_simbolos);
                 return self.decir_claves(json!({"que": "generada", "clave": *c}));
@@ -334,8 +430,25 @@ impl App {
                 d.bw = None;
                 d.lista.iter_mut().for_each(|e| e.subir = false);
             }),
-            // Las de Bitwarden solo se leen.
-            "guardar" if uid.starts_with("bw:") => return,
+            // Se envía solo lo que se ha cambiado aquí.
+            "guardar" if uid.starts_with("bw:") => {
+                let Some(e) = una() else { return };
+                let texto = |c: &str| m[c].as_str().unwrap_or("").trim().to_string();
+                let webs: Vec<String> = m["webs"].as_array().into_iter().flatten().filter_map(|w| claves::origen(w.as_str()?)).collect();
+                let x = Cambio {
+                    nombre: Some(texto("nombre")).filter(|n| !n.is_empty() && *n != e.nombre),
+                    webs: Some(webs).filter(|w| *w != e.webs),
+                    usuario: Some(texto("usuario")).filter(|u| *u != e.usuario),
+                    clave: m["clave"].as_str().filter(|c| *c != e.clave.as_str()).map(|c| Zeroizing::new(c.to_string())),
+                    contador: None,
+                    uid: e.uid,
+                };
+                if x.nombre.is_some() || x.webs.is_some() || x.usuario.is_some() || x.clave.is_some() {
+                    self.llavero.bw.cambios.push(x);
+                    sube = true;
+                }
+                Ok(())
+            }
             "guardar" => {
                 let texto = |c: &str| m[c].as_str().unwrap_or("").trim().to_string();
                 let webs = if m["aqui"] == true {
@@ -356,7 +469,7 @@ impl App {
                     None => {
                         let uid = claves::azar::<8>().iter().map(|b| format!("{b:02x}")).collect();
                         sube = self.cfg.bw_guardar && d.bw.is_some();
-                        d.lista.push(Entrada { uid, nombre, webs, usuario: texto("usuario"), clave: clave.unwrap_or_default(), subir: sube });
+                        d.lista.push(Entrada { uid, nombre, webs, usuario: texto("usuario"), clave: clave.unwrap_or_default(), subir: sube, accesos: vec![] });
                     }
                 });
                 if r.is_ok() && m["aqui"] == true {
