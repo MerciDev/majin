@@ -25,7 +25,7 @@ const formatos = c => {
 async function cogerColor(destino = 'panel') {
   let c = null;
   if (window.EyeDropper) {
-    try { c = (await new EyeDropper().open()).sRGBHex; } catch { c = null; }
+    try { c = (await new EyeDropper().open()).sRGBHex; } catch (e) { window.errorGota = String(e); c = null; }
   } else {
     esperaColor?.(null);
     c = await new Promise(r => { esperaColor = r; enviar('cuentagotas'); });
