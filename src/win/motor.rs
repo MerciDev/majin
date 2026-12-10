@@ -55,7 +55,7 @@ pub fn argumentos(comun: &serde_json::Value, _: &std::path::Path) -> String {
     // Con VPN, nada sale por fuera del proxy: ni los nombres ni WebRTC.
     let vpn = match comun["vpn"].as_u64() {
         Some(p) => format!(
-            " --proxy-server=socks5://127.0.0.1:{p} --host-resolver-rules=\"MAP * ~NOTFOUND , EXCLUDE localhost\" --force-webrtc-ip-handling-policy=disable_non_proxied_udp"
+            " --proxy-server=socks5://127.0.0.1:{p} --force-webrtc-ip-handling-policy=disable_non_proxied_udp"
         ),
         None => String::new(),
     };
