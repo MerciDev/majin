@@ -84,7 +84,7 @@ if quiero flotar; then
 echo "--- imagen en imagen"
 limpio flotar
 orden t; escribir "http://localhost:8123/video"; foto 31-video 4
-raton 216 47; foto 32-menu .5; raton 300 486; foto 33-flotando 3
+raton 216 47; foto 32-menu .5; raton 300 518; foto 33-flotando 3
 grep pip "$p/web.txt" || echo "MAL: no flota"
 cerrar
 fi
@@ -92,10 +92,18 @@ if quiero gotero; then
 echo "--- cuentagotas"
 limpio gotero
 orden t; escribir "http://localhost:8123/a"; sleep 3
-raton 216 47; raton 300 454; foto 34-muestreo 1; raton 600 420; foto 35-color 2
+raton 216 47; raton 300 486; foto 34-muestreo 1; raton 600 420; foto 35-color 2
 cerrar
 grep -A3 '"colores"' "$d/config.json" | tr -d ' \n'; echo
 grep -q '#cfe8ff' "$d/config.json" && echo "bien: coge el color" || echo "MAL: no coge el color"
+fi
+if quiero musica; then
+echo "--- música"
+limpio musica
+orden t; escribir "http://localhost:8123/a"; sleep 3
+raton 216 47; raton 300 454; foto 37-musica 10
+raton 216 47; raton 300 454; foto 38-sin-musica 2
+cerrar
 fi
 if quiero vpn; then
 echo "--- vpn"

@@ -1,5 +1,6 @@
 // Página de ajustes. Cada fila: [tipo, clave, nombre, opciones].
 const REINICIO = { reinicio: true };
+const SERVICIOS_MUSICA = { spotify: 'Spotify', ytmusic: 'YouTube Music', apple: 'Apple Music', deezer: 'Deezer', soundcloud: 'SoundCloud', tidal: 'Tidal' };
 const BUSCADORES = {
   'https://duckduckgo.com/?q=': 'DuckDuckGo', 'https://www.google.com/search?q=': 'Google', 'https://www.bing.com/search?q=': 'Bing',
   'https://search.brave.com/search?q=': 'Brave', 'https://www.startpage.com/do/search?q=': 'Startpage', 'https://www.ecosia.org/search?q=': 'Ecosia',
@@ -12,6 +13,7 @@ const SECCIONES = [
     'Inicio': [['si', 'restaurar', 'Continuar donde lo dejaste']],
     'Cuentagotas': [['si', 'cuentagotas_barra', 'Mostrar en la barra'], ['atajo', 'cuentagotas_atajo', 'Atajo']],
     'VPN': [['si', 'vpn', 'Activar VPN', REINICIO]],
+    'Música': [['op', 'musica', 'Servicio', { opciones: SERVICIOS_MUSICA }]],
     'Actualizaciones': [['si', 'actualizar', 'Actualizar automáticamente'], ['version', 'version', '']],
     'Rendimiento': [
       ['num', 'ram_mb', 'Límite de memoria', { min: .1, max: 256, paso: .1, factor: 1000, unidad: 'GB' }],

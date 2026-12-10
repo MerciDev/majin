@@ -163,7 +163,7 @@ impl App {
     }
 
     fn se_guarda(&self, p: &Pestana) -> bool {
-        !p.url.is_empty() && !self.es_temporal(p.espacio)
+        !p.url.is_empty() && !self.es_temporal(p.espacio) && !self.es_musica(p.id)
     }
 
     /// Lo que esta ventana tiene de la sesión. Dónde se quedó solo lo apunta la que la continúa.

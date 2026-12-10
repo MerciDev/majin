@@ -123,7 +123,7 @@ impl App {
         if self.completa || self.paso.is_some() {
             return None;
         }
-        let mut de = self.activa;
+        let mut de = self.frente();
         let mut arriba = None;
         while let Some(e) = self.emergentes.iter().rev().find(|e| e.de == de) {
             de = e.id;
@@ -136,7 +136,15 @@ impl App {
     pub fn de_frente(&self, id: u32) -> bool {
         match self.delante() {
             Some(e) => e.id == id,
-            None => id == self.activa,
+            None => id == self.frente(),
+        }
+    }
+
+    /// La página que se está viendo debajo: la música si está abierta, o la pestaña activa.
+    pub fn frente(&self) -> u32 {
+        match self.musica.filter(|_| self.musica_abierta) {
+            Some(m) => m,
+            None => self.activa,
         }
     }
 
@@ -181,11 +189,11 @@ impl App {
         let zona = self.zonas().1;
         let frente = self.delante().map(|e| e.id);
         for e in &self.emergentes {
-            let ver = Some(e.id) == frente;
-            if ver {
-                let _ = e.vista.set_bounds(zona);
+            if Some(e.id) == frente {
+                motor::colocar(&e.vista, zona);
+            } else {
+                motor::tapar(&e.vista);
             }
-            let _ = e.vista.set_visible(ver);
         }
     }
 

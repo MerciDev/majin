@@ -13,6 +13,7 @@ mod config;
 mod cookies;
 mod cuentagotas;
 mod emergentes;
+mod musica;
 mod descargas;
 mod espacios;
 #[cfg(windows)]
@@ -262,6 +263,9 @@ struct App {
     descargas: descargas::Descargas,
     ventanita: Option<extensiones::Ventanita>,
     emergentes: Vec<emergentes::Emergente>,
+    /// La pestaña de la música y si se está viendo.
+    musica: Option<u32>,
+    musica_abierta: bool,
     barra: Option<WebView>,
     ctx: WebContext,
     ventana: Window,
@@ -362,6 +366,7 @@ impl App {
             }
             motor::colocar(v, w);
         }
+        self.colocar_musica();
         self.colocar_emergentes();
         self.recortar();
     }
@@ -369,8 +374,12 @@ impl App {
     /// Redondea la página y descubre la barra que tiene debajo.
     fn recortar(&self) {
         self.recortar_pagina();
-        // La ventana de inicio de sesión, encima y con la misma forma.
-        let Some(e) = self.delante() else { return };
+        // La música y la ventana de inicio de sesión, encima y con la misma forma.
+        let musica = self.musica.filter(|_| self.musica_abierta && !self.completa).and_then(|id| self.vista_de(id));
+        let encima: Vec<&WebView> = musica.into_iter().chain(self.delante().map(|e| &e.vista)).collect();
+        if encima.is_empty() {
+            return;
+        }
         let escala = self.ventana.scale_factor();
         let w = self.zonas().1;
         let radio = (self.cfg.radio * escala) as i32;
@@ -379,8 +388,10 @@ impl App {
         let origen = w.position.to_logical::<f64>(escala);
         let [x, y, ancho, alto] = self.menu;
         let hueco = (self.menu_apertura > 0.0).then(|| [x - origen.x, y - origen.y, ancho, alto * self.menu_apertura, 12.0].map(|n| (n * escala).round() as i32));
-        motor::recortar(&e.vista, w.size.to_physical::<i32>(escala), radio, if self.cfg.derecha { (0, corte) } else { (corte, 0) }, hueco, (0, 0));
-        motor::subir(&e.vista);
+        for v in encima {
+            motor::recortar(v, w.size.to_physical::<i32>(escala), radio, if self.cfg.derecha { (0, corte) } else { (corte, 0) }, hueco, (0, 0));
+            motor::subir(v);
+        }
     }
 
     fn recortar_pagina(&self) {
@@ -779,7 +790,11 @@ impl App {
     }
 
     fn activar(&mut self, id: u32) {
+        if self.es_musica(id) {
+            return self.ensenar_musica(true);
+        }
         let Some(i) = self.pos(id) else { return };
+        self.musica_abierta = false;
         if self.activa != id
             && let Some(a) = self.pos(self.activa)
         {
@@ -891,6 +906,9 @@ impl App {
             && let Some(b) = &self.barra
         {
             motor::cambiar_extension(b, bloqueo::NOMBRE, Some(self.cfg.bloqueo));
+        }
+        if antes.musica != self.cfg.musica {
+            self.cambiar_musica();
         }
         if antes.claves_icono != self.cfg.claves_icono {
             self.avisar_campos();
@@ -1122,7 +1140,7 @@ impl App {
         let mut candidatas: Vec<(Instant, u32)> = self
             .pestanas
             .iter()
-            .filter(|p| p.id != self.activa && !p.despierta && !p.protegida && !self.bajando(p.id) && !p.reproduce())
+            .filter(|p| p.id != self.activa && !self.es_musica(p.id) && !p.despierta && !p.protegida && !self.bajando(p.id) && !p.reproduce())
             .filter(|p| p.vista.as_ref().is_some_and(|v| !motor::suena(v)))
             .map(|p| (p.uso, p.id))
             .collect();
@@ -1185,6 +1203,7 @@ impl App {
         let lista: Vec<Value> = self
             .pestanas
             .iter()
+            .filter(|p| !self.es_musica(p.id))
             .map(|p| {
                 json!({
                     "id": p.id, "url": p.url, "titulo": p.titulo,
@@ -1201,6 +1220,7 @@ impl App {
         let estado = json!({
             "medio": medio,
             "emergente": self.json_emergente(),
+            "musica": self.json_musica(),
             "claves": self.json_claves(),
             "ruta": self.pos(self.activa).map(|i| self.pestanas[i].ruta.json()),
             "espacios": espacios, "espacio": self.espacio, "carpetas": carpetas,
@@ -1295,6 +1315,7 @@ impl App {
             "cuentagotas" => self.muestrear(),
             "gotero" => self.cuentagotas(),
             "emergente_cerrar" => self.cerrar_emergente(id),
+            "musica" => self.alternar_musica(),
             "ajuste" => self.ajustar(&m["valores"], m["pantalla"].as_str()),
             "ajustes" => self.abrir_interna(AJUSTES),
             "procesos" if m["que"] == "ver" => self.pedir_procesos(),
@@ -1391,6 +1412,8 @@ impl App {
             Atajo::Nueva => self.abrir_buscador(),
             Atajo::Cerrar => match self.delante().map(|e| e.id) {
                 Some(e) => self.cerrar_emergente(e),
+                // La música se cierra pero sigue sonando.
+                None if self.musica_abierta => self.ensenar_musica(false),
                 None => self.cerrar_o_descargar(self.activa),
             },
             Atajo::Ajustes => self.abrir_interna(AJUSTES),
@@ -1591,6 +1614,8 @@ fn main() {
         pestanas: vec![],
         ventanita: None,
         emergentes: vec![],
+        musica: None,
+        musica_abierta: false,
         barra: None,
         ctx: WebContext::new(Some(op.datos.join("perfil"))),
         ventana,

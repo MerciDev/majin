@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       completo: { type: boolean, default: false, description: "Apple Silicon e Intel, para publicar" }
-      partes: { type: string, default: todo, description: "general, descargas, flotar, gotero, vpn, escritorio, todo o nada" }
+      partes: { type: string, default: todo, description: "general, descargas, flotar, gotero, vpn, musica, escritorio, todo o nada" }
 env:
   COMPLETO: ${{ inputs.completo }}
   PARTES: ${{ inputs.partes || 'todo' }}
