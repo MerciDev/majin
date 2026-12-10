@@ -68,7 +68,9 @@ Get the file for your system from the [latest release](../../releases/latest).
 | `Majin-windows-x64.zip` | Windows, portable | Extract it to a folder you own, not `Program Files`, and run `majin.exe` |
 | `Majin-macos.dmg` | macOS 14 or later | Open it and drag Majin to Applications |
 
-On Windows your data is stored in a `datos` folder next to the executable. The installer keeps it when you update, and the uninstaller asks before deleting it. To update the portable version, close every Majin window and replace `majin.exe`. On macOS your data is in `~/Library/Application Support/Majin`.
+On Windows your data is stored in a `datos` folder next to the executable. The installer keeps it when you update, and the uninstaller asks before deleting it. On macOS your data is in `~/Library/Application Support/Majin`.
+
+Majin updates itself: it downloads new versions from this repository and applies them when you restart it. You can turn this off in Settings.
 
 Windows needs the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/), included in Windows 11. The interface is currently in Spanish.
 
@@ -76,7 +78,7 @@ Majin is not code-signed. Windows SmartScreen may ask for confirmation the first
 
 ## Known limitations
 
-- The macOS version is new and has only been tested on a virtual Mac. It has no Chrome extensions and no video buffer setting.
+- The macOS version is new and has mostly been tested on a virtual Mac. It has no Chrome extensions and no video buffer setting.
 - Passkeys stored in Bitwarden can be used, but not created.
 - Passkeys don't work in embedded frames or pop-up sign-in windows.
 - Bitwarden items that belong to an organization or require a master password re-prompt are not shown.

@@ -1,6 +1,5 @@
-//! Versiones nuevas: se bajan, se comprueba su firma y se ponen en el sitio de la actual; valen al reiniciar.
+//! Versiones nuevas: se bajan de GitHub, se comprueba que han llegado enteras y se ponen en el sitio de la actual; valen al reiniciar.
 use crate::{App, Ev, sistema};
-use base64ct::{Base64, Encoding};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
@@ -10,9 +9,7 @@ use std::{
 };
 
 pub const ACTUAL: &str = env!("CARGO_PKG_VERSION");
-const SITIO: &str = "https://github.com/MerciDev/majin-releases/releases";
-/// Mitad pública de la clave con la que GitHub firma cada versión (`instalador/firmar.mjs`).
-const PUBLICA: &str = include_str!("../instalador/publica.txt");
+const SITIO: &str = "https://github.com/MerciDev/majin/releases";
 const CADA: Duration = Duration::from_secs(6 * 3600);
 
 pub struct Version {
@@ -36,13 +33,8 @@ fn numeros(v: &str) -> Option<[u32; 3]> {
     l.try_into().ok()
 }
 
-/// Versión y huella del archivo, si la lista está firmada y es más nueva que la actual.
-fn leer(lista: &[u8], firma: &str, publica: &str, actual: &str, archivo: &str) -> Result<Option<(String, String)>, ()> {
-    let publica = Base64::decode_vec(publica.trim()).ok().filter(|p| p.len() == 64).ok_or(())?;
-    let firma = Base64::decode_vec(firma.trim()).ok().filter(|f| f.len() == 64).ok_or(())?;
-    if !sistema::verificar_p256(&publica, &Sha256::digest(lista), &firma) {
-        return Err(());
-    }
+/// Versión y huella del archivo, si es más nueva que la actual.
+fn leer(lista: &[u8], actual: &str, archivo: &str) -> Result<Option<(String, String)>, ()> {
     let v: Value = serde_json::from_slice(lista).map_err(|_| ())?;
     let nueva = v["version"].as_str().ok_or(())?;
     if numeros(nueva).ok_or(())? <= numeros(actual).ok_or(())? {
@@ -62,10 +54,8 @@ fn bajar(url: &str, a: &Path, tope: u32) -> Option<Vec<u8>> {
 fn buscar(obra: &Path) -> Result<Option<String>, ()> {
     let _ = fs::remove_dir_all(obra);
     fs::create_dir_all(obra).map_err(|_| ())?;
-    let traer = |que: &str| bajar(&format!("{SITIO}/latest/download/{que}"), &obra.join(que), 1 << 16).ok_or(());
-    let lista = traer("version.json")?;
-    let firma = String::from_utf8(traer("version.firma")?).map_err(|_| ())?;
-    let Some((nueva, huella)) = leer(&lista, &firma, PUBLICA, ACTUAL, sistema::ARCHIVO)? else { return Ok(None) };
+    let lista = bajar(&format!("{SITIO}/latest/download/version.json"), &obra.join("version.json"), 1 << 16).ok_or(())?;
+    let Some((nueva, huella)) = leer(&lista, ACTUAL, sistema::ARCHIVO)? else { return Ok(None) };
     let archivo = obra.join(sistema::ARCHIVO);
     let datos = bajar(&format!("{SITIO}/download/v{nueva}/{}", sistema::ARCHIVO), &archivo, 200 << 20).ok_or(())?;
     let suya: String = Sha256::digest(&datos).iter().map(|b| format!("{b:02x}")).collect();
@@ -152,21 +142,15 @@ impl App {
 mod tests {
     use super::*;
 
-    // Firmado con una clave de usar y tirar, con el mismo código que `instalador/firmar.mjs`.
-    const LISTA: &str = r#"{"version":"1.10.0","archivos":{"a.zip":"00ff"}}"#;
-    const DE_PRUEBA: (&str, &str) = (include_str!("../instalador/prueba-publica.txt"), include_str!("../instalador/prueba-firma.txt"));
-
     #[test]
-    fn solo_lo_firmado_y_mas_nuevo() {
-        let (publica, firma) = DE_PRUEBA;
-        let con = |lista: &str, actual: &str, archivo: &str| leer(lista.as_bytes(), firma, publica, actual, archivo);
-        assert_eq!(con(LISTA, "1.9.9", "a.zip"), Ok(Some(("1.10.0".into(), "00ff".into()))));
-        assert_eq!(con(LISTA, "1.10.0", "a.zip"), Ok(None));
-        assert_eq!(con(LISTA, "2.0.0", "a.zip"), Ok(None));
-        assert_eq!(con(LISTA, "1.9.9", "b.zip"), Err(()));
-        assert_eq!(con(&LISTA.replace("00ff", "11ff"), "1.9.9", "a.zip"), Err(()));
-        assert_eq!(leer(LISTA.as_bytes(), "", publica, "1.9.9", "a.zip"), Err(()));
-        assert_eq!(leer(LISTA.as_bytes(), firma, "", "1.9.9", "a.zip"), Err(()));
+    fn solo_lo_mas_nuevo() {
+        let con = |actual, archivo| leer(br#"{"version":"1.10.0","archivos":{"a.zip":"00ff"}}"#, actual, archivo);
+        assert_eq!(con("1.9.9", "a.zip"), Ok(Some(("1.10.0".into(), "00ff".into()))));
+        assert_eq!(con("1.10.0", "a.zip"), Ok(None));
+        assert_eq!(con("2.0.0", "a.zip"), Ok(None));
+        assert_eq!(con("1.9.9", "b.zip"), Err(()));
+        assert_eq!(leer(b"Not Found", "1.9.9", "a.zip"), Err(()));
+        assert_eq!(leer(br#"{"version":"../9.0.0"}"#, "1.9.9", "a.zip"), Err(()));
     }
 
     #[test]

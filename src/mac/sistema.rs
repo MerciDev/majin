@@ -59,6 +59,7 @@ pub fn firmar_p256(partes: &[u8; 96], resumen: &[u8]) -> Option<[u8; 64]> {
     Some(f.to_bytes().into())
 }
 
+#[cfg(test)]
 pub fn verificar_p256(publica: &[u8], resumen: &[u8], firma: &[u8]) -> bool {
     use p256::ecdsa::{VerifyingKey, signature::hazmat::PrehashVerifier};
     let clave = VerifyingKey::from_sec1_bytes(&[&[4], publica].concat());

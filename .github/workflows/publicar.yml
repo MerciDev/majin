@@ -1,5 +1,6 @@
 name: Publicar
-# Compila y prueba todo, y deja en «publicar» los archivos de la versión con su lista firmada.
+# Compila y prueba todo, y deja la versión de Cargo.toml en un borrador de release.
+# Al publicarlo, los Majin ya instalados se actualizan solos con su version.json.
 on: workflow_dispatch
 permissions: { contents: read }
 jobs:
@@ -8,14 +9,18 @@ jobs:
     with: { completo: true }
   windows:
     uses: ./.github/workflows/windows.yml
-  firmar:
+  borrador:
     needs: [mac, windows]
     runs-on: ubuntu-latest
+    permissions: { contents: write }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { pattern: Majin-*, path: publicar, merge-multiple: true }
-      - run: node instalador/firmar.mjs publicar
-        env: { MAJIN_FIRMA: "${{ secrets.MAJIN_FIRMA }}" }
-      - uses: actions/upload-artifact@v4
-        with: { name: publicar, path: publicar, retention-days: 30 }
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          version=$(sed -n 's/^version = "\([0-9.]*\)"/\1/p' Cargo.toml | head -1)
+          cd publicar
+          sha256sum Majin-* | jq -Rn --arg v "$version" '{version: $v, archivos: ([inputs | split("  ") | {(.[1]): .[0]}] | add)}' | tee version.json
+          test "$(jq '.archivos | length' version.json)" = 3
+          gh release create "v$version" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "Majin $version" --generate-notes Majin-* version.json

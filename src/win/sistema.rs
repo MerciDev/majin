@@ -60,6 +60,7 @@ pub fn firmar_p256(partes: &[u8; 96], resumen: &[u8]) -> Option<[u8; 64]> {
     bien.then_some(firma)
 }
 
+#[cfg(test)]
 pub fn verificar_p256(publica: &[u8], resumen: &[u8], firma: &[u8]) -> bool {
     use windows::Win32::Security::Cryptography::{BCRYPT_ECCPUBLIC_BLOB, BCRYPT_ECDSA_PUBLIC_P256_MAGIC, BCryptVerifySignature};
     let clave = [&BCRYPT_ECDSA_PUBLIC_P256_MAGIC.to_le_bytes()[..], &32u32.to_le_bytes(), publica].concat();
