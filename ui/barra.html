@@ -130,6 +130,10 @@ header #campo { grid-area: 2 / 1 / 3 / 3; margin-inline: -4px; }
 .arriba header #campo { grid-area: auto; margin: 0; }
 .arriba #campo input { height: 36px; }
 #ventana { justify-self: end; }
+/* Siete botones caben en el ancho de siempre; más estrecho, se recortan los de navegar. */
+header > nav { gap: 1px; }
+header > nav > button { width: 26px; }
+header > nav:first-child { min-width: 0; overflow: hidden; }
 footer { display: flex; align-items: center; gap: 8px; height: 28px; font-size: 12px; font-variant-numeric: tabular-nums; }
 footer span { line-height: 28px; white-space: nowrap; }
 #uso { flex: 1; min-width: 0; height: 4px; border-radius: 4px; overflow: hidden; background: var(--velo-alto); }
@@ -222,6 +226,7 @@ html::before { content: ""; position: fixed; inset: 0; z-index: -1; background: 
   <button aria-label="Extensiones" id="abrir-sitio" popovertarget="sitio"><svg viewBox="0 0 24 24"><path d="M4 8h8M16 8h4M4 16h4M12 16h8M14 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM10 14a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg></button>
 </div>
   <nav id="ventana">
+    <button id="lateral" data-op="lateral"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM9 5v14"/></svg></button>
     <button aria-label="Menú" id="puntos" popovertarget="principal"><svg viewBox="0 0 24 24"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01"/></svg></button>
     <button aria-label="Minimizar" data-op="minimizar"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button>
     <button aria-label="Maximizar" data-op="maximizar"><svg viewBox="0 0 24 24"><path d="M7 7h10v10H7z"/></svg></button>
@@ -244,7 +249,6 @@ html::before { content: ""; position: fixed; inset: 0; z-index: -1; background: 
   </div>
 </div>
 <div id="pie">
-  <button id="lateral" data-op="lateral"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM9 5v14"/></svg></button>
   <div id="espacios"></div>
   <button id="ver-bajadas" aria-label="Descargas" data-globo="Descargas" popovertarget="bajadas"><svg class="flecha" viewBox="0 0 24 24"><path d="M12 4v15M5 12l7 7 7-7"/></svg><svg class="anillo" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10.5"/><circle cx="12" cy="12" r="10.5" pathLength="100"/></svg></button>
 </div>
