@@ -1,52 +1,64 @@
 #!/bin/bash
-# Arranca Majin en el Mac de GitHub, lo maneja con el teclado y deja capturas en target/pruebas.
+# Arranca Majin en el Mac de GitHub, que empieza limpio, lo maneja con teclado y ratón y deja capturas en target/pruebas.
+# Las posiciones son para su pantalla, de 1024 × 768.
 cd "$(dirname "$0")/.."
-p=$PWD/target/pruebas d=$PWD/target/pruebas/datos
-rm -rf "$p" && mkdir -p "$d"
+p=$PWD/target/pruebas d=$PWD/target/datos-prueba
+mkdir -p "$p" "$d"
+swiftc -O mac/raton.swift -o target/raton
 echo "127.0.0.1 000491b06a.com" | sudo tee -a /etc/hosts > /dev/null
 python3 mac/prueba.py > "$p/web.txt" 2>&1 &
 web=$!
-foto() { sleep "${2:-1.5}"; screencapture -x "$p/$1.png"; sips -Z 1100 -s format jpeg -s formatOptions 60 "$p/$1.png" --out "$p/$1.jpg" > /dev/null; rm "$p/$1.png"; echo "foto $1"; }
+foto() { sleep "${2:-1.5}"; screencapture -x "target/foto.png"; sips -Z 1024 -s format jpeg -s formatOptions 55 target/foto.png --out "$p/$1.jpg" > /dev/null; echo "foto $1"; }
 teclas() { osascript -e "tell application \"System Events\" to $1" || echo "sin teclado: $1"; }
+orden() { teclas "keystroke \"$1\" using command down"; sleep .6; }
+escape() { teclas 'key code 53'; sleep .5; }
 escribir() { teclas "keystroke \"$1\""; sleep .4; teclas "key code 36"; }
-target/mac/Majin.app/Contents/MacOS/majin --datos "$d" 2> "$p/errores.txt" &
-majin=$!
-for _ in $(seq 120); do grep -q "bloqueador 2" "$p/errores.txt" && break; kill -0 $majin 2> /dev/null || break; sleep 1; done
-cat "$p/errores.txt"
-foto 1-inicio
-teclas 'set frontmost of (first process whose unix id is '$majin') to true'
-escribir "http://localhost:8123/a"
-foto 2-pagina 5
-teclas 'keystroke "t" using command down'
-foto 3-buscador
-escribir "http://localhost:8123/b"
-foto 4-otra 4
-teclas 'key code 48 using control down'
-foto 5-rotar 2
-teclas 'keystroke "k" using command down'
-teclas 'keystroke "f" using command down'
-foto 6-buscar
-teclas 'key code 53'
-teclas 'keystroke "," using command down'
-foto 7-ajustes 2
-teclas 'keystroke "w" using command down'
-teclas 'keystroke "f" using {command down, control down}'
-foto 8-completa 4
-teclas 'key code 53'
-sleep 3
-escribir_fallo() { teclas 'keystroke "l" using command down'; sleep .5; escribir "http://localhost:9/"; }
-escribir_fallo
-foto 9-fallo 3
+ir() { orden l; orden a; escribir "$1"; sleep "${2:-2}"; }
+raton() { target/raton "$@"; sleep .7; }
+delante() { teclas 'set frontmost of (first process whose unix id is '$majin') to true'; }
+abrir() {
+  target/mac/Majin.app/Contents/MacOS/majin --datos "$d" 2>> "$p/errores.txt" &
+  majin=$!
+  sleep 3
+  delante
+}
+cerrar() {
+  orden q
+  for _ in $(seq 10); do kill -0 $majin 2> /dev/null || break; sleep 1; done
+  kill -0 $majin 2> /dev/null && { echo "NO SE CIERRA"; sample $majin 2 -file "$p/muestra.txt" > /dev/null; kill -9 $majin; }
+  wait $majin; echo "codigo $?"
+}
+abrir
+for _ in $(seq 60); do grep -q "bloqueador 2" "$p/errores.txt" && break; sleep 1; done
+escribir "http://localhost:8123/a"; sleep 3
+raton 216 47; foto 01-menu; raton 216 200 mover; foto 02-menu-encima .5; escape
+raton 215 93; foto 03-sitio; escape
+raton 198 682; foto 04-monitor 4; raton 198 682
+raton 278 170 der; foto 05-contextual; escape
+raton 278 170 cmd; foto 06-fondo 3
+raton 80 215 der; foto 07-pestana; escape
+raton 80 215; raton 500 600
+orden f; teclas 'keystroke "Prueba"'; foto 08-buscar; escape
+raton 500 600
+ir "http://localhost:8199/" 3; foto 09-fallo
+ir "http://localhost:8123/archivo" 3; ls -l ~/Downloads; foto 10-descarga
+ir "http://localhost:8123/a" 3; foto 11-botones
+raton 270 205; foto 12-aviso; teclas 'key code 36'; sleep 1
+raton 335 205; foto 13-ventana 3; orden w
+orden ,; raton 325 262; foto 14-claves; orden w
+orden n; foto 15-otra-ventana 4
+pgrep -x majin | grep -vx $majin | while read -r otra; do kill "$otra"; done; sleep 1; delante
+orden t; escribir "https://www.youtube.com/watch?v=jNQXAC9IVRw"; foto 16-youtube 10
+orden t; escribir "https://es.wikipedia.org/wiki/WebKit"; foto 17-wikipedia 6
+cerrar
+echo "--- segunda vez"
+abrir
+foto 18-reabierto 4
 ps -axo pid,rss,comm | grep -iE "majin|WebKit" | grep -v grep
-kill -0 $majin && echo "sigue en marcha" || echo "SE HA CERRADO"
-teclas 'keystroke "q" using command down'
-for _ in $(seq 10); do kill -0 $majin 2> /dev/null || break; sleep 1; done
-kill -0 $majin 2> /dev/null && { echo "NO SE CIERRA"; sample $majin 2 -file "$p/muestra.txt" > /dev/null; kill -9 $majin; }
-wait $majin; echo "codigo $?"
+footprint $majin 2> /dev/null | head -5
+cerrar
 echo "--- errores"; cat "$p/errores.txt"
-echo "--- sesion"; head -c 1500 "$d/sesion.json"; echo
 echo "--- web"; sort "$p/web.txt" | uniq -c
 kill $web
-ls ~/Library/Logs/DiagnosticReports/ | grep -i majin && cp ~/Library/Logs/DiagnosticReports/majin* "$p/"
-rm -rf "$d"
+cp ~/Library/Logs/DiagnosticReports/majin* "$p/" 2> /dev/null && echo "HAY INFORMES DE CIERRE"
 true

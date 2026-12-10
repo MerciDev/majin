@@ -113,3 +113,16 @@ pub fn monitores() -> Vec<Monitor> {
         })
         .collect()
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn llavero() {
+        let c = super::cuenta(b"hola", true).unwrap();
+        assert!(!c.windows(4).any(|v| v == b"hola"));
+        assert_eq!(super::cuenta(&c, false).unwrap(), b"hola");
+        let mut mala = c.clone();
+        *mala.last_mut().unwrap() ^= 1;
+        assert!(super::cuenta(&mala, false).is_none());
+    }
+}

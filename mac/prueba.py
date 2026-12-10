@@ -5,6 +5,8 @@ PAGINA = """<!doctype html><title>Prueba {n}</title><link rel=icon href=/icono.p
 <style>body{{font:20px sans-serif;background:{c};height:2000px}}#AD_300{{width:300px;height:50px;background:red}}</style>
 <h1>Prueba {n}</h1><a id=e href=/b>Enlace</a> <input id=i placeholder=texto> <div id=AD_300>anuncio</div>
 <script src=/wppas.min.js></script><script src="http://000491b06a.com:8123/dominio.js"></script>
+<p><button id=aviso onclick="alert('Hola')">Aviso</button> <button id=ventana onclick="window.open('/b','v','width=400,height=300')">Ventana</button></p>
+<form action=/b><input name=usuario autocomplete=username> <input name=clave type=password></form>
 <iframe src="http://000491b06a.com:8123/marco" width=100 height=40></iframe>
 <script>
 const decir = (k, v) => fetch('/dice?' + k + '=' + encodeURIComponent(v));

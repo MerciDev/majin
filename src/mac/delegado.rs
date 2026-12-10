@@ -142,8 +142,9 @@ define_class!(
         #[unsafe(method(webView:didFailProvisionalNavigation:withError:))]
         fn no_llega(&self, v: &WKWebView, n: Option<&WKNavigation>, e: &NSError) {
             self.cargada(n);
-            // Las canceladas, las que acaban en descarga y las que abren otra aplicación no son fallos.
-            if e.code() != NSURLErrorCancelled && &*e.domain() != ns_string!("WebKitErrorDomain") {
+            // Las canceladas, las que acaban en descarga (102) y las que abre un complemento (204) no son fallos.
+            let de_webkit = &*e.domain() == ns_string!("WebKitErrorDomain");
+            if e.code() != NSURLErrorCancelled && !(de_webkit && matches!(e.code(), 102 | 204)) {
                 let u = e.userInfo().objectForKey(ns_string!("NSErrorFailingURLKey")).and_then(|u| u.downcast::<NSURL>().ok());
                 self.ensenar_fallo(v, u, e.code());
             }

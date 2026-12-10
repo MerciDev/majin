@@ -370,7 +370,11 @@ pub fn accion(v: &WebView, que: &str) -> wry::Result<()> {
     let w = vista(v);
     match que {
         "imprimir" => return v.print(),
-        "buscar" => teclas::buscar(&w),
+        "buscar" => {
+            if let Some(m) = Marco::de(&w) {
+                m.buscar(NSTextFinderAction::ShowFindInterface);
+            }
+        }
         "inspeccionar" => v.open_devtools(),
         "descargas" => {
             if let Some(d) = descargas() {

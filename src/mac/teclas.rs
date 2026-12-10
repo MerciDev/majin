@@ -4,7 +4,7 @@ use block2::RcBlock;
 use objc2::{
     AnyThread, ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send,
     rc::{Retained, Weak},
-    runtime::{AnyObject, NSObject},
+    runtime::NSObject,
     sel,
 };
 use objc2_app_kit::*;
@@ -245,6 +245,7 @@ fn tecla(e: &NSEvent, barra: &WKWebView, proxy: &EventLoopProxy<Ev>) -> bool {
         ("+" | "=", _) => pedir(r#"{"op":"zoom","paso":1}"#),
         ("-", _) => pedir(r#"{"op":"zoom","paso":-1}"#),
         ("0", _) => pedir(r#"{"op":"zoom","paso":0}"#),
+        ("g", _) => foco.as_ref().and_then(|f| super::Marco::de(f)).map(|m| m.buscar(if mayus { NSTextFinderAction::PreviousMatch } else { NSTextFinderAction::NextMatch })).is_some(),
         ("f", _) => mandar(Atajo::Pagina("buscar")),
         ("p", _) => mandar(Atajo::Pagina("imprimir")),
         ("s", _) => mandar(Atajo::Pagina("guardar")),
@@ -285,15 +286,4 @@ fn menu(mtm: MainThreadMarker) {
     let ventana = grupo("Ventana", &[("Minimizar", sel!(performMiniaturize:), "m"), ("Zoom", sel!(performZoom:), "")]);
     app.setWindowsMenu(Some(&ventana));
     app.setMainMenu(Some(&principal));
-}
-
-/// Abre la barra de búsqueda de la página.
-pub fn buscar(v: &WKWebView) {
-    let i = NSMenuItem::new(v.mtm());
-    i.setTag(NSTextFinderAction::ShowFindInterface.0);
-    let o: &AnyObject = v;
-    let puede: bool = unsafe { msg_send![o, respondsToSelector: sel!(performTextFinderAction:)] };
-    if puede {
-        let _: () = unsafe { msg_send![o, performTextFinderAction: &*i] };
-    }
 }

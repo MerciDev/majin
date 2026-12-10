@@ -2,10 +2,10 @@
 use objc2::{
     DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send,
     rc::{Retained, Weak},
-    runtime::AnyObject,
+    runtime::{AnyObject, ProtocolObject},
     sel,
 };
-use objc2_app_kit::{NSAutoresizingMaskOptions, NSView, NSWindowOrderingMode};
+use objc2_app_kit::{NSAutoresizingMaskOptions, NSTextFinder, NSTextFinderAction, NSTextFinderBarContainer, NSView, NSWindowOrderingMode};
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_core_graphics::CGMutablePath;
 use objc2_foundation::{NSObjectProtocol, NSPoint};
@@ -31,6 +31,10 @@ pub struct Forma {
 pub struct Datos {
     forma: Cell<Forma>,
     vista: RefCell<Weak<WKWebView>>,
+    /// Barra de buscar en la página.
+    buscador: RefCell<Option<Retained<NSTextFinder>>>,
+    barra: RefCell<Option<Retained<NSView>>>,
+    buscando: Cell<bool>,
 }
 
 define_class!(
@@ -59,11 +63,45 @@ define_class!(
 
         #[unsafe(method(recoger))]
         fn recoger(&self) {
-            if self.subviews().is_empty() {
+            let barra = self.ivars().barra.borrow().clone();
+            if self.subviews().iter().all(|v| barra.as_ref().is_some_and(|b| std::ptr::eq(&**b, &*v))) {
+                let b = self.ivars().buscador.take();
+                drop(b);
                 self.removeFromSuperview();
             } else {
                 self.aplicar();
             }
+        }
+    }
+
+    unsafe impl NSTextFinderBarContainer for Marco {
+        #[unsafe(method_id(findBarView))]
+        fn barra(&self) -> Option<Retained<NSView>> {
+            self.ivars().barra.borrow().clone()
+        }
+
+        #[unsafe(method(setFindBarView:))]
+        fn poner_barra(&self, v: Option<&NSView>) {
+            let antes = self.ivars().barra.replace(v.map(|v| v.into()));
+            if let Some(a) = antes {
+                a.removeFromSuperview();
+            }
+            self.ver_barra(self.ivars().buscando.get());
+        }
+
+        #[unsafe(method(isFindBarVisible))]
+        fn barra_visible(&self) -> bool {
+            self.ivars().buscando.get()
+        }
+
+        #[unsafe(method(setFindBarVisible:))]
+        fn cambiar_barra(&self, si: bool) {
+            self.ver_barra(si);
+        }
+
+        #[unsafe(method(findBarViewDidChangeHeight))]
+        fn barra_cambia(&self) {
+            self.aplicar();
         }
     }
 );
@@ -97,7 +135,7 @@ impl Marco {
         let con_foco = ventana.firstResponder().is_some_and(|r| std::ptr::eq(Retained::as_ptr(&r) as *const u8, v as *const WKWebView as *const u8));
         let t = v.frame().size;
         let forma = Forma { zona: [0.0, 0.0, t.width, t.height], tapada: true, ..Forma::default() };
-        let m = Self::alloc(mtm).set_ivars(Datos { forma: Cell::new(forma), vista: RefCell::new(Weak::from(v)) });
+        let m = Self::alloc(mtm).set_ivars(Datos { forma: Cell::new(forma), vista: RefCell::new(Weak::from(v)), buscador: Default::default(), barra: Default::default(), buscando: Cell::new(false) });
         let m: Retained<Self> = unsafe { msg_send![super(m), initWithFrame: CGRect::new(CGPoint::new(0.0, 0.0), t)] };
         m.setWantsLayer(true);
         m.setAutoresizesSubviews(false);
@@ -120,6 +158,42 @@ impl Marco {
         f(&mut n);
         self.ivars().forma.set(n);
         self.aplicar();
+    }
+
+    fn ver_barra(&self, si: bool) {
+        self.ivars().buscando.set(si);
+        let barra = self.ivars().barra.borrow().clone();
+        if let Some(b) = barra {
+            if si {
+                self.addSubview(&b);
+            } else {
+                b.removeFromSuperview();
+            }
+        }
+        self.aplicar();
+    }
+
+    /// La búsqueda de macOS, con la página como documento.
+    pub fn buscar(&self, que: NSTextFinderAction) {
+        let Some(v) = self.ivars().vista.borrow().load() else { return };
+        // WebKit la atiende sin decirlo en su interfaz pública.
+        let puede: bool = unsafe { msg_send![&*v, respondsToSelector: sel!(findMatchesForString:relativeToMatch:findOptions:maxResults:resultCollector:)] };
+        if !puede {
+            return;
+        }
+        let hay = self.ivars().buscador.borrow().clone();
+        let b = hay.unwrap_or_else(|| {
+            let b = NSTextFinder::new();
+            b.setIncrementalSearchingEnabled(true);
+            b.setIncrementalSearchingShouldDimContentView(false);
+            unsafe {
+                let _: () = msg_send![&*b, setClient: &*v];
+                b.setFindBarContainer(Some(ProtocolObject::from_ref(self)));
+            }
+            *self.ivars().buscador.borrow_mut() = Some(b.clone());
+            b
+        });
+        b.performAction(que);
     }
 
     /// Encima de las demás páginas.
@@ -146,7 +220,13 @@ impl Marco {
         if let Some(v) = self.ivars().vista.borrow().load()
             && unsafe { v.superview() }.is_some_and(|s| self.es(&s))
         {
-            let dentro = rect(f.desplazo.0 - f.cortes.0, -f.desplazo.1, ancho, alto);
+            let mut arriba = 0.0;
+            let barra = self.ivars().barra.borrow().clone();
+            if let Some(b) = barra.filter(|_| self.ivars().buscando.get()) {
+                arriba = b.frame().size.height;
+                b.setFrame(rect(0.0, alto - arriba, visible.size.width, arriba));
+            }
+            let dentro = rect(f.desplazo.0 - f.cortes.0, -f.desplazo.1, ancho, alto - arriba);
             if v.frame() != dentro {
                 v.setFrame(dentro);
             }
