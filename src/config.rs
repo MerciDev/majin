@@ -1,0 +1,309 @@
+use serde_json::{Value, json};
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+};
+
+pub struct Config {
+    pub max_vivas: usize,
+    pub minutos: u64,
+    pub ram_mb: u64,
+    pub ancho: f64,
+    pub buscador: String,
+    pub gpu: bool,
+    pub cristal: bool,
+    /// Duración de las animaciones; 0 las quita.
+    pub animacion_ms: u64,
+    pub rechazar: bool,
+    pub limpiar: bool,
+    /// Sitios cuyas cookies no se borran al cerrar.
+    pub conservar: Vec<String>,
+    pub derecha: bool,
+    pub ocultar: bool,
+    pub arriba: bool,
+    /// Barra lateral solo con iconos; implica la barra superior.
+    pub contraida: bool,
+    /// Sin elegir, mandan los valores de estilo.css.
+    pub opacidad: Option<u64>,
+    pub acento: Option<String>,
+    /// Menús con la opacidad de la ventana o con la suya.
+    pub menus_iguales: bool,
+    pub opacidad_menus: u64,
+    /// Colores del editor: puntos, luz, armonía, textura y modo claro u oscuro.
+    pub tema: Value,
+    pub restaurar: bool,
+    pub historial: bool,
+    pub reciente: bool,
+    pub saltar_dormidas: bool,
+    pub nueva_abajo: bool,
+    pub ver_ruta: bool,
+    /// Contraseñas: minutos sin usar el equipo hasta bloquearse, llave en los campos y generador.
+    pub claves_min: u64,
+    pub claves_icono: bool,
+    pub clave_largo: u64,
+    pub clave_simbolos: bool,
+    /// Las cuentas nuevas van a Bitwarden si está conectado.
+    pub bw_guardar: bool,
+    /// Al cerrar una fijada: restablecer (se descarga y vuelve a su página), descargar o cerrar.
+    pub cierre_fijadas: String,
+    pub bloqueo: bool,
+    /// Sitios donde no se bloquea nada.
+    pub sin_bloqueo: Vec<String>,
+    pub radio: f64,
+    pub yt_ligero: bool,
+    /// Su pantalla completa llena la ventana, no el monitor.
+    pub yt_ventana: bool,
+    pub yt_sin_anuncios: bool,
+    /// De fondo, la imagen al mínimo.
+    pub yt_audio: bool,
+    /// Luz alrededor del vídeo y su intensidad, de 10 a 100.
+    pub yt_luz: bool,
+    pub yt_luz_fuerza: f64,
+    pub yt_luz_blur: f64,
+    /// Oscurece las webs claras, salvo en estos sitios.
+    pub webs_oscuras: bool,
+    pub sin_oscuro: Vec<String>,
+    pub yt_descripcion: bool,
+    pub yt_comentarios: bool,
+    pub yt_sugerencias: bool,
+    pub yt_chat: bool,
+    /// Modo cine sin barras negras, con el título por debajo.
+    pub yt_grande: bool,
+    pub yt_pausa_s: u64,
+}
+
+impl Config {
+    pub fn leer(datos: &Path) -> Self {
+        let ruta = datos.join("config.json");
+        let c = Self::desde(&leer_json(&ruta));
+        if !ruta.exists() {
+            c.guardar(datos);
+        }
+        c
+    }
+
+    /// Interpreta los ajustes; lo que falte o no valga toma su valor por defecto.
+    pub fn desde(v: &Value) -> Self {
+        Config {
+            max_vivas: v["max_vivas"].as_u64().unwrap_or(5).max(1) as usize,
+            minutos: v["minutos"].as_u64().unwrap_or(10).clamp(1, 100_000),
+            ram_mb: v["ram_mb"].as_u64().unwrap_or(1000).max(100),
+            ancho: v["ancho"].as_f64().unwrap_or(240.0).clamp(160.0, 600.0),
+            buscador: v["buscador"].as_str().filter(|b| b.starts_with("http")).unwrap_or("https://duckduckgo.com/?q=").into(),
+            gpu: v["gpu"] != false,
+            cristal: v["cristal"] != false,
+            animacion_ms: v["animacion_ms"].as_u64().unwrap_or(220).min(5000),
+            rechazar: v["rechazar"] != false,
+            limpiar: v["limpiar"] != false,
+            conservar: match v["conservar"].as_array() {
+                Some(l) => l.iter().filter_map(|s| s.as_str()).map(crate::cookies::base).collect(),
+                None => vec!["google.com".into(), "youtube.com".into()],
+            },
+            derecha: v["derecha"] == true,
+            ocultar: v["ocultar"] == true,
+            arriba: v["arriba"] == true || v["contraida"] == true,
+            contraida: v["contraida"] == true,
+            opacidad: v["opacidad"].as_u64().map(|n| n.min(100)),
+            acento: v["acento"].as_str().filter(|c| es_color(c)).map(Into::into),
+            menus_iguales: v["menus_iguales"] != false,
+            opacidad_menus: v["opacidad_menus"].as_u64().unwrap_or(85).min(100),
+            tema: tema(&v["tema"]),
+            restaurar: v["restaurar"] != false,
+            historial: v["historial"] != false,
+            reciente: v["reciente"] == true,
+            saltar_dormidas: v["saltar_dormidas"] == true,
+            nueva_abajo: v["nueva_abajo"] == true,
+            ver_ruta: v["ver_ruta"] != false,
+            claves_min: v["claves_min"].as_u64().unwrap_or(15).clamp(1, 1440),
+            claves_icono: v["claves_icono"] != false,
+            clave_largo: v["clave_largo"].as_u64().unwrap_or(20).clamp(8, 64),
+            clave_simbolos: v["clave_simbolos"] != false,
+            bw_guardar: v["bw_guardar"] != false,
+            cierre_fijadas: match v["cierre_fijadas"].as_str() {
+                Some(q @ ("descargar" | "cerrar")) => q.into(),
+                _ => "restablecer".into(),
+            },
+            bloqueo: v["bloqueo"] != false,
+            sin_bloqueo: match v["sin_bloqueo"].as_array() {
+                // Un dominio mal escrito invalidaría todas las excepciones.
+                Some(l) => l.iter().filter_map(|s| crate::bloqueo::sitio(&format!("https://{}", s.as_str()?))).collect(),
+                None => vec!["youtube.com".into()],
+            },
+            radio: v["radio"].as_f64().unwrap_or(12.0).clamp(0.0, 40.0),
+            yt_ligero: v["yt_ligero"] != false,
+            yt_ventana: v["yt_ventana"] != false,
+            yt_sin_anuncios: v["yt_sin_anuncios"] != false,
+            yt_audio: v["yt_audio"] != false,
+            yt_luz: v["yt_luz"] == true,
+            yt_luz_fuerza: v["yt_luz_fuerza"].as_f64().unwrap_or(70.0).clamp(10.0, 100.0),
+            yt_luz_blur: v["yt_luz_blur"].as_f64().unwrap_or(50.0).clamp(0.0, 100.0),
+            webs_oscuras: v["webs_oscuras"] == true,
+            sin_oscuro: v["sin_oscuro"].as_array().into_iter().flatten()
+                .filter_map(|s| crate::bloqueo::sitio(&format!("https://{}", s.as_str()?))).collect(),
+            yt_descripcion: v["yt_descripcion"] == true,
+            yt_comentarios: v["yt_comentarios"] == true,
+            yt_sugerencias: v["yt_sugerencias"] == true,
+            yt_chat: v["yt_chat"] == true,
+            yt_grande: v["yt_grande"] != false,
+            yt_pausa_s: v["yt_pausa_s"].as_u64().unwrap_or(30).clamp(5, 100_000),
+        }
+    }
+
+    pub fn json(&self) -> Value {
+        json!({
+            "max_vivas": self.max_vivas, "minutos": self.minutos, "ram_mb": self.ram_mb,
+            "ancho": self.ancho, "buscador": self.buscador, "gpu": self.gpu,
+            "derecha": self.derecha, "ocultar": self.ocultar, "arriba": self.arriba,
+            "rechazar": self.rechazar, "limpiar": self.limpiar, "conservar": self.conservar,
+            "animacion_ms": self.animacion_ms, "cristal": self.cristal, "bloqueo": self.bloqueo, "sin_bloqueo": self.sin_bloqueo, "radio": self.radio,
+            "yt_ligero": self.yt_ligero, "yt_ventana": self.yt_ventana, "yt_sin_anuncios": self.yt_sin_anuncios, "yt_audio": self.yt_audio, "yt_luz": self.yt_luz, "yt_luz_fuerza": self.yt_luz_fuerza, "yt_luz_blur": self.yt_luz_blur,
+            "webs_oscuras": self.webs_oscuras, "sin_oscuro": self.sin_oscuro, "yt_descripcion": self.yt_descripcion,
+            "yt_comentarios": self.yt_comentarios, "yt_sugerencias": self.yt_sugerencias, "yt_chat": self.yt_chat, "yt_grande": self.yt_grande, "yt_pausa_s": self.yt_pausa_s,
+            "contraida": self.contraida, "opacidad": self.opacidad, "acento": self.acento, "tema": self.tema,
+            "menus_iguales": self.menus_iguales, "opacidad_menus": self.opacidad_menus, "restaurar": self.restaurar, "historial": self.historial,
+            "reciente": self.reciente, "saltar_dormidas": self.saltar_dormidas, "nueva_abajo": self.nueva_abajo, "ver_ruta": self.ver_ruta,
+            "claves_min": self.claves_min, "claves_icono": self.claves_icono, "clave_largo": self.clave_largo, "clave_simbolos": self.clave_simbolos, "bw_guardar": self.bw_guardar,
+            "cierre_fijadas": self.cierre_fijadas,
+        })
+    }
+
+    pub fn guardar(&self, datos: &Path) {
+        escribir(&datos.join("config.json"), &self.json());
+    }
+
+    /// Ancho real de la barra lateral.
+    pub fn lado(&self) -> f64 {
+        if self.contraida { 56.0 } else { self.ancho }
+    }
+}
+
+pub struct Opciones {
+    pub datos: PathBuf,
+    pub sin_limites: bool,
+    /// Ventana de usar y tirar: no lee ni guarda la sesión.
+    pub temporal: bool,
+    /// Las ventanas abiertas a la vez tienen que usar los mismos gráficos.
+    pub gpu: Option<bool>,
+    pub urls: Vec<String>,
+}
+
+impl Opciones {
+    /// majin [--datos CARPETA] [--sin-limites] [--temporal] [--con-gpu | --sin-gpu] [URL...]
+    pub fn leer() -> Self {
+        let junto = env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("datos")));
+        let mut o = Opciones { datos: junto.unwrap_or_else(|| "datos".into()), sin_limites: false, temporal: false, gpu: None, urls: vec![] };
+        let mut args = env::args().skip(1);
+        while let Some(a) = args.next() {
+            match a.as_str() {
+                "--datos" => {
+                    if let Some(d) = args.next() {
+                        o.datos = d.into();
+                    }
+                }
+                "--sin-limites" => o.sin_limites = true,
+                "--temporal" => o.temporal = true,
+                "--con-gpu" => o.gpu = Some(true),
+                "--sin-gpu" => o.gpu = Some(false),
+                u if u.starts_with("http://") || u.starts_with("https://") => o.urls.push(a),
+                _ => {}
+            }
+        }
+        let _ = fs::create_dir_all(&o.datos);
+        o
+    }
+}
+
+pub fn tema(v: &Value) -> Value {
+    let punto = |p: &Value| Some([p[0].as_f64()?.clamp(0.0, 1.0), p[1].as_f64()?.clamp(0.0, 1.0)]);
+    let puntos: Vec<_> = v["puntos"].as_array().into_iter().flatten().filter_map(punto).take(3).collect();
+    json!({
+        "puntos": puntos,
+        "luz": v["luz"].as_f64().unwrap_or(0.88).clamp(0.4, 0.95),
+        "armonia": v["armonia"].as_u64().filter(|n| *n < 3),
+        "grano": v["grano"].as_u64().unwrap_or(0).min(15),
+        "modo": v["modo"].as_str().filter(|m| ["auto", "claro"].contains(m)).unwrap_or("oscuro"),
+    })
+}
+
+fn es_color(c: &str) -> bool {
+    c.len() == 7 && c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+pub fn leer_json(ruta: &Path) -> Value {
+    fs::read_to_string(ruta).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null)
+}
+
+/// Escribe en un temporal y renombra, para no dejar el archivo a medias.
+pub fn fecha(ruta: &Path) -> Option<std::time::SystemTime> {
+    fs::metadata(ruta).and_then(|m| m.modified()).ok()
+}
+
+pub fn escribir(ruta: &Path, v: &Value) {
+    // Puede haber otra ventana guardando a la vez.
+    let tmp = ruta.with_extension(format!("{}.tmp", std::process::id()));
+    if fs::write(&tmp, format!("{v:#}")).is_ok() {
+        let _ = fs::rename(tmp, ruta);
+    }
+}
+
+/// CSS propio del usuario para la barra.
+pub fn estilo(datos: &Path) -> String {
+    let ruta = datos.join("estilo.css");
+    if !ruta.exists() {
+        let base = ":root {\n  --tinte: rgb(10 11 16 / .5);\n  --texto: #eceef4;\n  --acento: #9cc9ff;\n  --radio: 11px;\n}\n";
+        let _ = fs::write(&ruta, base);
+    }
+    fs::read_to_string(ruta).unwrap_or_default()
+}
+
+/// Convierte lo escrito en una dirección o en una búsqueda.
+pub fn destino(texto: &str, buscador: &str) -> Option<String> {
+    let t = texto.trim();
+    if t.is_empty() {
+        return None;
+    }
+    let min = t.to_ascii_lowercase();
+    if crate::interna(&min).is_some() {
+        return Some(min);
+    }
+    if ["http://", "https://", "file:///"].iter().any(|e| min.starts_with(e)) {
+        return Some(t.into());
+    }
+    let host = min.split(['/', '?', '#']).next().unwrap_or("");
+    let (nombre, puerto) = host.split_once(':').unwrap_or((host, ""));
+    let valido = !t.contains(char::is_whitespace) && !host.contains('@') && puerto.chars().all(|c| c.is_ascii_digit());
+    if valido && (nombre == "localhost" || nombre == "127.0.0.1") {
+        return Some(format!("http://{t}"));
+    }
+    if valido && nombre.contains('.') && !nombre.starts_with('.') && !nombre.ends_with('.') {
+        return Some(format!("https://{t}"));
+    }
+    Some(format!("{buscador}{}", codificar(t)))
+}
+
+/// Prepara un texto para ir dentro de una dirección.
+pub fn codificar(t: &str) -> String {
+    t.bytes()
+        .map(|b| match b {
+            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::destino;
+
+    #[test]
+    fn direcciones_y_busquedas() {
+        let d = |t| destino(t, "b?q=").unwrap_or_default();
+        assert_eq!(d("example.com/a b"), "b?q=example.com%2Fa%20b");
+        assert_eq!(d("example.com/a"), "https://example.com/a");
+        assert_eq!(d("localhost:3000"), "http://localhost:3000");
+        assert_eq!(d("HTTPS://x.es"), "HTTPS://x.es");
+        assert_eq!(d("año & más"), "b?q=a%C3%B1o%20%26%20m%C3%A1s");
+        assert_eq!(d("javascript:alert(1)"), "b?q=javascript%3Aalert%281%29");
+        assert_eq!(d("  "), "");
+    }
+}

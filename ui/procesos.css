@@ -1,0 +1,41 @@
+#pagina.monitor { grid-template-columns: minmax(0, 1fr); }
+.monitor #secciones { display: none; }
+#pagina.monitor #contenido > * { max-width: 820px; }
+.titulo { display: flex; align-items: center; justify-content: space-between; margin-bottom: 22px; }
+#contenido .titulo h1 { margin: 0; }
+#pagina .liberar { width: auto; gap: 8px; padding: 0 14px 0 11px; }
+.datos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 22px; }
+.dato { display: grid; gap: 10px; padding: 14px; }
+.dato span { font-size: 12px; opacity: .7; }
+.dato b { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.medida { height: 4px; border-radius: 4px; overflow: hidden; background: var(--velo-alto); }
+.medida i { display: block; width: 0; height: 100%; border-radius: 4px; background: var(--acento); transition: width .3s; }
+.proceso { display: grid; grid-template-columns: minmax(0, 1fr) 96px 120px; align-items: center; gap: 12px; min-height: 48px; padding: 0 14px; }
+.proceso + .proceso { border-top: 1px solid rgb(from var(--tinta) r g b / .06); }
+.proceso output { display: block; line-height: 1.5; text-align: right; font-variant-numeric: tabular-nums; }
+.proceso .nombre { display: flex; align-items: center; gap: 12px; }
+.proceso .cara { flex: none; display: grid; place-items: center; width: 18px; height: 18px; }
+.proceso .cara :is(img, i) { width: 16px; height: 16px; border-radius: 4px; }
+.proceso .cara i { display: grid; place-items: center; font: 600 10px/1 inherit; font-style: normal; background: var(--velo-alto); }
+.proceso .cara i:has(svg) { background: none; }
+#pagina .quien { display: block; flex: 1; min-width: 0; height: 34px; padding: 0; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; background: none; }
+#pagina .quien:enabled:hover { color: var(--acento); }
+#pagina .quien:disabled { opacity: 1; color: inherit; }
+.botones { display: flex; opacity: 0; }
+.proceso:is(:hover, :focus-within) .botones { opacity: 1; }
+#pagina .botones button { width: 28px; height: 28px; }
+#pagina .cabeza { min-height: 28px; }
+#pagina .cabeza button { display: flex; justify-content: flex-end; gap: 4px; height: 28px; padding: 0; font-size: 12px; opacity: .65; background: none; }
+#pagina .cabeza button:first-child { justify-content: flex-start; }
+#pagina .cabeza button[aria-pressed=true] { opacity: 1; color: var(--acento); }
+.cabeza .ico { display: none !important; }
+.cabeza [aria-pressed=true] .ico { display: grid !important; }
+.cabeza .ico svg { width: 12px; height: 12px; }
+.cabeza + section h2 { margin-top: 4px; }
+.menu .flecha svg { visibility: visible; color: inherit; }
+.menu .cantidad { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: 8px; }
+.cantidad span { flex: 1; line-height: 1.4; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cantidad input { flex: none; width: 42px; height: 24px; padding: 0 6px; border-radius: 6px; text-align: right; background: var(--velo-alto); }
+.cantidad:focus-within input { box-shadow: inset 0 0 0 1px var(--acento); }
+.cantidad.mal input { box-shadow: inset 0 0 0 1px #e5484d; }
+#cookies { inset: 56px 16px 16px auto; width: 340px; max-width: calc(100vw - 32px); }

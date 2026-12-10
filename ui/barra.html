@@ -1,0 +1,579 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<meta name="referrer" content="no-referrer">
+<title>Barra</title>
+<style>
+:root { --ritmo: 220ms; --curva: cubic-bezier(.215, .61, .355, 1); --tinte: rgb(10 11 16 / .5); --texto: #eceef4; --acento: #9cc9ff; --radio: 11px; color-scheme: dark;
+  --velo: rgb(from var(--tinta) r g b / .07); --velo-alto: rgb(from var(--tinta) r g b / .13); --canto: inset 0 0 0 1px rgb(from var(--tinta) r g b / .07), inset 0 1px 0 rgb(from var(--tinta) r g b / .12); }
+* { box-sizing: border-box; margin: 0; }
+html { background: transparent; }
+body { height: 100vh; overflow: hidden;
+  background: transparent; color: var(--texto); font: 13px/1 "Segoe UI Variable Text", "Segoe UI", sans-serif; user-select: none; cursor: default; }
+[hidden] { display: none !important; }
+button { display: grid; place-items: center; width: 28px; height: 28px; flex: none; padding: 0; border: 0;
+  border-radius: 8px; background: none; color: inherit; opacity: .7; transition: background .12s, opacity .12s; }
+button:hover { background: var(--velo-alto); opacity: 1; }
+button:active { background: var(--velo); }
+:focus-visible { outline: 2px solid var(--acento); outline-offset: -2px; }
+svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+nav { display: flex; gap: 2px; }
+#salir:hover { background: #e5484d; }
+#campo { display: flex; align-items: center; gap: 2px; padding: 0 5px; border-radius: var(--radio); background: var(--velo); box-shadow: var(--canto); }
+#campo:focus-within { background: var(--velo-alto); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--acento) 60%, transparent); }
+input { flex: 1; min-width: 0; height: 36px; padding: 0 4px 0 12px; border: 0; outline: 0 !important; background: none; color: inherit; font: inherit; text-overflow: ellipsis; user-select: text; }
+input::placeholder { color: color-mix(in srgb, var(--texto) 60%, transparent); }
+::selection { background: color-mix(in srgb, var(--acento) 40%, transparent); }
+#nueva { width: 100%; height: 34px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border-radius: var(--radio); font: inherit; }
+#lista { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 3px; }
+.p { display: flex; align-items: center; gap: 2px; height: 36px; flex: none; padding: 0 5px 0 10px; border-radius: var(--radio); transition: background .12s; }
+.p:hover { background: var(--velo); }
+.p.activa { background: var(--velo-alto); box-shadow: var(--canto); }
+.p.dormida > span { opacity: .55; }
+.p.dormida > :is(img, i) { opacity: .8; }
+.p img, .p i { width: 16px; height: 16px; flex: none; border-radius: 4px; }
+:is(.p, #suena) i { display: grid; place-items: center; background: var(--velo-alto); font: 600 10px/1 inherit; font-family: inherit; font-style: normal; }
+:is(.p, #suena) i.propia { background: none; }
+:is(.p, #suena) i svg { width: 16px; height: 16px; }
+.p span { flex: 1; margin-left: 8px; line-height: 1.4; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.p button { display: none; width: 24px; height: 24px; }
+.p button svg { width: 14px; height: 14px; }
+.p:is(:hover, :focus-within) button { display: grid; }
+.p:is(.dormida, .activa, .fija) .dormir, .p.fija.dormida .cerrar { display: none; }
+.p :is(img, i) { order: -2; }
+.p .silenciar { order: -1; margin: 0 -2px 0 8px; border-radius: 7px; color: #14151a; background: var(--acento); opacity: 1; }
+.p .silenciar:hover { color: #14151a; background: color-mix(in srgb, var(--acento) 80%, #fff); }
+.p .silenciar svg { width: 16px; height: 16px; stroke-width: 2.2; }
+.p .silenciar path { fill: none; }
+.p.muda .silenciar { color: inherit; background: var(--velo-alto); }
+.p.suena .silenciar { display: grid; }
+.contraida .p.suena:not(.muda) > :is(img, i) { outline: 2px solid var(--acento); outline-offset: 3px; }
+.p:not(.suena) .silenciar, .contraida .p .silenciar { display: none !important; }
+#globo { inset: auto; margin: 0; padding: 7px 10px; width: max-content; border: 0; border-radius: 10px; color: inherit; background: var(--menu); box-shadow: var(--canto); font: inherit; font-size: 12.5px; line-height: 1.4; overflow-wrap: anywhere; pointer-events: none; }
+#globo.dentro { backdrop-filter: blur(24px); }
+#globo:popover-open { animation: asomar .12s; }
+#espera { position: fixed; inset: 8px 8px 8px var(--ancho, 240px); display: grid; place-items: center; border-radius: 12px; background: var(--velo); box-shadow: var(--canto); pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .2s .15s, visibility 0s .35s; }
+.derecha #espera { inset: 8px var(--ancho, 240px) 8px 8px; }
+.arriba #espera { top: 48px; }
+#espera.suelta { left: 8px; right: 8px; }
+#espera.ver { opacity: 1; visibility: visible; transition: none; }
+/* La M de Majin se llena de magia: el líquido sube cada vez más despacio y le saltan chispas de los cuernos. */
+#espera svg { width: 132px; height: 132px; overflow: visible; stroke: none; filter: drop-shadow(0 0 18px color-mix(in srgb, var(--tema-2, var(--acento)) 45%, transparent)); }
+#espera .vaso { fill: var(--velo-alto); stroke: none; }
+#espera .ola { fill: #fff; stroke: none; }
+#espera .tinta { fill: url(#tintes); }
+.t1 { stop-color: var(--tema-1, var(--acento)); }
+.t2 { stop-color: var(--tema-2, var(--acento)); }
+.t3 { stop-color: var(--tema-3, var(--acento)); }
+#espera .detras { opacity: .45; }
+#espera .nivel { transform: translateY(196px); }
+#espera .luz { fill: none; stroke: var(--texto); stroke-width: 3.5; stroke-linecap: round; stroke-dasharray: 14 36; }
+#espera circle { fill: var(--tema-1, var(--acento)); stroke: none; opacity: 0; }
+#espera circle:nth-child(3n + 2) { fill: var(--tema-3, var(--acento)); }
+#espera circle:nth-child(3n) { fill: var(--tema-2, var(--acento)); }
+#espera.ver svg { animation: asomar .15s .03s both, flotar 2.4s ease-in-out infinite alternate; }
+#espera.ver .nivel { animation: llenar 9s .03s cubic-bezier(.1, .7, .2, 1) both; }
+#espera.ver .ola { animation: ola 1.3s linear infinite; }
+#espera.ver .detras { animation: ola 2.1s linear infinite reverse; }
+#espera.ver .luz { animation: recorrer 1.8s linear infinite; }
+#espera.ver circle { animation: chispa 2s calc(.5s + var(--d)) ease-out infinite; }
+@keyframes flotar { from { translate: 0 4px; } to { translate: 0 -4px; } }
+@keyframes llenar { from { transform: translateY(196px); } to { transform: translateY(62px); } }
+@keyframes ola { to { transform: translateX(128px); } }
+@keyframes recorrer { to { stroke-dashoffset: -50; } }
+@keyframes chispa { 0% { opacity: 0; transform: none; } 12% { opacity: 1; } 70%, 100% { opacity: 0; transform: translate(var(--x), -58px); } }
+.p.cargando::before { content: ''; order: -2; flex: none; width: 16px; height: 16px; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='30 26 196 196'%3E%3Cpath d='M34 200C60 164 72 112 80 48C92 84 108 110 128 126C148 110 164 84 176 48C184 112 196 164 222 200H182C172 182 166 156 164 124C156 154 144 176 128 200C112 176 100 154 92 124C90 156 84 182 74 200Z'/%3E%3C/svg%3E") center / contain no-repeat;
+  background: linear-gradient(0deg, var(--tema-1, var(--acento)) 8%, var(--tema-2, var(--acento)) 26%, var(--tema-3, var(--acento)) 44%, color-mix(in srgb, var(--texto) 30%, transparent) 55%) 0 0 / 100% 300%; animation: colmar 1.1s ease-in-out infinite alternate; }
+.p.cargando > :is(img, i) { display: none !important; }
+@keyframes colmar { from { background-position: 0 10%; } to { background-position: 0 90%; } }
+@media (prefers-reduced-motion: reduce) { #espera.ver :is(.ola, .luz, circle), #espera.ver svg, .p.cargando::before { animation: none; } }
+@keyframes asomar { from { opacity: 0; } }
+#globo small { display: block; font-size: 11px; opacity: .6; }
+#salida { inset: 12px auto auto 50%; translate: -50%; width: max-content; padding: 5px; }
+#salida button { display: flex; align-items: center; gap: 10px; width: auto; height: 34px; padding: 0 8px 0 10px; font: inherit; opacity: 1; }
+#salida kbd { padding: 3px 7px; border-radius: 6px; background: var(--velo-alto); font: inherit; font-size: 11px; }
+#medio > div { display: flex; align-items: center; }
+#medio #suena { display: flex; align-items: center; gap: 10px; width: 100%; max-width: none; height: 32px; padding: 0 8px; font: inherit; opacity: 1; }
+#suena :is(img, i) { flex: none; width: 16px; height: 16px; border-radius: 4px; }
+#suena span { flex: 1; min-width: 0; line-height: 1.4; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#volumen { flex: 1 1 60px; min-width: 0; height: 20px; margin: 0 8px 0 2px; padding: 0; appearance: none; }
+#volumen::-webkit-slider-runnable-track { height: 4px; border-radius: 4px; background: linear-gradient(90deg, var(--acento) var(--p), var(--velo-alto) var(--p)); }
+#volumen::-webkit-slider-thumb { appearance: none; width: 12px; height: 12px; margin-top: -4px; border-radius: 50%; background: var(--texto); }
+#volumen:focus-visible { outline: 2px solid var(--acento) !important; border-radius: 8px; }
+#volumen:disabled { opacity: .3; }
+#medio { flex: none; padding: 3px; border-radius: var(--radio); background: var(--velo); box-shadow: var(--canto); }
+#medio > div button { flex: none; width: 30px; height: 30px; }
+#medio svg path { fill: currentColor; }
+#medio [data-medio=silencio] path { fill: none; }
+:is(#medio, #campo) button:disabled { opacity: .25; pointer-events: none; }
+.contraida #medio :is(#suena, #volumen, button:not([data-medio=pausa])) { display: none; }
+.contraida #medio > div { justify-content: center; }
+.p.fija .fijar { color: var(--acento); opacity: 1; }
+#panel { position: fixed; inset: 0 auto 0 0; width: var(--ancho, 240px); display: flex; flex-direction: column; gap: 10px; padding: 8px 10px 10px; }
+.derecha #panel { inset: 0 0 0 auto; }
+/* Se mueven las piezas y no el panel, para que el buscador de arriba se quede en su sitio. */
+#panel > :not(.menu) { transition: translate var(--ritmo) var(--curva), opacity var(--ritmo) var(--curva), visibility 0s; }
+.oculta #panel > :not(.menu) { translate: calc(var(--ancho, 240px) * -.35); opacity: 0; visibility: hidden; transition-delay: 0s, 0s, var(--ritmo); }
+.oculta.derecha #panel > :not(.menu) { translate: calc(var(--ancho, 240px) * .35); }
+.arriba #panel > header { translate: none !important; opacity: 1 !important; visibility: visible !important; }
+.cambio #panel > :not(.menu) { animation: entrar var(--ritmo) var(--curva); }
+@keyframes entrar { from { opacity: 0; scale: .98; } }
+#borde { position: fixed; inset: 0 0 auto; height: 4px; z-index: 2; cursor: ns-resize; }
+header { display: grid; grid-template-columns: 1fr auto; gap: 10px 0; }
+header #campo { grid-area: 2 / 1 / 3 / 3; margin-inline: -4px; }
+#campo input { height: 44px; padding: 0 4px; font-size: 14px; }
+.arriba #panel { top: 48px; padding-top: 0; }
+.arriba header { position: fixed; inset: 0 0 auto; height: 48px; padding: 0 10px; gap: 12px; align-items: center; grid-template-columns: 1fr minmax(0, 760px) 1fr; }
+.arriba header #campo { grid-area: auto; margin: 0; }
+.arriba #campo input { height: 36px; }
+#ventana { justify-self: end; }
+footer { display: flex; align-items: center; gap: 8px; height: 28px; font-size: 12px; font-variant-numeric: tabular-nums; }
+footer span { line-height: 28px; white-space: nowrap; }
+#uso { flex: 1; min-width: 0; height: 4px; border-radius: 4px; overflow: hidden; background: var(--velo-alto); }
+#uso i { display: block; height: 100%; width: 0; border-radius: 4px; background: var(--acento); transition: width .3s; }
+#limite { display: flex; align-items: center; gap: 4px; width: auto; padding: 0 6px 0 8px; font: inherit; opacity: 1; }
+#limite svg { width: 12px; height: 12px; }
+.menu { inset: auto auto 46px 10px; width: calc(var(--ancho, 240px) - 20px); padding: 5px; border: 0; border-radius: calc(var(--radio) + 3px); color: inherit;
+  background: var(--menu); box-shadow: var(--canto), 0 10px 30px rgb(0 0 0 / .45); }
+.derecha .menu { inset: auto 10px 46px auto; }
+.menu button { display: flex; align-items: center; justify-content: space-between; width: 100%; height: 32px; padding: 0 10px; font: inherit; opacity: 1; }
+.menu button svg { color: var(--acento); visibility: hidden; }
+.menu [aria-checked=true] svg { visibility: visible; }
+.menu [role=switch] i { position: relative; width: 30px; height: 18px; border-radius: 9px; background: var(--velo-alto); transition: background .15s; }
+.menu [role=switch] i::after { content: ""; position: absolute; inset: 3px auto auto 3px; width: 12px; height: 12px; border-radius: 50%; background: var(--texto); transition: translate .15s; }
+.menu [aria-checked=true] i { background: var(--acento); }
+.menu [aria-checked=true] i::after { translate: 12px; background: #14151a; }
+.otro { display: flex; align-items: center; height: 32px; margin-top: 4px; padding-right: 10px; border-radius: 8px; background: var(--velo); }
+.otro:focus-within { box-shadow: inset 0 0 0 1px var(--acento); }
+.otro.mal { box-shadow: inset 0 0 0 1px #e5484d; }
+.otro input { height: 32px; padding-left: 10px; }
+.flecha svg { visibility: visible; color: inherit; }
+#cookies { top: 8px; height: auto; flex-direction: column; }
+#cookies:popover-open { display: flex; }
+#sitios details { interpolate-size: allow-keywords; }
+#sitios details::details-content { height: 0; overflow: clip; opacity: 0; transition: height var(--ritmo) var(--curva), opacity var(--ritmo) var(--curva), content-visibility var(--ritmo) allow-discrete; }
+#sitios details[open]::details-content { height: auto; opacity: 1; }
+.p img { transition: opacity var(--ritmo), filter var(--ritmo); }
+.p span { transition: opacity var(--ritmo); }
+.arriba #cookies { top: 48px; }
+#cookies > button { flex: none; }
+#sitios { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; margin: 5px 0; padding: 5px 0; border-block: 1px solid var(--velo-alto); }
+#sitios:empty::before { content: "Sin cookies"; display: grid; place-items: center; height: 100%; opacity: .6; }
+#sitios summary { display: flex; align-items: center; height: 32px; padding-left: 10px; border-radius: 8px; list-style: none; }
+#sitios summary:hover, #sitios li:hover { background: var(--velo); }
+#sitios b { flex: 1; font-weight: 400; line-height: 1.4; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#sitios small { margin: 0 4px; font-size: 11px; opacity: .6; }
+#sitios ul { margin: 0; padding: 0; }
+#sitios li { display: flex; align-items: center; height: 26px; padding-left: 22px; border-radius: 8px; font-size: 12px; }
+#sitios button { display: grid; width: 26px; height: 26px; padding: 0; opacity: .6; }
+#sitios button:hover { opacity: 1; }
+#sitios button svg { width: 14px; height: 14px; color: inherit; visibility: visible; }
+#sitios .guardar[aria-pressed=true] { color: var(--acento); opacity: 1; }
+#todas.seguro { color: #ff8a8d; }
+@media (prefers-reduced-motion: reduce) { :root { --ritmo: 0ms !important; } *, ::details-content { transition: none !important; animation: none !important; } }
+/*AJUSTES_CSS*/
+/*MENU_CSS*/
+/*COLOR_CSS*/
+/*ESPACIOS_CSS*/
+/*BUSCADOR_CSS*/
+/*EXTENSIONES_CSS*/
+/*RUTA_CSS*/
+/*CLAVES_CSS*/
+/*PROCESOS_CSS*/
+html::before { content: ""; position: fixed; inset: 0; z-index: -1; background: var(--fondo, var(--tinte)); }
+</style>
+<style id="propio">/*ESTILO*/</style>
+<div id="borde"></div>
+<div id="espera"><svg viewBox="0 -20 256 256"><clipPath id="silueta"><path d="M34 200C60 164 72 112 80 48C92 84 108 110 128 126C148 110 164 84 176 48C184 112 196 164 222 200H182C172 182 166 156 164 124C156 154 144 176 128 200C112 176 100 154 92 124C90 156 84 182 74 200Z"/></clipPath><path class="vaso" d="M34 200C60 164 72 112 80 48C92 84 108 110 128 126C148 110 164 84 176 48C184 112 196 164 222 200H182C172 182 166 156 164 124C156 154 144 176 128 200C112 176 100 154 92 124C90 156 84 182 74 200Z"/><linearGradient id="tintes" gradientUnits="userSpaceOnUse" x1="34" y1="60" x2="222" y2="190"><stop class="t1"/><stop class="t2" offset=".5"/><stop class="t3" offset="1"/></linearGradient><mask id="liquido" maskUnits="userSpaceOnUse" x="0" y="0" width="256" height="256"><g class="nivel"><path class="ola detras" d="M-128 0q32 -18 64 0t64 0q32 -18 64 0t64 0q32 -18 64 0t64 0q32 -18 64 0t64 0V420H-128Z"/><path class="ola" d="M-128 8q32 -14 64 0t64 0q32 -14 64 0t64 0q32 -14 64 0t64 0q32 -14 64 0t64 0V420H-128Z"/></g></mask><g clip-path="url(#silueta)"><path class="tinta" mask="url(#liquido)" d="M0 0H256V256H0Z"/></g><path class="luz" pathLength="100" d="M34 200C60 164 72 112 80 48C92 84 108 110 128 126C148 110 164 84 176 48C184 112 196 164 222 200H182C172 182 166 156 164 124C156 154 144 176 128 200C112 176 100 154 92 124C90 156 84 182 74 200Z"/><g class="chispas"><circle cx="80" cy="46" r="5" style="--x:-16px;--d:0s"/><circle cx="176" cy="46" r="4" style="--x:14px;--d:0.35s"/><circle cx="82" cy="50" r="3" style="--x:12px;--d:0.8s"/><circle cx="174" cy="50" r="5" style="--x:-10px;--d:1.15s"/><circle cx="128" cy="122" r="3.5" style="--x:6px;--d:1.5s"/><circle cx="79" cy="46" r="3" style="--x:-6px;--d:1.75s"/></g></svg></div>
+<main id="pagina" hidden><nav id="secciones"></nav><div id="contenido"></div></main>
+<div id="globo" popover="manual"></div>
+<div id="salida" class="flotante" popover="manual"><button data-op="salir_completa"><svg viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>Salir de pantalla completa<kbd>Esc</kbd></button></div>
+<div id="principal" class="flotante" role="menu" popover></div>
+<div id="buscador" class="flotante" popover><label><svg viewBox="0 0 24 24"><path d="M11 5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM15.5 15.5L20 20"/></svg><input id="consulta" role="combobox" aria-label="Buscar" aria-controls="hallazgos" aria-expanded="true" spellcheck="false" autocomplete="off"></label><div id="hallazgos" role="listbox"></div></div>
+<div id="sitio" class="flotante" popover>
+  <div id="acciones" class="acciones"></div>
+  <div id="instalar" class="instalar"></div>
+  <h3>Extensiones<button id="gestionar">Gestionar</button></h3>
+  <div id="rejilla" class="rejilla"></div>
+  <h3>Esta web</h3>
+  <button id="bloqueo" data-op="bloqueo" hidden><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/></svg><span>Bloqueador</span><small></small></button>
+  <button id="oscuro" data-op="oscuro" hidden><svg viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></svg><span>Modo oscuro</span><small></small></button>
+  <div class="pie"><span id="segura"></span><button id="mas-menu" aria-label="Menú"><svg viewBox="0 0 24 24" style="stroke-width:2.6"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01"/></svg></button></div>
+</div>
+<div id="recorrido" class="flotante" popover></div>
+<div id="llavero" class="flotante" popover></div>
+<div id="contexto" class="flotante" role="menu" popover></div>
+<div id="panel">
+<header>
+  <nav>
+    <button aria-label="Atrás" data-op="atras"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button aria-label="Adelante" data-op="adelante"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+    <button aria-label="Recargar" data-op="recargar"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.5-5.8M20 3v5h-5"/></svg></button>
+  </nav>
+  <div id="campo">
+  <button id="copiar" aria-label="Copiar dirección" data-globo="Copiar dirección"></button>
+  <input id="dir" aria-label="Dirección" placeholder="Buscar" spellcheck="false" autocomplete="off">
+  <button aria-label="Extensiones" id="abrir-sitio" popovertarget="sitio"><svg viewBox="0 0 24 24"><path d="M4 8h8M16 8h4M4 16h4M12 16h8M14 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM10 14a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg></button>
+</div>
+  <nav id="ventana">
+    <button aria-label="Menú" id="puntos" popovertarget="principal"><svg viewBox="0 0 24 24"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01"/></svg></button>
+    <button aria-label="Minimizar" data-op="minimizar"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button>
+    <button aria-label="Maximizar" data-op="maximizar"><svg viewBox="0 0 24 24"><path d="M7 7h10v10H7z"/></svg></button>
+    <button aria-label="Cerrar ventana" data-op="salir" id="salir"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button>
+  </nav>
+</header>
+<button id="ruta" aria-label="Ruta"></button>
+<button id="nueva" data-op="nueva" aria-label="Nueva pestaña"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>Nueva pestaña</span></button>
+<div id="espacio" hidden><span></span></div>
+<div id="lista"></div>
+<div id="medio" role="group" aria-label="Reproducción" hidden>
+  <button id="suena"><i></i><span></span></button>
+  <div>
+  <button data-medio="previoustrack" aria-label="Anterior"><svg viewBox="0 0 24 24"><path d="M6 6v12M18 6v12l-9-6z"/></svg></button>
+  <button data-medio="pausa" aria-label="Pausar"><svg viewBox="0 0 24 24"><path d=""/></svg></button>
+  <button data-medio="nexttrack" aria-label="Siguiente"><svg viewBox="0 0 24 24"><path d="M18 6v12M6 6v12l9-6z"/></svg></button>
+  <button data-medio="silencio"><svg viewBox="0 0 24 24"><path d=""/></svg></button>
+  <input id="volumen" type="range" min="0" max="100" aria-label="Volumen">
+  </div>
+</div>
+<div id="espacios"></div>
+<footer>
+  <button aria-label="Memoria" id="abrir-memoria" popovertarget="memoria"><svg viewBox="0 0 24 24"><path d="M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/></svg></button>
+  <span id="ram"></span>
+  <div id="uso" role="meter" aria-label="Memoria" aria-valuemin="0"><i></i></div>
+  <button id="limite" aria-label="Límite de memoria" popovertarget="limites"><span></span><svg viewBox="0 0 24 24"><path d="M7 14l5-5 5 5"/></svg></button>
+</footer>
+<div id="limites" class="menu" popover></div>
+<div id="memoria" class="menu" popover>
+  <button id="liberar">Liberar memoria</button>
+  <label class="cantidad"><span>Dormir inactivas</span><input data-num="minutos" data-max="1440" inputmode="numeric" autocomplete="off">min</label>
+  <label class="cantidad"><span>Pestañas despiertas</span><input data-num="max_vivas" data-max="100" inputmode="numeric" autocomplete="off"></label>
+  <button id="monitor" class="flecha">Monitor de procesos<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+</div>
+<div id="cookies" class="menu" popover>
+  <button role="switch" data-clave="rechazar">Rechazar avisos<i></i></button>
+  <button role="switch" data-clave="limpiar">Borrar al cerrar<i></i></button>
+  <div id="sitios"></div>
+  <button id="resto">Borrar no guardadas</button>
+  <button id="todas">Borrar todas</button>
+</div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const enviar = (op, mas) => window.ipc.postMessage(JSON.stringify({ op, ...mas }));
+const P = {
+  fijar: ['Fijar', 'M9 4h6l-1 6 4 4H6l4-4zM12 14v6'],
+  dormir: ['Dormir', 'M20 14A8 8 0 1 1 10 4a6.5 6.5 0 0 0 10 10z'],
+  cerrar: ['Cerrar', 'M6 6l12 12M18 6L6 18'],
+  silenciar: ['Silenciar', ''],
+};
+const ALTAVOZ = { true: 'M4 9.5v5h3.5L12 18V6L7.5 9.5zM16 9.5l5 5M21 9.5l-5 5', false: 'M4 9.5v5h3.5L12 18V6L7.5 9.5zM15.5 9.5a4 4 0 0 1 0 5M18 7a8 8 0 0 1 0 10' };
+const altavoz = (b, mudo) => {
+  b.ariaLabel = b.dataset.globo = mudo ? 'Activar sonido' : 'Silenciar';
+  b.querySelector('path').setAttribute('d', ALTAVOZ[mudo]);
+};
+const tam = mb => mb < 1000 ? mb + ' MB' : String(+(mb / 1000).toFixed(2)).replace('.', ',') + ' GB';
+let activa, urlActiva = '';
+
+const esPropia = url => url.startsWith('majin:');
+for (const b of document.querySelectorAll('[data-op]')) b.onclick = () => enviar(b.dataset.op);
+// Solo la barra superior mueve la ventana.
+addEventListener('mousedown', e => {
+  if (e.button) return;
+  if (e.target.id === 'borde') return enviar('estirar');
+  if (!e.target.closest('header') || e.target.closest('button, label, input, #campo')) return;
+  // Arrastrar se queda con el ratón: con un menú abierto, el clic solo lo cierra.
+  if (document.querySelector(':popover-open:not([popover=manual])')) return;
+  enviar(e.detail === 2 ? 'maximizar' : 'mover');
+});
+$('dir').onkeydown = e => {
+  if (e.key === 'Enter') { enviar('ir', { texto: e.target.value }); e.target.blur(); }
+  if (e.key === 'Escape') { e.target.value = urlActiva; e.target.blur(); }
+};
+$('dir').onfocus = e => e.target.select();
+
+// Límite de memoria: valores habituales y uno a medida en GB.
+for (const mb of [500, 1000, 1500, 2000, 4000]) {
+  const b = document.createElement('button');
+  b.role = 'menuitemradio';
+  b.dataset.mb = mb;
+  b.innerHTML = `${tam(mb)}<svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>`;
+  b.onclick = () => { enviar('limite', { mb }); $('limites').hidePopover(); };
+  $('limites').append(b);
+}
+const otro = document.createElement('label');
+otro.className = 'otro';
+otro.innerHTML = '<input id="gb" inputmode="decimal" autocomplete="off" aria-label="Otro límite en GB" placeholder="Otro">GB';
+$('limites').append(otro);
+$('gb').oninput = () => otro.classList.remove('mal');
+$('gb').onkeydown = e => {
+  if (e.key !== 'Enter') return;
+  const mb = Math.round(+e.target.value.trim().replace(',', '.') * 1000);
+  if (!(mb >= 100 && mb <= 256000)) return otro.classList.add('mal');
+  enviar('limite', { mb });
+  $('limites').hidePopover();
+};
+for (const b of document.querySelectorAll('[data-clave]'))
+  b.onclick = () => enviar('ajuste', { valores: { [b.dataset.clave]: b.ariaChecked !== 'true' } });
+
+
+// Cookies por sitio: guardar, borrar o abrir para verlas una a una.
+const botonIcono = (clase, nombre, d, accion) => {
+  const b = document.createElement('button');
+  b.className = clase;
+  b.ariaLabel = b.dataset.globo = nombre;
+  b.innerHTML = `<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`;
+  b.onclick = e => { e.preventDefault(); accion(b); };
+  return b;
+};
+const texto = (tipo, t) => { const n = document.createElement(tipo); n.textContent = t; return n; };
+const PAPELERA = 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', CANDADO = 'M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3';
+function pintarCookies({ lista, conservar }) {
+  if (!$('cookies').matches(':popover-open')) return;
+  const sitios = new Map(conservar.map(s => [s, []]));
+  for (const c of lista) sitios.has(c.sitio) ? sitios.get(c.sitio).push(c) : sitios.set(c.sitio, [c]);
+  const abiertos = new Set([...$('sitios').querySelectorAll('details[open]')].map(d => d.dataset.sitio));
+  const y = $('sitios').scrollTop;
+  const orden = [...sitios].sort(([a], [b]) => conservar.includes(b) - conservar.includes(a) || a.localeCompare(b));
+  $('sitios').replaceChildren(...orden.map(([sitio, cs]) => {
+    const d = document.createElement('details'), s = document.createElement('summary'), ul = document.createElement('ul');
+    d.dataset.sitio = sitio;
+    d.open = abiertos.has(sitio);
+    const guardado = conservar.includes(sitio);
+    const g = botonIcono('guardar', 'Guardar', CANDADO, () => enviar('cookies', { que: 'conservar', sitio, si: !guardado }));
+    g.ariaPressed = guardado;
+    s.append(texto('b', sitio), texto('small', cs.length), g, botonIcono('', 'Borrar', PAPELERA, () => enviar('cookies', { que: 'sitio', sitio })));
+    ul.append(...cs.map(c => {
+      const li = document.createElement('li');
+      li.append(texto('b', c.nombre), botonIcono('', 'Borrar', PAPELERA, () => enviar('cookies', { ...c, que: 'una' })));
+      return li;
+    }));
+    d.append(s, ul);
+    return d;
+  }));
+  $('sitios').scrollTop = y;
+}
+const TODAS = $('todas').textContent;
+const calmar = () => { $('todas').className = ''; $('todas').textContent = TODAS; };
+$('cookies').addEventListener('toggle', e => { calmar(); if (e.newState === 'open') enviar('cookies', { que: 'ver' }); });
+$('resto').onclick = () => enviar('cookies', { que: 'resto' });
+$('todas').onclick = () => {
+  if ($('todas').className) { calmar(); return enviar('cookies', { que: 'todas' }); }
+  $('todas').className = 'seguro';
+  $('todas').textContent = 'Pulsa otra vez para borrar';
+  setTimeout(calmar, 4000);
+};
+
+// Ocultación automática: la barra asoma al llevar el ratón a su borde.
+let modo = {}, dentro = false, reloj;
+const menuAbierto = () => !!document.querySelector(':is(.menu, .flotante:not(#buscador, #salida)):popover-open');
+// Un menú sujeta el panel si ya se veía, pero no lo saca; los de la dirección van aparte si está arriba.
+const sujeta = () => modo.visible && [...document.querySelectorAll(':is(.menu, .flotante:not(#buscador, #salida)):popover-open')].some(m => !modo.arriba || !m.matches('#principal, #sitio, #recorrido, #llavero'));
+function revisar() {
+  clearTimeout(reloj);
+  if (!modo.ocultar) return;
+  const si = dentro || sujeta() || (!modo.arriba && document.hasFocus() && document.activeElement === $('dir')) || !!document.querySelector('.renombrar, .arrastrada');
+  if (si !== modo.visible) reloj = setTimeout(() => enviar('asomar', { si }), si ? 60 : 280);
+}
+addEventListener('mousemove', e => {
+  const x = modo.derecha ? innerWidth - e.clientX : e.clientX;
+  const ahora = x <= (modo.visible ? modo.ancho : 8) && !(modo.arriba && e.clientY < 48);
+  if (ahora !== dentro) { dentro = ahora; revisar(); }
+});
+document.documentElement.addEventListener('mouseleave', () => { dentro = false; revisar(); });
+addEventListener('focusin', revisar);
+addEventListener('focusout', () => setTimeout(revisar));
+addEventListener('blur', () => { for (const m of document.querySelectorAll(':popover-open')) m.hidePopover(); revisar(); });
+for (const m of document.querySelectorAll('.menu, .flotante')) m.addEventListener('toggle', revisar);
+
+function direccion() { $('dir').focus(); $('dir').select(); }
+
+// Las pestañas se despliegan al abrirse y se pliegan al cerrarse.
+const quieto = matchMedia('(prefers-reduced-motion: reduce)');
+function plegar(f, direction) {
+  if (direction === 'reverse') f.inert = true;
+  return f.animate([{ height: 0, marginBottom: '-3px', opacity: 0, translate: '-12px' }, { height: '36px', marginBottom: 0, opacity: 1, translate: '0' }],
+    { duration: quieto.matches ? 0 : modo.ritmo ?? 220, easing: 'cubic-bezier(.215, .61, .355, 1)', direction, fill: direction === 'reverse' ? 'forwards' : 'none' });
+}
+
+// Se reutilizan las filas para no perder el foco ni recargar iconos.
+const filas = new Map();
+function fila(id) {
+  const f = document.createElement('div');
+  f.tabIndex = 0;
+  f.draggable = true;
+  f.dataset.id = id;
+  f.append(document.createElement('i'), document.createElement('span'));
+  f.onclick = () => enviar('activar', { id });
+  f.onauxclick = e => { if (e.button === 1) enviar('cerrar', { id }); };
+  f.onkeydown = e => { if (e.key === 'Enter' && e.target === f) enviar('activar', { id }); };
+  for (const [op, [nombre, d]] of Object.entries(P)) {
+    const b = document.createElement('button');
+    b.className = op;
+    b.ariaLabel = b.dataset.globo = nombre;
+    b.innerHTML = `<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`;
+    b.onclick = e => { e.stopPropagation(); enviar(op, { id }); };
+    f.append(b);
+  }
+  filas.set(id, f);
+  return f;
+}
+
+// Mientras no hay icono, la inicial de la web.
+function inicial(f, p) {
+  const i = f.firstChild;
+  if (!p || i.localName !== 'i') return;
+  const propia = p.url === 'majin:procesos' ? PARTES.nucleo[1] : p.url === 'majin:ajustes' ? 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4' : !p.url && 'M12 5v14M5 12h14';
+  const marca = propia || (f.dataset.sitio || p.titulo || '?')[0].toUpperCase();
+  if (i.dataset.marca === marca) return;
+  i.dataset.marca = marca;
+  i.classList.toggle('propia', !!propia);
+  i.replaceChildren(propia ? dibujo(propia).firstChild : marca);
+}
+function icono(id, png) {
+  const f = filas.get(id);
+  if (!f || (!png && f.firstChild.localName === 'i')) return;
+  if (!png) { f.firstChild.replaceWith(document.createElement('i')); inicial(f, modo.pestanas?.find(p => p.id === id)); return; }
+  const n = new Image();
+  n.onerror = () => icono(id, '');
+  n.alt = '';
+  n.draggable = false;
+  n.src = 'data:image/png;base64,' + png;
+  f.firstChild.replaceWith(n);
+  if (modo.medio?.id === id) pintarMedio(modo.medio);
+}
+
+// El realce viaja de la pestaña anterior a la nueva, y el color del espacio se funde.
+function transicion(e) {
+  const antes = modo.pestanas?.find(p => p.activa), ahora = e.pestanas.find(p => p.activa), ms = quieto.matches ? 0 : e.ritmo * 1.3;
+  if (!ms || !antes || !ahora || antes.id === ahora.id) return () => {};
+  const curva = { duration: ms, easing: 'cubic-bezier(.215, .61, .355, 1)', fill: 'both' };
+  if (modo.espacio !== e.espacio) {
+    const f = document.createElement('div');
+    f.id = 'fondo-anterior';
+    f.style.background = getComputedStyle(document.documentElement, '::before').background;
+    return () => {
+      $('fondo-anterior')?.remove();
+      document.body.append(f);
+      f.animate([{ opacity: 1 }, { opacity: 0 }], curva).finished.finally(() => f.remove());
+    };
+  }
+  const r = ($('realce') || filas.get(antes.id))?.getBoundingClientRect();
+  return () => {
+    $('realce')?.remove();
+    document.querySelector('.llega')?.classList.remove('llega');
+    const n = filas.get(ahora.id), d = n?.getBoundingClientRect(), l = $('lista').getBoundingClientRect();
+    if (!r?.height || !d?.height || n.getAnimations().length || r.y < l.y - 1 || r.bottom > l.bottom + 1 || d.y < l.y - 1 || d.bottom > l.bottom + 1) return;
+    const g = document.createElement('div');
+    g.id = 'realce';
+    n.classList.add('llega');
+    document.body.append(g);
+    const caja = b => ({ left: b.x + 'px', top: b.y + 'px', width: b.width + 'px', height: b.height + 'px' });
+    Object.assign(g.style, caja(d));
+    g.animate([{ ...caja(d), translate: `${r.x - d.x}px ${r.y - d.y}px` }, { ...caja(d), translate: '0 0' }], curva).finished.then(() => { g.remove(); n.classList.remove('llega'); }, () => {});
+  };
+}
+
+// Ocupa el sitio de la página hasta que tiene algo que enseñar.
+function pintarEspera(e) {
+  const p = e.pestanas.find(p => p.activa), si = !!p?.url && !esPropia(p.url) && !p.lista, caja = $('espera');
+  caja.classList.toggle('suelta', e.ocultar);
+  caja.classList.toggle('ver', si);
+}
+
+function pintar(e) {
+  const pasar = transicion(e);
+  const ids = new Set(e.pestanas.map(p => p.id));
+  for (const [id, f] of filas) if (!ids.has(id)) { filas.delete(id); plegar(f, 'reverse').finished.then(() => f.remove()); }
+  for (const p of e.pestanas) {
+    const f = filas.get(p.id) || fila(p.id);
+    f.className = ['p', f.matches('.vista') && 'vista', f.matches('.arrastrada') && 'arrastrada', f.matches('.llega') && p.activa && 'llega', p.activa && 'activa', p.fija && 'fija', !p.viva && p.url && !esPropia(p.url) && 'dormida', (p.suena || p.mudo) && 'suena', p.mudo && 'muda'].filter(Boolean).join(' ');
+    f.dataset.globo = p.titulo || p.url || 'Nueva pestaña';
+    f.dataset.sitio = /^https?:/.test(p.url) ? new URL(p.url).hostname.replace(/^www\./, '') : '';
+    altavoz(f.querySelector('.silenciar'), p.mudo);
+    inicial(f, p);
+    f.classList.toggle('cargando', p.cargando);
+    for (const [q, n] of [['fijar', p.fija ? 'Desfijar' : 'Fijar'], ['cerrar', p.fija ? 'Descargar' : 'Cerrar']]) { const b = f.querySelector('.' + q); b.ariaLabel = b.dataset.globo = n; }
+    f.children[1].textContent = p.titulo || p.url || 'Nueva pestaña';
+    if (p.activa) {
+      if (activa !== p.id || document.activeElement !== $('dir')) $('dir').value = p.url;
+      activa = p.id;
+      urlActiva = p.url;
+      $('copiar').disabled = !/^(https?|file):/.test(p.url);
+      $('bloqueo').hidden = p.bloqueo === null;
+      $('oscuro').hidden = p.oscura === null;
+      $('oscuro').ariaPressed = !!p.oscura;
+      $('bloqueo').ariaPressed = !!p.bloqueo;
+    }
+  }
+  const cambia = modo.visible !== e.visible;
+  const recoloca = 'arriba' in modo && (modo.arriba !== e.arriba || modo.derecha !== e.derecha);
+  const antes = modo.cfg;
+  modo = e;
+  if (recoloca) setTimeout(() => document.body.classList.remove('cambio'), e.ritmo + 50);
+  document.body.className = [!e.visible && 'oculta', e.derecha && 'derecha', e.arriba && 'arriba', e.cfg.contraida && 'contraida', e.cfg.nueva_abajo && 'abajo', (recoloca || document.body.matches('.cambio')) && 'cambio'].filter(Boolean).join(' ');
+  document.body.style.setProperty('--ancho', e.ancho + 'px');
+  document.documentElement.style.setProperty('--ritmo', e.ritmo + 'ms');
+  for (const b of document.querySelectorAll('[data-clave]')) b.ariaChecked = e[b.dataset.clave];
+  $('ram').textContent = tam(e.ram);
+  $('uso').ariaValueMax = e.limite;
+  $('uso').ariaValueNow = e.ram;
+  $('uso').firstChild.style.width = Math.min(100, e.ram / e.limite * 100) + '%';
+  $('limite').firstChild.textContent = tam(e.limite);
+  let fijo = false;
+  for (const b of $('limites').querySelectorAll('button')) fijo = (b.ariaChecked = +b.dataset.mb === e.limite) || fijo;
+  if (document.activeElement !== $('gb')) $('gb').value = fijo ? '' : String(e.limite / 1000).replace('.', ',');
+  pintarAjustes(e, antes);
+  pintarMemoria(e.cfg);
+  pintarMenu(e);
+  pintarEspacios(e);
+  pasar();
+  pintarRuta(e);
+  pintarClaves();
+  pintarEspera(e);
+  pintarBuscador();
+  pintarPanel();
+  pintarMedio(e.medio);
+  if (cambia) revisar();
+}
+/*AJUSTES_JS*/
+/*COLOR_JS*/
+/*ESPACIOS_JS*/
+/*MENU_JS*/
+/*BUSCADOR_JS*/
+/*EXTENSIONES_JS*/
+/*RUTA_JS*/
+/*CLAVES_JS*/
+/*PROCESOS_JS*/
+/*GLOBO_JS*/
+function ensenarSalida(si) {
+  const s = $('salida'), abierta = s.matches(':popover-open');
+  if (si && !abierta && !menuAbierto() && !$('buscador').matches(':popover-open')) s.showPopover();
+  else if (!si && abierta) s.hidePopover();
+}
+$('buscador').addEventListener('beforetoggle', e => { if (e.newState === 'open') ensenarSalida(false); });
+const volumen = $('volumen');
+volumen.oninput = () => { volumen.style.setProperty('--p', volumen.value + '%'); enviar('medio', { que: 'volumen', valor: +volumen.value }); };
+$('suena').onclick = () => enviar('activar', { id: modo.medio.id });
+const mando = Object.fromEntries([...document.querySelectorAll('[data-medio]')].map(b => [b.dataset.medio, b]));
+for (const q in mando) mando[q].onclick = () => enviar('medio', { que: q });
+function pintarMedio(m) {
+  $('medio').hidden = !m;
+  if (!m) return;
+  const img = filas.get(m.id)?.firstChild, hueco = $('suena').firstElementChild;
+  if (img && !img.isEqualNode(hueco)) hueco.replaceWith(img.cloneNode(true));
+  $('suena').lastElementChild.textContent = $('suena').dataset.globo = m.titulo;
+  volumen.disabled = !m.pausable;
+  if (!volumen.matches(':active')) volumen.value = m.mudo ? 0 : m.volumen;
+  volumen.style.setProperty('--p', volumen.value + '%');
+  mando.previoustrack.disabled = !m.antes;
+  mando.nexttrack.disabled = !m.sigue;
+  mando.pausa.disabled = !m.pausable;
+  mando.pausa.ariaLabel = m.marcha ? 'Pausar' : 'Reproducir';
+  mando.pausa.querySelector('path').setAttribute('d', m.marcha ? 'M8 6h2v12H8zM14 6h2v12h-2z' : 'M8 5.5v13l10-6.5z');
+  altavoz(mando.silencio, m.mudo);
+}
+enviar('lista');
+</script>
+</html>

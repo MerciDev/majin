@@ -1,0 +1,21 @@
+#ruta { display: flex; align-items: center; gap: 4px; width: 100%; height: 26px; margin: -4px 0; padding: 0 8px; font: inherit; font-size: 12px; }
+#ruta[hidden] { display: none; }
+#ruta:disabled { background: none; opacity: .5; }
+#ruta svg { flex: none; width: 14px; height: 14px; }
+#ruta span ~ svg { width: 11px; height: 11px; opacity: .6; }
+#ruta span { min-width: 0; line-height: 1.4; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#ruta svg + span { margin-left: 4px; }
+#ruta span ~ svg + span { margin-left: 0; }
+#ruta span:not(:last-child) { flex: none; max-width: 40%; opacity: .65; }
+header nav #ruta { flex: 0 1000 auto; min-width: 30px; overflow: hidden; width: auto; max-width: 360px; height: 28px; margin: 0 0 0 6px; }
+header nav #ruta span:not(:last-child) { flex: 0 1 auto; max-width: 150px; }
+#recorrido { position: fixed; inset: auto; margin: 0; width: 300px; }
+#recorrido button { position: relative; height: auto; min-height: 34px; padding: 6px 10px; }
+#recorrido i { position: relative; z-index: 1; flex: none; width: 9px; height: 9px; border-radius: 50%; background: color-mix(in srgb, var(--texto) 55%, transparent); }
+#recorrido button::before { content: ''; position: absolute; left: 13.5px; top: 0; bottom: 0; width: 2px; background: var(--velo-alto); }
+#recorrido button:first-child::before { top: 50%; }
+#recorrido button:last-child::before { bottom: 50%; }
+#recorrido small { display: block; overflow: hidden; text-overflow: ellipsis; font-size: 11px; opacity: .6; }
+#recorrido .luego span { opacity: .5; }
+#recorrido [aria-current] { font-weight: 600; }
+#recorrido [aria-current] i { background: var(--acento); box-shadow: 0 0 0 4px color-mix(in srgb, var(--acento) 30%, transparent); }

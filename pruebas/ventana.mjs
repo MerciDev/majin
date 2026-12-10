@@ -1,0 +1,12 @@
+import {spawn,execFileSync} from 'node:child_process';
+const [exe,dir,medir]=process.argv.slice(2);const w=ms=>new Promise(r=>setTimeout(r,ms));
+const p=spawn(exe,['--datos',dir+'/d-vent'],{stdio:'ignore',env:{...process.env,WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-port=9397'}});
+let sal=null;p.on('exit',c=>sal=c);
+const js=async e=>{const t=(await(await fetch('http://127.0.0.1:9397/json')).json()).find(t=>t.title==='Barra');const s=new WebSocket(t.webSocketDebuggerUrl);await new Promise(r=>s.onopen=r);const v=await new Promise(r=>{s.onmessage=m=>r(JSON.parse(m.data).result?.result?.value);s.send(JSON.stringify({id:1,method:'Runtime.evaluate',params:{expression:e,returnByValue:true}}))});s.close();return v};
+await w(25000);
+console.log('vacío:',execFileSync('pwsh',['-NoProfile','-Command',`$m=& '${medir}' -Id ${p.pid}; "$($m.ActivaMB) MB activa, $($m.ReservadaMB) reservada"`],{encoding:'utf8'}).trim());
+const a=await js('innerWidth+"x"+innerHeight');await js(`document.querySelector('[data-op=maximizar]').click()`);await w(1500);
+const b=await js('innerWidth+"x"+innerHeight');await js(`document.querySelector('[data-op=maximizar]').click()`);await w(1500);
+console.log('tamaño',a,'maximizada',b,'restaurada',await js('innerWidth+"x"+innerHeight'),'pantalla útil',await js('screen.availWidth+"x"+screen.availHeight'));
+await js(`setTimeout(()=>document.getElementById('salir').click(),100)`);await w(4000);console.log('cerrar ventana, salida:',sal);
+if(sal===null)p.kill();process.exit(0);

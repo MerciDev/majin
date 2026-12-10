@@ -1,0 +1,35 @@
+#llavero { position: fixed; inset: auto; margin: 0; width: 280px; padding: 8px; }
+#llavero h3 { display: flex; align-items: center; justify-content: space-between; min-height: 28px; margin: 0 2px 4px 6px; font-size: 12px; font-weight: 600; }
+#llavero h3 span { line-height: 1.4; overflow: hidden; text-overflow: ellipsis; opacity: .7; }
+#llavero .fila { display: flex; align-items: center; gap: 12px; width: 100%; height: auto; min-height: 36px; padding: 6px 10px; font: inherit; opacity: 1; }
+.fila span, .cuenta > span { flex: 1; min-width: 0; line-height: 1.4; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+:is(.fila, .cuenta) small { display: block; font-size: 11px; opacity: .6; overflow: hidden; text-overflow: ellipsis; }
+.cuenta > svg, .fila > svg { flex: none; color: var(--acento); }
+#pagina .cuenta { justify-content: flex-start; gap: 4px; }
+#pagina .cuenta > svg { margin-right: 10px; }
+#pagina .cuenta button, #pagina .forma .caja button { width: 28px; opacity: .7; }
+.forma { display: grid; gap: 8px; padding: 14px; }
+#llavero .forma { padding: 2px; }
+#pagina .forma { max-width: 360px; margin-inline: auto; }
+#pagina .forma .caja, #llavero .caja { display: flex; align-items: center; width: 100%; height: 36px; padding: 0 4px 0 0; border-radius: 9px; background: var(--velo); box-shadow: var(--canto); }
+:is(#pagina .forma, #llavero) .caja:focus-within { box-shadow: inset 0 0 0 1px var(--acento); }
+:is(#pagina .forma, #llavero) .caja.mal { box-shadow: inset 0 0 0 1px #e5484d; }
+.forma > button, #pagina .forma > button { width: 100%; height: 34px; border-radius: 9px; font: inherit; background: var(--velo); opacity: 1; }
+.forma > .si, #pagina .forma > .si { color: #14151a; background: var(--acento); }
+#pagina .forma > .peligro { color: #ff8a8d; }
+.forma.espera { pointer-events: none; }
+.forma.espera > .si { opacity: .5 !important; }
+.forma small { line-height: 1.4; text-align: center; opacity: .7; }
+.forma small:empty { display: none; }
+.buscar { display: flex; gap: 8px; padding: 12px 14px; }
+#pagina .buscar .caja { flex: 1; width: auto; }
+#pagina .buscar button { display: flex; gap: 8px; height: 34px; padding: 0 14px 0 10px; border-radius: 9px; background: var(--velo); box-shadow: var(--canto); }
+.claves > :not(.buscar) { border-top: 1px solid rgb(from var(--tinta) r g b / .06); }
+.claves > .forma { border: 0; }
+.claves p { padding: 22px; text-align: center; opacity: .6; }
+.cuenta em { margin-right: 6px; padding: 4px 7px; border-radius: 6px; font-size: 11px; font-style: normal; color: var(--acento); background: color-mix(in srgb, var(--acento) 15%, transparent); }
+#pagina .cuenta .elegir { width: auto; height: 34px; margin-left: 8px; padding: 0 12px; opacity: 1; }
+.sitios-bw { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 3px; border-radius: 10px; background: var(--velo); }
+#pagina .sitios-bw button { height: 30px; font-size: 12px; opacity: .7; }
+#pagina .sitios-bw [aria-checked=true] { background: var(--velo-alto); opacity: 1; }
+.lista-cuentas { max-height: min(60vh, 520px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--velo-alto) transparent; }

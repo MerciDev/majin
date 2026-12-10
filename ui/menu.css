@@ -1,0 +1,11 @@
+/* Menú principal: flota sobre la página, que abre un hueco con su misma forma y ritmo. */
+#puntos { anchor-name: --puntos; }
+#puntos svg { stroke-width: 2.6; }
+header nav { min-width: 0; }
+header nav button { flex: 0 1 28px; min-width: 0; }
+#principal { position-anchor: --puntos; position-area: bottom span-right; position-try-fallbacks: flip-inline; inset: auto; margin: 6px 0; width: 290px; max-height: calc(100vh - 56px); }
+#principal kbd { min-width: 0; padding: 0; background: none; box-shadow: none; opacity: .55; }
+#zoom { display: flex; align-items: center; gap: 4px; height: 34px; padding: 0 6px 0 10px; }
+#zoom > svg { margin-right: 8px; }
+#zoom #porcentaje { width: 52px; font: inherit; font-variant-numeric: tabular-nums; }
+#zoom i { width: 1px; height: 18px; margin: 0 4px; background: rgb(from var(--tinta) r g b / .12); }

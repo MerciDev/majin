@@ -1,0 +1,30 @@
+// node pruebas/color.mjs <majin.exe> <carpeta temporal>
+import {spawn,execFileSync} from 'node:child_process';import fs from 'node:fs';import {fileURLToPath} from 'node:url';
+const [exe,dir]=process.argv.slice(2);const w=ms=>new Promise(r=>setTimeout(r,ms));const d=dir+'/d-co';fs.rmSync(d,{recursive:true,force:true});
+const p=spawn(exe,['--datos',d,'https://example.com/'],{stdio:'ignore',env:{...process.env,WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-port=9396 --mute-audio'}});
+const cfg=()=>JSON.parse(fs.readFileSync(d+'/config.json','utf8'));const ok=(n,v)=>console.log(v?'OK  ':'MAL ',n);
+const cap=n=>execFileSync('pwsh',['-NoProfile','-File',fileURLToPath(new URL('cap.ps1',import.meta.url)),'-Id',String(p.pid),'-Salida',`${dir}/me${n}.jpg`]);
+try{await w(6000);
+const t=(await(await fetch('http://127.0.0.1:9396/json')).json()).find(t=>t.title==='Barra');const s=new WebSocket(t.webSocketDebuggerUrl);await new Promise(r=>s.onopen=r);
+let id=0;const esp={};s.onmessage=m=>{const o=JSON.parse(m.data);if(o.method==='Runtime.exceptionThrown')console.log('EXC',o.params.exceptionDetails.exception?.description);esp[o.id]?.(o.result)};
+const cdp=(method,params={})=>new Promise(r=>{esp[++id]=r;s.send(JSON.stringify({id,method,params}))});
+const js=async(e,t=350)=>{const r=await cdp('Runtime.evaluate',{expression:e,returnByValue:true,awaitPromise:true,userGesture:true});if(r.exceptionDetails)console.log('EXC',r.exceptionDetails.exception?.description);await w(t);return r.result?.value};
+const caja=q=>js(`(()=>{const r=document.querySelector('${q}').getBoundingClientRect();return [r.x,r.y,r.width,r.height]})()`,0);
+const raton=(type,x,y)=>cdp('Input.dispatchMouseEvent',{type,x,y,button:'left',buttons:type==='mouseReleased'?0:1,clickCount:1});
+const arrastra=async(q,a,b)=>{const [x,y,an,al]=await caja(q);await raton('mousePressed',x+an*a[0],y+al*a[1]);for(let i=1;i<=6;i++){await raton('mouseMoved',x+an*(a[0]+(b[0]-a[0])*i/6),y+al*(a[1]+(b[1]-a[1])*i/6));await w(30)}await raton('mouseReleased',x+an*b[0],y+al*b[1]);await w(350)};
+const boton=n=>js(`document.querySelector('.editor [aria-label="${n}"]').click()`);const est=k=>js(`document.documentElement.style.getPropertyValue('${k}')`,0);
+await cdp('Runtime.enable');
+await js(`enviar('ajustes')`,700);await js(`abrirSeccion(1);document.querySelector('.editor').scrollIntoView({block:'center'})`,600);
+ok('sin colores al empezar',!cfg().tema||cfg().tema.puntos.length===0);cap(1);
+await js(`document.querySelectorAll('.pasteles div button')[1].click()`);ok('pastel rosa',cfg().tema.puntos.length===1&&(await est('--fondo')).startsWith('oklch'));
+await arrastra('.punto.primero',[.5,.5],[-1.2,1.5]);const q=cfg().tema.puntos[0];ok('arrastrar el punto '+q.map(n=>n.toFixed(2)),q[0]<.75&&q[1]>.5);cap(2);
+await boton('Añadir color');await boton('Añadir color');ok('tres colores en armonía',cfg().tema.puntos.length===3&&cfg().tema.armonia===0&&(await est('--fondo')).includes('gradient'));
+await boton('Armonía');ok('cambia de armonía',cfg().tema.armonia===1);
+await arrastra('.onda input',[.5,.5],[.75,.5]);ok('opacidad '+cfg().opacidad,cfg().opacidad>68&&cfg().opacidad<82);
+await arrastra('.rueda',[.5,.06],[.94,.5]);ok('textura '+cfg().tema.grano,cfg().tema.grano===4);cap(3);
+await boton('Claro');ok('modo claro',cfg().tema.modo==='claro'&&await js(`document.documentElement.matches('.claro')`));await w(500);cap(4);
+await js(`$('puntos').click()`,500);cap(5);await js(`principal.hidePopover()`);
+await boton('Oscuro');await boton('Quitar color');await boton('Quitar color');await boton('Quitar color');ok('vuelve al neutro',cfg().tema.puntos.length===0&&!await est('--fondo')&&!await est('--acento'));
+await js(`document.querySelectorAll('.pasteles div button')[7].click()`);await js(`enviar('activar',{id:modo.pestanas[0].id})`,700);cap(6);
+s.close();}catch(e){console.log('ERROR',e)}
+spawn('taskkill',['/PID',String(p.pid)]);await w(2500);console.log('cerrado:',p.exitCode);process.exit(0);

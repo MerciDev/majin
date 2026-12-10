@@ -1,0 +1,31 @@
+import {spawn,execFileSync} from 'node:child_process';import fs from 'node:fs';
+const [exe,dir,medir]=process.argv.slice(2);const w=ms=>new Promise(r=>setTimeout(r,ms));
+const abrir=(d,args)=>spawn(exe,['--datos',d,...args],{stdio:'ignore',env:{...process.env,WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-port=9397 --mute-audio'}});
+const lista=async()=>(await(await fetch('http://127.0.0.1:9397/json')).json());
+const js=async(t,e)=>{const s=new WebSocket(t.webSocketDebuggerUrl);await new Promise(r=>s.onopen=r);const v=await Promise.race([w(9000),new Promise(r=>{s.onmessage=m=>r(JSON.parse(m.data).result?.result?.value);s.send(JSON.stringify({id:1,method:'Runtime.evaluate',params:{expression:e,returnByValue:true,awaitPromise:true}}))})]);s.close();return v};
+const barra=async()=>(await lista()).find(t=>t.title==='Barra');const pag=async u=>(await lista()).find(t=>t.type==='page'&&t.url.includes(u));
+const fin=p=>new Promise(r=>{p.on('exit',r);spawn('taskkill',['/PID',String(p.pid)]);setTimeout(()=>{spawn('taskkill',['/PID',String(p.pid),'/T','/F']);r('forzado')},9000)});
+const PR=`Promise.all(['https://securepubads.g.doubleclick.net/tag/js/gpt.js','https://www.google-analytics.com/analytics.js','https://sb.scorecardresearch.com/beacon.js','https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js'].map(u=>fetch(u,{mode:'no-cors'}).then(()=>'pasa',()=>'bloq'))).then(x=>x.join(' '))`;
+const ok=(n,c,d)=>console.log(c?'OK   ':'FALLO',n,c?'':JSON.stringify(d));
+const d=dir+'/d-bloq';fs.rmSync(d,{recursive:true,force:true});
+let p=abrir(d,['https://example.com/']);await w(9000);
+let r=await js(await pag('example.com'),PR);ok('bloquea en el primer arranque',r==='bloq bloq bloq pasa',r);
+ok('botón activo',await js(await barra(),`$('bloqueo').ariaPressed+$('bloqueo').hidden`)==='truefalse');
+await js(await barra(),`$('bloqueo').click()`);await w(5000);
+r=await js(await pag('example.com'),PR);ok('permite el sitio',r==='pasa pasa pasa pasa',r);
+console.log(JSON.parse(fs.readFileSync(d+'/config.json')).sin_bloqueo);
+await js(await barra(),`enviar('ir',{texto:'https://example.org/'})`);await w(4000);
+r=await js(await pag('example.org'),PR);ok('sigue bloqueando en otros',r==='bloq bloq bloq pasa',r);
+console.log('cierre',await fin(p));await w(2500);
+const t0=Date.now();p=abrir(d,['https://example.com/','https://example.org/']);await w(6000);
+r=[await js(await pag('example.com'),PR),await js(await pag('example.org'),PR)];ok('se mantiene al reiniciar',r[0]==='pasa pasa pasa pasa'&&r[1]==='bloq bloq bloq pasa',r);
+await js(await barra(),`enviar('activar',{id:1})`);await w(1500);await js(await barra(),`$('bloqueo').click()`);await w(5000);
+r=await js(await pag('example.com'),PR);ok('vuelve a bloquear',r==='bloq bloq bloq pasa',r);
+await fin(p);await w(2000);
+const D=['https://elpais.com/','https://www.marca.com/','https://www.20minutos.es/','https://www.theguardian.com/international'];
+for(const b of [false,true,false,true]){const q=dir+'/d-per'+Date.now();fs.mkdirSync(q);fs.writeFileSync(q+'/config.json',JSON.stringify({bloqueo:b}));
+ p=abrir(q,['--sin-limites',...D]);await w(50000);
+ const pet=[];for(const u of D){const t=await pag(new URL(u).hostname);pet.push(t?await js(t,`performance.getEntriesByType('resource').length+'/'+document.body.innerText.length`):'no')}
+ const m=execFileSync('pwsh',['-NoProfile','-Command',`$m=& '${medir}' -Id ${p.pid}; "$($m.ActivaMB) MB activa, $($m.ReservadaMB) reservada, $($m.Procesos) procesos"`],{encoding:'utf8'}).trim();
+ console.log(b?'CON':'SIN','bloqueador:',m,'| peticiones/texto',pet.join(' '));await fin(p);await w(2500);}
+process.exit(0);

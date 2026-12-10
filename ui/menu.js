@@ -1,0 +1,44 @@
+// Menú principal. Cada fila: [orden, nombre, icono, atajo, necesita página].
+const MENU = [
+  ['nueva', 'Nueva pestaña', 'M4 5h16v14H4zM12 9v6M9 12h6', 'Ctrl+T'],
+  ['ventana', 'Nueva ventana', 'M4 8h12v11H4zM8 8V5h12v11h-4', 'Ctrl+Mayús+N'],
+  ['reabrir', 'Reabrir pestaña cerrada', 'M4 12a8 8 0 1 0 2.5-5.8M4 3v5h5M12 8v4l3 2', 'Ctrl+Mayús+T'],
+  ['carpeta', 'Nueva carpeta', D.carpeta],
+  ['espacio', 'Nuevo espacio', ICONOS[9]],
+  null,
+  ['descargas', 'Descargas', 'M12 4v11M7 11l5 5 5-5M5 20h14', 'Ctrl+J', true],
+  ['imprimir', 'Imprimir', 'M7 9V4h10v5M7 17H4V9h16v8h-3M7 14h10v6H7z', 'Ctrl+P', true],
+  ['guardar', 'Guardar página', 'M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6', '', true],
+  ['traducir', 'Traducir página', 'M4 6h10M9 4v2M12 6c-1 4-4 7-8 8M6 9c1 2 4 4 6 5M12 20l4-10 4 10M13.5 17h5', '', true],
+  ['buscar', 'Buscar en la página', 'M11 5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM15.5 15.5L20 20', 'Ctrl+F', true],
+  null, 'zoom', null,
+  ['ajustes', 'Ajustes', 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4', 'Ctrl+,'],
+  ['inspeccionar', 'Herramientas de desarrollo', 'M8 8l-4 4 4 4M16 8l4 4-4 4M13 5l-2 14', '', true],
+  ['tareas', 'Administrador de tareas', 'M4 13h4l2-7 4 12 2-5h4', '', true],
+  null,
+  ['salir', 'Salir', 'M7 7l10 10M17 7L7 17', 'Ctrl+Mayús+Q'],
+];
+const principal = $('principal');
+for (const f of MENU) {
+  if (!f) { principal.append(el('hr')); continue; }
+  if (f === 'zoom') {
+    const boton = (nombre, d, op, mas) => { const b = botonIcono('', nombre, d, () => enviar(op, mas)); b.dataset.pagina = ''; return b; };
+    const p = el('button', { id: 'porcentaje', ariaLabel: 'Restablecer zoom' });
+    p.dataset.pagina = '';
+    p.onclick = () => enviar('zoom', { paso: 0 });
+    const completa = botonIcono('', 'Pantalla completa', 'M14 4h6v6M20 4l-6 6M10 20H4v-6M4 20l6-6', () => { principal.hidePopover(); enviar('completa'); });
+    principal.append(el('div', { id: 'zoom' }, el('span', {}, 'Zoom'), boton('Reducir', 'M6 12h12', 'zoom', { paso: -1 }), p, boton('Ampliar', 'M12 6v12M6 12h12', 'zoom', { paso: 1 }), el('i'), completa));
+    continue;
+  }
+  const [op, nombre, d, atajo, pagina] = f;
+  const b = el('button', { role: 'menuitem' }, ...dibujo(d).childNodes, el('span', {}, nombre), el('kbd', {}, atajo ?? ''));
+  if (pagina) b.dataset.pagina = '';
+  b.dataset.orden = op;
+  b.onclick = () => { principal.hidePopover(); op === 'carpeta' ? nuevaCarpeta() : op === 'espacio' ? nuevoEspacio() : enviar(op); };
+  principal.append(b);
+}
+function pintarMenu(e) {
+  for (const b of principal.querySelectorAll('[data-pagina]')) b.disabled = e.zoom === null;
+  principal.querySelector('[data-orden=reabrir]').disabled = !e.reabrir;
+  $('porcentaje').textContent = (e.zoom ?? 100) + '%';
+}

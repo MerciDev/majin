@@ -1,0 +1,26 @@
+// node pruebas/medios.mjs <majin.exe> <carpeta temporal> — altavoz y controles de reproducción
+import {spawn} from 'node:child_process';import fs from 'node:fs';import http from 'node:http';
+const [exe,dir]=process.argv.slice(2);const w=ms=>new Promise(r=>setTimeout(r,ms));const d=dir+'/d-me';fs.rmSync(d,{recursive:true,force:true});
+// Un tono casi inaudible: el motor solo avisa si hay sonido de verdad.
+const N=8000*60,wav=Buffer.alloc(44+N*2);wav.write('RIFF',0);wav.writeUInt32LE(36+N*2,4);wav.write('WAVEfmt ',8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(8000,24);wav.writeUInt32LE(16000,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write('data',36);wav.writeUInt32LE(N*2,40);for(let i=0;i<N;i++)wav.writeInt16LE(Math.round(100*Math.sin(i/8000*6.283*200)),44+i*2);
+http.createServer((q,r)=>{if(q.url==='/a.wav'){r.setHeader('content-type','audio/wav');return r.end(wav)}r.setHeader('content-type','text/html; charset=utf-8');r.end(`<title>Música</title><script>const a=new Audio('/a.wav');let n=0;navigator.mediaSession.setActionHandler('nexttrack',()=>n++)</script>`)}).listen(9402);
+const ok=(n,v,x='')=>console.log(v?'OK  ':'MAL ',n,x);const lista=async()=>(await fetch('http://127.0.0.1:9391/json')).json();
+const con=async t=>{const s=new WebSocket(t.webSocketDebuggerUrl);await new Promise(r=>s.onopen=r);let i=0;const q={};s.onmessage=m=>{const o=JSON.parse(m.data);q[o.id]?.(o.result)};const cdp=(method,params={})=>new Promise((r,no)=>{q[++i]=r;setTimeout(()=>no(Error('sin respuesta '+method)),15000);s.send(JSON.stringify({id:i,method,params}))});
+const js=async(e,t=300,g=false)=>{const r=await cdp('Runtime.evaluate',{expression:e,returnByValue:true,awaitPromise:true,userGesture:g});if(r.exceptionDetails)console.log('EXC',r.exceptionDetails.exception?.description);await w(t);return r.result?.value};js.foto=async f=>fs.writeFileSync(f,Buffer.from((await cdp('Page.captureScreenshot',{format:'png',clip:{x:0,y:0,width:240,height:800,scale:1}})).data,'base64'));return js};
+const p=spawn(exe,['--datos',d,'http://127.0.0.1:9402/'],{stdio:'ignore',env:{...process.env,WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-port=9391'}});
+try{await w(6000);const b=await con((await lista()).find(t=>t.title==='Barra')),y=await con((await lista()).find(t=>t.url.includes('9402')));await y('a.play()',2500,true);
+const V='a',clic=(q,t=900)=>b(`mando.${q}.click()`,t);
+ok('altavoz y controles',await b(`!!document.querySelector('.p.suena .silenciar')?.checkVisibility()&&!$('medio').hidden`),JSON.stringify(await b('modo.medio')));
+await b(`enviar('ajustes')`,1500);ok('siguen con la pestaña de fondo',await b(`!$('medio').hidden&&!modo.pestanas[0].activa&&modo.pestanas[0].suena`));await b.foto(dir+'/me1.png');
+await clic('pausa',2500);ok('pausa de fondo',await y(V+'.paused')&&await b('!modo.medio.marcha'));ok('el altavoz se va y los controles no',await b(`!document.querySelector('.p.suena')&&!$('medio').hidden`));
+await clic('pausa',2500);ok('reanuda de fondo',!await y(V+'.paused')&&await b('modo.medio.marcha'));
+await clic('silencio');ok('silencia',await b('modo.medio.mudo&&modo.pestanas[0].mudo'));await b.foto(dir+'/me2.png');await b(`document.querySelector('.p.suena .silenciar').click()`,900);ok('y suena desde la pestaña',await b('!modo.medio.mudo'));
+ok('sin anterior, con siguiente',await b('mando.previoustrack.disabled&&!mando.nexttrack.disabled'));await clic('nexttrack');ok('siguiente',await y('n')===1);
+await y("navigator.mediaSession.metadata=new MediaMetadata({title:'Canción de prueba con un título bastante largo'})",600);ok('título de lo que suena',(await b(`$('suena').innerText`)).startsWith('Canción de prueba'));
+await b(`volumen.value=40;volumen.oninput()`,700);ok('volumen',await y('a.volume')===.4&&await b('modo.medio.volumen')===40);await y('a.volume=.7',600);ok('y sigue al de la web',await b('volumen.value')==='70');
+await clic('silencio');await b(`volumen.value=60;volumen.oninput()`,700);ok('mover el volumen quita el silencio',await b('!modo.medio.mudo'));await b(`volumen.value=0;volumen.oninput()`,700);ok('a cero siguen los controles',await b(`!$('medio').hidden`));await b(`volumen.value=60;volumen.oninput()`,1500);
+const sobre=q=>b(`document.querySelector('${q}').dispatchEvent(new MouseEvent('mouseover',{bubbles:true}))`,900);await sobre('.p');ok('globo propio',await b(`globo.matches(':popover-open')&&globo.innerText.includes('Música')&&!document.querySelector('#panel [title]')`),JSON.stringify(await b('globo.innerText')));await b.foto(dir+'/me1.png');
+await b(`poner({contraida:true})`,900);await sobre('#nueva');await sobre('.p');ok('globo con la barra contraída',await b(`globo.matches(':popover-open')&&globo.getBoundingClientRect().x>=modo.ancho`));await b.foto(dir+'/me2.png');await sobre('#nueva');ok('se quita',await b(`!globo.matches(':popover-open')&&!recortes.size`));await b(`poner({contraida:false})`,600);
+await b(`$('suena').click()`,700);ok('pulsar el título va a su pestaña',await b('modo.pestanas[0].activa'));
+await b(`enviar('cerrar',{id:modo.pestanas[0].id})`,1200);ok('al cerrarla desaparecen',await b(`$('medio').hidden`));
+}catch(e){console.log('ERROR',e)}spawn('taskkill',['/PID',String(p.pid)]);await w(3500);console.log('salida',p.exitCode);process.exit(0);

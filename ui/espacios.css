@@ -1,0 +1,55 @@
+#espacio { display: flex; align-items: center; height: 24px; padding: 0 10px; font-weight: 600; opacity: .75; }
+#espacio span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 1.4; }
+#espacios { display: flex; gap: 4px; overflow: auto hidden; scrollbar-width: none; }
+#espacios [aria-current] { opacity: 1; color: var(--acento); background: var(--velo-alto); }
+/* El hueco inicial equilibra el botón de añadir, para que los iconos queden en el centro. */
+#espacios::before { content: ""; flex: 0 1 28px; }
+#espacios button:first-child, #espacios .mas { margin-left: auto; }
+#espacios .mas { opacity: .45; }
+#espacios .temporal { outline: 1.5px dashed color-mix(in srgb, currentColor 45%, transparent); outline-offset: -2px; }
+#espacio.temporal { color: var(--acento); opacity: 1; }
+.c { display: flex; align-items: center; height: 34px; flex: none; gap: 10px; padding: 0 10px; border-radius: var(--radio); transition: background .12s; }
+.c:hover { background: var(--velo); }
+.c svg { flex: none; }
+.c span { flex: 1; line-height: 1.4; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.c .punta { width: 12px; height: 12px; opacity: .6; transition: rotate var(--ritmo) var(--curva); }
+.c.abierta .punta { rotate: 90deg; }
+.p.dentro { margin-left: 14px; }
+#corte { flex: none; width: auto; margin: 5px 10px; border: 0; border-top: 1px solid var(--velo-alto); }
+input.renombrar { flex: 1; width: 100%; height: 24px; padding: 0 6px; border-radius: 6px; background: var(--velo-alto); }
+.arrastrada { opacity: .4; }
+.sobre { background: var(--velo-alto) !important; box-shadow: inset 0 0 0 1px var(--acento) !important; }
+.sobre-antes { box-shadow: 0 -2px 0 var(--acento) !important; }
+.sobre-despues { box-shadow: 0 2px 0 var(--acento) !important; }
+.contraida :is(#espacio, .c span, .c .punta) { display: none; }
+.saliente { position: fixed; display: flex; flex-direction: column; gap: 3px; overflow: hidden; pointer-events: none; }
+#fondo-anterior { position: fixed; inset: 0; z-index: -1; pointer-events: none; }
+#realce { position: fixed; border-radius: var(--radio); background: var(--velo-alto); box-shadow: var(--canto); pointer-events: none; }
+.p.activa.llega { background: none; box-shadow: none; transition: none; }
+.contraida .c { justify-content: center; padding: 0; }
+.contraida .p.dentro { margin-left: 0; }
+.contraida #espacios { flex-direction: column; align-items: center; }
+.contraida #espacios::before { display: none; }
+.contraida #espacios button { margin: 0; }
+.abajo #espacios { order: 2; }
+
+/* Los menús flotantes comparten forma, animación y cristal con el tema. */
+#contexto { position: fixed; inset: auto; left: var(--x); top: var(--y); margin: 0; width: 230px; }
+#contexto:has(.editor) { width: 300px; }
+#contexto .editor { padding: 6px; }
+#contexto .pasteles > div { gap: 3px; }
+#contexto .pasteles div button { width: 22px !important; height: 22px !important; }
+.flotante { padding: 6px; border: 0; border-radius: 12px; overflow: hidden auto; scrollbar-width: none; color: inherit; max-height: calc(100vh - 16px); }
+.menu, .flotante, .opciones { box-shadow: var(--canto); --plegado: inset(0 0 100% 0 round 12px); clip-path: var(--plegado); transition: clip-path var(--ritmo) var(--curva), display var(--ritmo) allow-discrete, overlay var(--ritmo) allow-discrete; }
+.menu { --plegado: inset(100% 0 0 0 round 12px); border-radius: 12px; }
+:is(.menu, .flotante, .opciones):popover-open { clip-path: inset(0 0 0 0 round 12px); }
+@starting-style { :is(.menu, .flotante, .opciones):popover-open { clip-path: var(--plegado); } }
+.flotante > button { display: flex; align-items: center; gap: 12px; width: 100%; height: 32px; padding: 0 10px; font: inherit; opacity: 1; }
+.flotante > button span { flex: 1; text-align: left; line-height: 1.4; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.flotante hr { margin: 6px 4px; border: 0; border-top: 1px solid rgb(from var(--tinta) r g b / .09); }
+.flotante button:disabled { opacity: .35; background: none; }
+.flotante .marca { width: 14px; color: var(--acento); }
+.iconos { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; padding: 4px; }
+.iconos button { width: 100%; height: 34px; }
+.iconos [aria-checked=true] { color: var(--acento); background: var(--velo-alto); opacity: 1; }
+.menu, .flotante, .opciones { background: var(--menu) !important; }

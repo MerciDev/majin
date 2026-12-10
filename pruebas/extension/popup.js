@@ -1,0 +1,1 @@
+chrome.tabs.query({active:true,currentWindow:true},async l=>{const t=l[0];document.getElementById('t').textContent='Pestaña activa: '+(t&&t.url);document.body.dataset.url=t&&t.url;try{const r=await chrome.scripting.executeScript({target:{tabId:t.id},func:()=>document.title});document.body.dataset.titulo=r[0].result}catch(e){document.body.dataset.titulo='ERR '+e.message}});

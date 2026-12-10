@@ -1,0 +1,27 @@
+import {spawn,execFileSync} from 'node:child_process';import fs from 'node:fs';import http from 'node:http';
+const [exe,dir]=process.argv.slice(2);const w=ms=>new Promise(r=>setTimeout(r,ms));const d=dir+'/d-ck';fs.rmSync(d,{recursive:true,force:true});
+const aviso=(b)=>`<div class=x><p>Usamos cookies propias y de terceros</p><button onclick="window.r='ACEPTA'">Aceptar todo</button>${b}</div>`;
+const srv=http.createServer((q,r)=>{r.setHeader('content-type','text/html; charset=utf-8');r.setHeader('set-cookie',['a=1; Max-Age=9999','b=2; Max-Age=9999']);
+r.end('<title>T</title><script>localStorage.x=1</script>'+(q.url==='/1'?aviso(`<button onclick="window.r='RECHAZA'">Rechazar todas</button>`):q.url==='/2'?aviso(`<button onclick="window.r='PAGA'">Rechazar y suscribirse</button>`):'<button onclick="window.r=1">Rechazar</button> solicitud'))}).listen(8391,'127.0.0.1');
+const p=spawn(exe,['--datos',d],{stdio:'ignore',env:{...process.env,WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-port=9397 --mute-audio'}});
+const lista=async()=>(await(await fetch('http://127.0.0.1:9397/json')).json());
+const js=async(q,e)=>{const t=(await lista()).find(t=>q==='B'?t.title==='Barra':t.type==='page'&&t.url.includes(q));if(!t)return 'sin página';const s=new WebSocket(t.webSocketDebuggerUrl);await new Promise(r=>s.onopen=r);const v=await new Promise(r=>{s.onmessage=m=>r(JSON.parse(m.data).result);s.send(JSON.stringify({id:1,method:'Runtime.evaluate',params:{expression:e,returnByValue:true,userGesture:true}}))});s.close();if(v.exceptionDetails)console.log('EXC',v.exceptionDetails.exception?.description);return v.result?.value};
+const ir=async u=>{await js('B',`enviar('ir',{texto:'${u}'})`)};
+const ok=(n,c,x)=>console.log(c?'OK   ':'FALLO',n,c?'':JSON.stringify(x));
+const sitios=async()=>{await js('B',`enviar('cookies',{que:'ver'})`);await w(500);return js('B',`[...document.querySelectorAll('#sitios details')].map(d=>d.dataset.sitio+':'+d.querySelector('small').textContent).join(' ')`)};
+try{await w(6000);
+await ir('http://127.0.0.1:8391/1');await w(2500);let r=await js('8391/1','window.r');ok('rechaza el aviso',r==='RECHAZA',r);
+await ir('http://127.0.0.1:8391/2');await w(2500);r=await js('8391/2','String(window.r)');ok('no acepta ni paga',r==='undefined',r);
+await ir('http://127.0.0.1:8391/3');await w(2000);r=await js('8391/3','String(window.r)');ok('no toca botones ajenos',r==='undefined',r);
+await js('B',`enviar('nueva')`);await ir('https://stackoverflow.com/questions');await w(9000);
+console.log('Stack Overflow:',await js('stackoverflow',`JSON.stringify({aviso:!!document.querySelector('#onetrust-banner-sdk')&&document.querySelector('#onetrust-banner-sdk').getClientRects().length,grupos:decodeURIComponent((document.cookie.match(/OptanonConsent=([^;]+)/)||[])[1]||'').match(/groups=[^&]*/)?.[0]})`));
+console.log('icono:',await js('B','filas.get(2).firstChild.naturalWidth'));await js('B',`$('cookies').showPopover()`);await w(600);r=await sitios();console.log(r);ok('lista sitios',/127.0.0.1:2/.test(r)&&/stackoverflow.com:/.test(r),r);
+await js('B',`document.querySelector('[data-sitio="stackoverflow.com"] summary').click()`);await w(300);
+execFileSync('pwsh',['-NoProfile','-File',dir+'/cap.ps1','-Id',String(p.pid),'-Salida',dir+'/ck.jpg']);
+await js('B',`document.querySelector('[data-sitio="127.0.0.1"] .guardar').click()`);await w(700);
+await js('B',`enviar('cerrar',{id:2})`);await w(4500);r=await sitios();ok('al cerrar borra ese sitio y respeta el guardado',!/stackoverflow/.test(r)&&/127.0.0.1:2/.test(r),r);
+ok('guardado en config',JSON.parse(fs.readFileSync(d+'/config.json')).conservar.includes('127.0.0.1'));
+await js('B',`document.querySelector('[data-sitio="127.0.0.1"] li button').click()`);await w(600);r=await sitios();ok('borra una sola',/127.0.0.1:1/.test(r),r);
+await js('B',`$('todas').click()`);await w(400);r=await sitios();ok('pide confirmar',/127.0.0.1:1/.test(r),r);await js('B',`$('todas').click()`);await w(600);r=await sitios();ok('borra todas',!/:[1-9]/.test(r),r);
+}catch(e){console.log('ERROR',e)}
+spawn('taskkill',['/PID',String(p.pid)]);await w(2500);process.exit(0);

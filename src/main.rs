@@ -1,0 +1,1559 @@
+#![windows_subsystem = "windows"]
+#![recursion_limit = "256"]
+
+mod bitwarden;
+mod bloqueo;
+mod claves;
+mod config;
+mod cookies;
+mod espacios;
+mod extensiones;
+mod historial;
+mod llavero;
+mod medios;
+mod motor;
+mod paso;
+mod procesos;
+mod red;
+mod ruta;
+mod ventanas;
+mod youtube;
+
+use config::Config;
+use serde_json::{Value, json};
+use std::{
+    path::PathBuf,
+    sync::{Arc, atomic::{AtomicBool, Ordering}},
+    time::{Duration, Instant},
+};
+use tao::{
+    dpi::LogicalSize,
+    event::{Event, StartCause, WindowEvent},
+    event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy},
+    platform::windows::{IconExtWindows, WindowBuilderExtWindows, WindowExtWindows},
+    window::{Fullscreen, Icon, ResizeDirection, Window, WindowBuilder},
+};
+use youtube::Video;
+use wry::{
+    MemoryUsageLevel, NewWindowResponse, PageLoadEvent, Rect, WebContext, WebView, WebViewBuilder,
+    WebViewBuilderExtWindows, WebViewExtWindows,
+    dpi::{LogicalPosition, LogicalSize as Size},
+};
+
+/// Cristal que queda a la vista alrededor de la página.
+const MARGEN: f64 = 8.0;
+/// Alto de la barra superior.
+const CABECERA: f64 = 48.0;
+/// Página interna que dibuja la propia barra.
+const AJUSTES: &str = "majin:ajustes";
+const PROCESOS: &str = "majin:procesos";
+
+/// Título de una página propia, de las que pinta la barra.
+pub fn interna(url: &str) -> Option<&'static str> {
+    match url {
+        AJUSTES => Some("Ajustes"),
+        PROCESOS => Some("Procesos"),
+        _ => None,
+    }
+}
+const PULSO: Duration = Duration::from_secs(3);
+/// Iguales para todas las vistas: WebView2 no admite argumentos distintos en la misma carpeta.
+/// Sustituyen a los de wry, que desactivan SmartScreen. Las pestañas de un mismo sitio comparten proceso.
+const ARGS: &str = "--process-per-site --disable-features=msWebOOUI,msPdfOOUI";
+/// Un vídeo avisa cada dos segundos mientras se reproduce.
+const REPRODUCIENDO: Duration = Duration::from_secs(8);
+/// Avisa de formularios a medias y de uso de cámara o micrófono.
+const VIGIA: &str = r#"(() => {
+  if (window === top) new PerformanceObserver((l, o) => {
+    if (!l.getEntriesByName('first-contentful-paint').length) return;
+    o.disconnect();
+    window.ipc && window.ipc.postMessage('pintada');
+  }).observe({ type: 'paint', buffered: true });
+  const avisar = () => window.ipc && window.ipc.postMessage('proteger');
+  addEventListener('input', e => { if (e.isTrusted) avisar(); }, { capture: true });
+  const m = navigator.mediaDevices;
+  if (m && m.getUserMedia) {
+    const original = m.getUserMedia.bind(m);
+    m.getUserMedia = c => { avisar(); return original(c); };
+  }
+})();"#;
+
+pub enum Ev {
+    Ui(String),
+    Titulo(u32, String),
+    Carga(u32, bool, String),
+    /// Empieza a ir a otra página.
+    Cargando(u32, u64, String),
+    /// Ha terminado ese viaje, bien o mal.
+    Cargada(u32, u64),
+    /// La animación de carga ya se ha visto lo suficiente.
+    Destapar(u32, u32),
+    /// La web ya tiene algo que enseñar.
+    Pintada(u32),
+    /// Una página que vuelve ya se ha redibujado.
+    Fotograma(u32),
+    /// Una navegación (por su número) lleva un rato sin pintar nada.
+    Vacia(u32, u32),
+    /// Cambia el recorrido de una pestaña.
+    Ruta(u32, Value),
+    Abrir(String),
+    Proteger(u32),
+    Sonido(u32),
+    /// El ratón toca el borde de arriba a pantalla completa.
+    Borde(bool),
+    /// Lo que la web dice de su reproducción.
+    Medio(u32, String),
+    Descarga(u32, i32),
+    Completa(u32, bool),
+    Video(u32, String),
+    Bloqueo(bool),
+    /// Extensión descargada: identificador, carpeta y si fue bien.
+    Bajada(String, PathBuf, bool),
+    Instalada(Option<String>, PathBuf, bool),
+    Ventanita(String),
+    Icono(u32, String),
+    Cookies(Vec<cookies::Cookie>),
+    /// Resultado de abrir la caja fuerte, y qué se pidió.
+    Caja(&'static str, Result<claves::Llave, claves::Fallo>),
+    /// Han pedido cuentas desde un campo: pestaña, dirección de quien lo pide y sitio del campo.
+    Campo(u32, String, [f64; 4]),
+    Bw(llavero::Bw),
+    /// El enlace que se acaba de pulsar va en segundo plano.
+    Fondo,
+    Procesos(Vec<procesos::Proceso>),
+    /// Ya hace rato que se copió una contraseña.
+    Copiada(u32),
+    Atajo(Atajo),
+}
+
+#[derive(Clone, Copy)]
+pub enum Atajo {
+    Nueva,
+    Cerrar,
+    Direccion,
+    Barra,
+    Ajustes,
+    Reabrir,
+    Completa,
+    Escape,
+    Salir,
+    Claves,
+    Ventana,
+    Pagina(&'static str),
+    Rotar(bool),
+}
+
+struct Pestana {
+    id: u32,
+    url: String,
+    titulo: String,
+    icono: String,
+    /// Icono en base64 y si la barra ya lo tiene.
+    png: String,
+    png_enviado: bool,
+    /// Sitio al que pertenece el icono e intentos de leerlo.
+    png_sitio: Option<String>,
+    png_intentos: u8,
+    /// Al cerrarla se descarga, pero sigue en la barra como un marcador.
+    fija: bool,
+    /// Página y título a los que vuelve una fijada.
+    origen: (String, String),
+    espacio: u32,
+    carpeta: Option<u32>,
+    /// No se duerme nunca.
+    despierta: bool,
+    protegida: bool,
+    descargas: i32,
+    uso: Instant,
+    /// Último aviso de un vídeo en marcha.
+    avance: Option<Instant>,
+    /// El motor está oscureciendo su web.
+    oscura: bool,
+    sonido: medios::Sonido,
+    ruta: ruta::Ruta,
+    cargando: bool,
+    /// Cuántas páginas ha abierto.
+    visitas: u32,
+    /// El último viaje, y si ya ha llegado su página: hasta entonces sigue la anterior.
+    viaje: u64,
+    llegada: bool,
+    /// Cuándo se tapó con la animación de carga.
+    tapada: Option<Instant>,
+    /// Web de la última.
+    visitada: Option<String>,
+    /// Ya ha pintado algo, y ya se enseña.
+    pintada: bool,
+    lista: bool,
+    /// Empezar el vídeo al terminar de cargar.
+    empezar: bool,
+    /// Zoom con el que se durmió.
+    zoom: f64,
+    vista: Option<WebView>,
+}
+
+impl Pestana {
+    fn reproduce(&self) -> bool {
+        self.avance.is_some_and(|a| a.elapsed() < REPRODUCIENDO)
+    }
+}
+
+struct App {
+    // Las vistas deben destruirse antes que el contexto y la ventana.
+    pestanas: Vec<Pestana>,
+    ventanita: Option<extensiones::Ventanita>,
+    barra: Option<WebView>,
+    ctx: WebContext,
+    ventana: Window,
+    proxy: EventLoopProxy<Ev>,
+    cfg: Config,
+    args: String,
+    datos: PathBuf,
+    activa: u32,
+    siguiente: u32,
+    /// Pestaña que manejan los controles de reproducción.
+    medio: u32,
+    espacios: Vec<espacios::Espacio>,
+    espacio: u32,
+    /// Último espacio de los que se guardan.
+    espacio_fijo: u32,
+    carpetas: Vec<espacios::Carpeta>,
+    historial: historial::Historial,
+    extensiones: Vec<extensiones::Extension>,
+    /// Extensiones tal como las ve la barra, y la instalación en curso.
+    fichas: Vec<Value>,
+    instalando: Value,
+    fichas_enviadas: bool,
+    /// Barra a la vista sobre la página mientras la ocultación automática está activa.
+    asomada: bool,
+    llavero: llavero::Llavero,
+    /// Cuánto se ve la barra, de 0 a 1, y la animación en curso: inicio, origen y meta.
+    apertura: f64,
+    animacion: (Instant, f64, f64),
+    /// Menú principal sobre la página (x, y, ancho, alto), cuánto se ve y su animación.
+    menu: [f64; 4],
+    menu_apertura: f64,
+    menu_animacion: (Instant, f64, f64),
+    /// Últimas pestañas cerradas.
+    cerradas: Vec<String>,
+    completa: bool,
+    /// Vigila el ratón mientras dura la pantalla completa.
+    borde: Option<Arc<AtomicBool>>,
+    paso: Option<paso::Paso>,
+    guardar: bool,
+    sesion: bool,
+    /// Webs recién cerradas, pendientes de olvidar.
+    olvidar: Vec<String>,
+    limpiar: bool,
+    /// Direcciones por abrir cuando termine de instalarse el bloqueador.
+    espera: Option<Vec<String>>,
+    /// Sitios permitidos del bloqueador que se está instalando, y fallos seguidos.
+    bloqueo_en_marcha: Option<Vec<String>>,
+    bloqueo_fallos: u8,
+    /// Última lectura del procesador de cada proceso.
+    medidas: std::collections::HashMap<u32, (Instant, u64)>,
+    /// Cuándo se pulsó un enlace para abrirlo en segundo plano.
+    fondo: Option<Instant>,
+    otras: ventanas::Otras,
+    ram: u64,
+    enviado: String,
+    /// Ajustes al arrancar, para saber cuáles esperan a reiniciar.
+    inicial: Value,
+}
+
+impl App {
+    /// Con la ocultación automática, la barra solo reserva sitio en una pestaña vacía que la necesite para escribir la dirección.
+    fn barra_fija(&self) -> bool {
+        !self.cfg.ocultar || (!self.cfg.arriba && self.pos(self.activa).is_none_or(|i| self.pestanas[i].url.is_empty()))
+    }
+
+    fn zonas(&self) -> (Rect, Rect) {
+        let t = self.ventana.inner_size().to_logical::<f64>(self.ventana.scale_factor());
+        let rect = |x: f64, y: f64, w: f64, h: f64| Rect {
+            position: LogicalPosition::new(x, y).into(),
+            size: Size::new(w.max(0.0), h.max(0.0)).into(),
+        };
+        // La barra ocupa toda la ventana, bajo la página, para que el cristal sea una sola pieza.
+        let barra = rect(0.0, 0.0, t.width, t.height);
+        if self.completa {
+            return (barra, barra);
+        }
+        // La web solo se recoloca una vez, cuando la barra ya ha terminado de abrirse.
+        let lado = if self.barra_fija() && self.apertura >= 1.0 { self.cfg.lado().min(t.width) } else { MARGEN };
+        let x = if self.cfg.derecha { MARGEN } else { lado };
+        let y = if self.cfg.arriba { CABECERA } else { MARGEN };
+        (barra, rect(x, y, t.width - lado - MARGEN, t.height - y - MARGEN))
+    }
+
+    fn colocar(&self) {
+        let (b, w) = self.zonas();
+        if let Some(v) = &self.barra {
+            let _ = v.set_bounds(b);
+        }
+        // Las ocultas se ajustan al activarse.
+        if let Some(v) = self.vista_activa() {
+            if self.vista_de(self.activa).is_none() {
+                motor::tapar(v);
+            }
+            let _ = v.set_bounds(w);
+        }
+        self.recortar();
+    }
+
+    /// Redondea la página y descubre la barra que tiene debajo.
+    fn recortar(&self) {
+        let w = self.zonas().1;
+        let saliente = self.paso.as_ref().and_then(|p| self.vista_de(p.sale));
+        if let Some(v) = self.vista_de(self.activa).or(saliente) {
+            let escala = self.ventana.scale_factor();
+            let radio = if self.completa { 0.0 } else { self.cfg.radio * escala };
+            // Al asomarse, la barra tapa la página: se recorta ese trozo en vez de recolocar la web.
+            let tapa = !self.completa && !(self.barra_fija() && self.apertura >= 1.0);
+            let corte = if tapa { (self.apertura * (self.cfg.lado() - MARGEN) * escala) as i32 } else { 0 };
+            let cortes = if self.cfg.derecha { (0, corte) } else { (corte, 0) };
+            let origen = w.position.to_logical::<f64>(escala);
+            let [x, y, ancho, alto] = self.menu;
+            let hueco = (self.menu_apertura > 0.0)
+                .then(|| [x - origen.x, y - origen.y, ancho, alto * self.menu_apertura, 12.0].map(|n| (n * escala).round() as i32));
+            self.colocar_ventanita();
+            let talla = w.size.to_physical::<i32>(escala);
+            let Some((sale, d1, d2)) = self.desplazadas(talla.width as f64, talla.height as f64, escala) else {
+                return motor::recortar(v, talla, radio as i32, cortes, hueco, (0, 0));
+            };
+            let o = w.position.to_physical::<i32>(escala);
+            for (v, d) in [(self.vista_de(sale), d1), (self.vista_de(self.activa), d2)] {
+                if let Some(v) = v {
+                    motor::recortar(v, talla, radio as i32, cortes, hueco, d);
+                    paso::poner(v, (o.x, o.y), d);
+                }
+            }
+        }
+    }
+
+    /// Avanza un fotograma la apertura de la barra; devuelve si queda animación.
+    fn animar(&mut self) -> bool {
+        let meta = if self.asomada || self.barra_fija() { 1.0 } else { 0.0 };
+        if self.animacion.2 != meta {
+            self.animacion = (Instant::now(), self.apertura, meta);
+        }
+        let meta_menu = self.menu_animacion.2;
+        if self.apertura == meta && self.menu_apertura == meta_menu && self.paso.is_none() {
+            return false;
+        }
+        self.avanzar_paso();
+        // Misma curva que en la barra.
+        let ms = self.cfg.animacion_ms as f64;
+        let valor = |(inicio, origen, meta): (Instant, f64, f64)| {
+            let t = inicio.elapsed().as_secs_f64() * 1000.0 / ms.max(1.0);
+            if t >= 1.0 || ms == 0.0 { meta } else { origen + (meta - origen) * (1.0 - (1.0 - t).powi(3)) }
+        };
+        let antes = self.apertura;
+        self.apertura = valor(self.animacion);
+        self.menu_apertura = valor(self.menu_animacion);
+        if self.apertura == meta && antes != meta {
+            self.colocar();
+        } else {
+            self.recortar();
+        }
+        if self.apertura == meta && self.menu_apertura == meta_menu && self.paso.is_none() {
+            return false;
+        }
+        motor::esperar_fotograma();
+        true
+    }
+
+    fn crear_barra(&mut self) -> wry::Result<()> {
+        let proxy = self.proxy.clone();
+        let zona = self.zonas().0;
+        let html = include_str!("../ui/barra.html")
+            .replace("/*AJUSTES_CSS*/", include_str!("../ui/ajustes.css"))
+            .replace("/*AJUSTES_JS*/", include_str!("../ui/ajustes.js"))
+            .replace("/*COLOR_CSS*/", include_str!("../ui/color.css"))
+            .replace("/*ESPACIOS_CSS*/", include_str!("../ui/espacios.css"))
+            .replace("/*ESPACIOS_JS*/", include_str!("../ui/espacios.js"))
+            .replace("/*COLOR_JS*/", include_str!("../ui/color.js"))
+            .replace("/*BUSCADOR_CSS*/", include_str!("../ui/buscador.css"))
+            .replace("/*EXTENSIONES_CSS*/", include_str!("../ui/extensiones.css"))
+            .replace("/*RUTA_CSS*/", include_str!("../ui/ruta.css"))
+            .replace("/*CLAVES_CSS*/", include_str!("../ui/claves.css"))
+            .replace("/*PROCESOS_CSS*/", include_str!("../ui/procesos.css"))
+            .replace("/*PROCESOS_JS*/", include_str!("../ui/procesos.js"))
+            .replace("/*CLAVES_JS*/", include_str!("../ui/claves.js"))
+            .replace("/*RUTA_JS*/", include_str!("../ui/ruta.js"))
+            .replace("/*GLOBO_JS*/", include_str!("../ui/globo.js"))
+            .replace("/*EXTENSIONES_JS*/", include_str!("../ui/extensiones.js"))
+            .replace("/*BUSCADOR_JS*/", include_str!("../ui/buscador.js"))
+            .replace("/*MENU_CSS*/", include_str!("../ui/menu.css"))
+            .replace("/*MENU_JS*/", include_str!("../ui/menu.js"))
+            .replace("/*ESTILO*/", &config::estilo(&self.datos));
+        let v = WebViewBuilder::new_with_web_context(&mut self.ctx)
+            .with_additional_browser_args(&self.args)
+            .with_browser_extensions_enabled(true)
+            .with_bounds(zona)
+            .with_transparent(self.cfg.cristal)
+            .with_background_color((24, 24, 27, if self.cfg.cristal { 0 } else { 255 }))
+            .with_default_context_menus(false)
+            .with_navigation_handler(|u| !u.starts_with("http") && !u.starts_with("file"))
+            .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
+            .with_ipc_handler(move |m| {
+                let _ = proxy.send_event(Ev::Ui(m.into_body()));
+            })
+            .with_html(html)
+            .build_as_child(&self.ventana)?;
+        motor::atajos(&v, &self.proxy, true);
+        motor::al_recibir_foco(&v, &self.proxy);
+        self.barra = Some(v);
+        Ok(())
+    }
+
+    fn crear_vista(&mut self, id: u32, url: &str, quieto: bool, fondo: bool) -> Option<WebView> {
+        let con_llave = self.con_llave();
+        let mut zona = self.zonas().1;
+        // Se crea fuera: no se enseña hasta que tenga algo pintado.
+        zona.position = LogicalPosition::new(-20_000.0, 0.0).into();
+        let p5 = self.proxy.clone();
+        let (p1, p2, p3, p4) = (self.proxy.clone(), self.proxy.clone(), self.proxy.clone(), self.proxy.clone());
+        let mut b = WebViewBuilder::new_with_web_context(&mut self.ctx)
+            .with_additional_browser_args(&self.args)
+            .with_browser_extensions_enabled(true)
+            .with_bounds(zona)
+            .with_focused(!fondo)
+            .with_hotkeys_zoom(true)
+            .with_initialization_script(VIGIA)
+            .with_initialization_script(include_str!("../ui/enlaces.js"))
+            .with_initialization_script(medios::GUION)
+            .with_initialization_script(include_str!("../ui/campos.js").replace("\"ACTIVA\"", if con_llave { "true" } else { "false" }))
+            // Las webs solo pueden pedir que no se las duerma y decir por dónde va un vídeo.
+            .with_ipc_handler(move |m| {
+                if m.body() == "proteger" {
+                    let _ = p1.send_event(Ev::Proteger(id));
+                } else if m.body() == "fondo" {
+                    let _ = p1.send_event(Ev::Fondo);
+                } else if m.body() == "pintada" {
+                    let _ = p1.send_event(Ev::Pintada(id));
+                } else if m.body() == "fotograma" {
+                    let _ = p1.send_event(Ev::Fotograma(id));
+                } else if let Some(t) = m.body().strip_prefix("clave:") {
+                    let n: Vec<f64> = t.split(',').filter_map(|n| n.parse().ok()).filter(|n: &f64| n.is_finite()).collect();
+                    if let Ok(campo) = n.try_into() {
+                        let _ = p5.send_event(Ev::Campo(id, m.uri().to_string(), campo));
+                    }
+                } else if let Some(t) = m.body().strip_prefix("yt:") {
+                    let _ = p5.send_event(Ev::Video(id, t.into()));
+                } else if let Some(t) = m.body().strip_prefix("medio:") {
+                    let _ = p5.send_event(Ev::Medio(id, t.into()));
+                }
+            })
+            .with_document_title_changed_handler(move |t| {
+                let _ = p2.send_event(Ev::Titulo(id, t));
+            })
+            .with_on_page_load_handler(move |e, u| {
+                let _ = p3.send_event(Ev::Carga(id, matches!(e, PageLoadEvent::Started), u));
+            })
+            .with_new_window_req_handler(move |u, f| {
+                // Las ventanas con tamaño suelen ser inicios de sesión y necesitan a su página de origen.
+                if f.size.is_some() {
+                    return NewWindowResponse::Allow;
+                }
+                if u.starts_with("http://") || u.starts_with("https://") {
+                    let _ = p4.send_event(Ev::Abrir(u));
+                }
+                NewWindowResponse::Deny
+            })
+            .with_initialization_script(youtube::guion(&self.cfg, Video::leer(url).filter(|_| quieto), fondo));
+        if self.cfg.yt_sin_anuncios {
+            b = b.with_initialization_script(youtube::SIN_ANUNCIOS);
+        }
+        if self.cfg.rechazar {
+            b = b.with_initialization_script(cookies::RECHAZAR);
+        }
+        let v = b.with_url(url).build_as_child(&self.ventana).ok()?;
+        motor::atajos(&v, &self.proxy, false);
+        motor::al_recibir_foco(&v, &self.proxy);
+        motor::vigilar(&v, id, &self.proxy);
+        Some(v)
+    }
+
+    /// Devuelve si ha empezado una instalación; al acabar llega `Ev::Bloqueo`.
+    fn instalar_bloqueo(&mut self) -> bool {
+        if !self.cfg.bloqueo {
+            return false;
+        }
+        // De una en una: al acabar se mira si los ajustes han vuelto a cambiar.
+        if self.bloqueo_en_marcha.is_some() {
+            return true;
+        }
+        let empieza = bloqueo::preparar(&self.datos, &self.cfg.sin_bloqueo)
+            .zip(self.barra.as_ref())
+            .is_some_and(|(dir, b)| motor::instalar(b, &dir, &self.proxy));
+        if empieza {
+            self.bloqueo_en_marcha = Some(self.cfg.sin_bloqueo.clone());
+        }
+        empieza
+    }
+
+    fn sitios_abiertos(&self) -> Vec<String> {
+        self.pestanas.iter().filter_map(|p| bloqueo::sitio(&p.url)).map(|h| cookies::base(&h)).collect()
+    }
+
+    /// Borra las cookies que cumplan la condición y envía a la barra las que quedan.
+    fn cookies(&self, borrar: impl Fn(&cookies::Cookie) -> bool + 'static) {
+        if let Some(b) = &self.barra {
+            motor::cookies(b, &self.proxy, borrar);
+        }
+    }
+
+    /// Olvida los sitios que ya no están abiertos ni guardados.
+    fn limpiar_cookies(&mut self) {
+        let cerradas = std::mem::take(&mut self.olvidar);
+        // Con direcciones por argumentos no se conocen las pestañas de la sesión.
+        if !std::mem::take(&mut self.limpiar) || !self.cfg.limpiar || !self.sesion || self.espera.is_some() {
+            return;
+        }
+        let mut quedan = self.sitios_abiertos();
+        quedan.extend(ventanas::sitios(&self.datos));
+        quedan.extend(self.cfg.conservar.iter().cloned());
+        for url in cerradas {
+            if let Some(b) = &self.barra
+                && bloqueo::sitio(&url).is_some_and(|h| !quedan.contains(&cookies::base(&h)))
+            {
+                motor::borrar_datos(b, &url);
+            }
+        }
+        self.cookies(move |c| !quedan.contains(&cookies::base(&c.dominio)));
+    }
+
+    fn enviar_cookies(&self, lista: Vec<cookies::Cookie>) {
+        let lista: Vec<Value> = lista
+            .iter()
+            .map(|c| json!({"sitio": cookies::base(&c.dominio), "nombre": c.nombre, "dominio": c.dominio, "ruta": c.ruta}))
+            .collect();
+        let datos = json!({"lista": lista, "conservar": self.cfg.conservar});
+        if let Some(b) = &self.barra {
+            let _ = b.evaluate_script(&format!("window.pintarCookies && pintarCookies({datos})"));
+        }
+    }
+
+    fn orden_cookies(&mut self, m: &Value) {
+        let texto = |k: &str| m[k].as_str().unwrap_or("").to_string();
+        let (sitio, nombre, dominio, ruta) = (texto("sitio"), texto("nombre"), texto("dominio"), texto("ruta"));
+        match m["que"].as_str().unwrap_or("") {
+            "una" => self.cookies(move |c| c.nombre == nombre && c.dominio == dominio && c.ruta == ruta),
+            "sitio" => self.cookies(move |c| cookies::base(&c.dominio) == sitio),
+            "resto" => {
+                let guardados = self.cfg.conservar.clone();
+                self.cookies(move |c| !guardados.contains(&cookies::base(&c.dominio)));
+            }
+            "todas" => self.cookies(|_| true),
+            "conservar" => {
+                self.cfg.conservar.retain(|s| *s != sitio);
+                if m["si"] == true && !sitio.is_empty() {
+                    self.cfg.conservar.push(sitio);
+                }
+                self.cfg.guardar(&self.datos);
+                self.cookies(|_| false);
+            }
+            _ => self.cookies(|_| false),
+        }
+    }
+
+    fn arrancar(&mut self, urls: Vec<String>) {
+        self.limpiar = true;
+        if !self.sesion {
+            self.leer_espacios(&Value::Null);
+            if urls.is_empty() {
+                self.nueva(String::new());
+            }
+            for u in urls {
+                self.nueva(u);
+            }
+            return;
+        }
+        let mut activa = None;
+        let v = config::leer_json(&self.datos.join("sesion.json"));
+        self.leer_espacios(&v);
+        self.espacio_fijo = self.espacio;
+        let lista = if v.is_array() { &v } else { &v["pestanas"] };
+        for p in lista.as_array().into_iter().flatten() {
+            let texto = |c: &str| p[c].as_str().unwrap_or("").to_string();
+            let fija = p["fija"] == true;
+            if !self.cfg.restaurar && !fija {
+                continue;
+            }
+            let id = self.anadir(texto("url"), texto("titulo"), fija);
+            let espacio = p["espacio"].as_u64().map(|e| e as u32).filter(|e| self.hay_espacio(*e)).unwrap_or(self.espacio);
+            let carpeta = self.carpeta_en(&p["carpeta"], espacio).filter(|_| fija);
+            if let Some(i) = self.pos(id) {
+                let q = &mut self.pestanas[i];
+                (q.espacio, q.carpeta, q.despierta, q.png) = (espacio, carpeta, p["despierta"] == true, texto("icono"));
+                q.ruta = ruta::Ruta::leer(&p["ruta"]);
+                if p["origen"].is_string() {
+                    q.origen = (texto("origen"), texto("origen_titulo"));
+                }
+            }
+            if p["ultima"] == true
+                && let Some(e) = self.espacios.iter_mut().find(|e| e.id == espacio)
+            {
+                e.activa = id;
+            }
+            if self.cfg.restaurar && (p["activa"] == true || (activa.is_none() && !fija && espacio == self.espacio)) {
+                activa = Some(id);
+            }
+        }
+        self.ordenar();
+        match activa {
+            Some(id) => self.activar(id),
+            None => self.nueva(String::new()),
+        }
+    }
+
+    fn va_oscura(&self, url: &str) -> bool {
+        self.cfg.webs_oscuras && bloqueo::sitio(url).is_some_and(|s| !bloqueo::permitido(&s, &self.cfg.sin_oscuro))
+    }
+
+    fn oscurecer(&mut self, i: usize, url: &str) {
+        let si = self.va_oscura(url);
+        let p = &mut self.pestanas[i];
+        if let Some(v) = p.vista.as_ref().filter(|_| p.oscura != si) {
+            motor::oscurecer(v, si);
+            p.oscura = si;
+        }
+        if let Some(v) = p.vista.as_ref().filter(|_| si) {
+            let _ = v.evaluate_script(include_str!("../ui/oscuro.js"));
+        }
+    }
+
+    /// Enciende el modo oscuro o, si ya lo está, exceptúa el sitio de la pestaña activa.
+    fn alternar_oscuro(&mut self) {
+        let Some(url) = self.pos(self.activa).map(|i| self.pestanas[i].url.clone()) else { return };
+        let Some(sitio) = bloqueo::sitio(&url) else { return };
+        let mut lista = self.cfg.sin_oscuro.clone();
+        if self.va_oscura(&url) {
+            lista.push(sitio);
+        } else {
+            lista.retain(|s| !bloqueo::permitido(&sitio, std::slice::from_ref(s)));
+        }
+        self.ajustar(&json!({"webs_oscuras": true, "sin_oscuro": lista}));
+    }
+
+    fn enviar_luz(&self, i: usize) {
+        let p = &self.pestanas[i];
+        if let Some(v) = p.vista.as_ref().filter(|_| p.url.starts_with("https://www.youtube.com/")) {
+            let detalle = json!({"detail": {"si": self.cfg.yt_luz, "fuerza": self.cfg.yt_luz_fuerza, "blur": self.cfg.yt_luz_blur}});
+            let _ = v.evaluate_script(&format!("document.dispatchEvent(new CustomEvent('majin-luz', {detalle}))"));
+        }
+    }
+
+    /// Activa o desactiva el bloqueador en el sitio de la pestaña activa.
+    fn alternar_bloqueo(&mut self) {
+        let Some(sitio) = self.pos(self.activa).and_then(|i| bloqueo::sitio(&self.pestanas[i].url)) else { return };
+        if bloqueo::permitido(&sitio, &self.cfg.sin_bloqueo) {
+            self.cfg.sin_bloqueo.retain(|s| !bloqueo::permitido(&sitio, std::slice::from_ref(s)));
+        } else {
+            self.cfg.sin_bloqueo.push(sitio);
+        }
+        self.cfg.guardar(&self.datos);
+        self.instalar_bloqueo();
+    }
+
+    fn pos(&self, id: u32) -> Option<usize> {
+        self.pestanas.iter().position(|p| p.id == id)
+    }
+
+    fn anadir(&mut self, url: String, titulo: String, fija: bool) -> u32 {
+        let id = self.siguiente;
+        self.siguiente += 1;
+        self.pestanas.push(Pestana {
+            id,
+            origen: (url.clone(), titulo.clone()),
+            url,
+            titulo,
+            fija,
+            png: String::new(),
+            png_enviado: false,
+            png_sitio: None,
+            png_intentos: 0,
+            ruta: Default::default(),
+            cargando: false,
+            visitas: 0,
+            viaje: 0,
+            llegada: false,
+            tapada: None,
+            visitada: None,
+            pintada: false,
+            lista: false,
+            espacio: self.espacio,
+            carpeta: None,
+            despierta: false,
+            icono: String::new(),
+            protegida: false,
+            descargas: 0,
+            uso: Instant::now(),
+            avance: None,
+            oscura: false,
+            sonido: Default::default(),
+            empezar: false,
+            zoom: 1.0,
+            vista: None,
+        });
+        self.guardar = true;
+        id
+    }
+
+    fn activar(&mut self, id: u32) {
+        let Some(i) = self.pos(id) else { return };
+        if self.activa != id
+            && let Some(a) = self.pos(self.activa)
+        {
+            self.pestanas[a].uso = Instant::now();
+            self.empezar_paso(a, i);
+        }
+        self.activa = id;
+        let espacio = self.pestanas[i].espacio;
+        self.entrar(espacio);
+        if let Some(e) = self.espacios.iter_mut().find(|e| e.id == espacio) {
+            e.activa = id;
+        }
+        if self.completa {
+            self.pantalla_completa(false, false);
+        }
+        self.pestanas[i].uso = Instant::now();
+        let url = self.pestanas[i].url.clone();
+        if interna(&url).is_some() {
+            if let Some(b) = &self.barra {
+                let _ = b.focus();
+            }
+        } else if url.is_empty() {
+            self.abrir_buscador();
+        } else if self.pestanas[i].vista.is_none() {
+            self.cargar(i, false);
+        } else if let Some(v) = &self.pestanas[i].vista {
+            let _ = v.set_memory_usage_level(MemoryUsageLevel::Normal);
+            // Antes de mostrarla, que esté en su punto de partida.
+            self.colocar();
+            let _ = v.set_visible(true);
+            let _ = v.focus();
+            if self.pestanas[i].lista {
+                let _ = v.evaluate_script(paso::FOTOGRAMA);
+                if let Some(p) = &mut self.paso {
+                    p.esperar();
+                }
+            }
+        }
+        self.colocar();
+        self.guardar = true;
+    }
+
+    fn cargar(&mut self, i: usize, fondo: bool) {
+        let p = &mut self.pestanas[i];
+        let (id, url, quieto) = (p.id, p.url.clone(), !std::mem::take(&mut p.empezar));
+        (p.cargando, p.pintada, p.lista, p.tapada, p.viaje) = (true, false, false, None, 0);
+        p.ruta.rehacer();
+        // Crear la página tarda: la barra responde antes.
+        self.pintar();
+        self.pestanas[i].vista = self.crear_vista(id, &url, quieto, fondo);
+        self.pestanas[i].oscura = false;
+        if let Some(v) = self.pestanas[i].vista.as_ref().filter(|_| self.pestanas[i].sonido.mudo) {
+            motor::silenciar(v, true);
+        }
+        self.oscurecer(i, &url);
+        let p = &self.pestanas[i];
+        if let Some(v) = p.vista.as_ref().filter(|_| p.zoom != 1.0) {
+            let _ = v.zoom(p.zoom);
+        }
+    }
+
+    /// Carga una página sin dejar de ver la actual.
+    fn nueva_de_fondo(&mut self, url: String) {
+        let id = self.anadir(url, String::new(), false);
+        self.ordenar();
+        let Some(i) = self.pos(id) else { return };
+        self.pestanas[i].empezar = true;
+        self.cargar(i, true);
+        if let Some(v) = &self.pestanas[i].vista {
+            let _ = v.set_visible(false);
+        }
+    }
+
+    fn nueva(&mut self, url: String) {
+        let id = self.anadir(url, String::new(), false);
+        self.ordenar();
+        if let Some(i) = self.pos(id) {
+            self.pestanas[i].empezar = true;
+        }
+        self.activar(id);
+    }
+
+    fn abrir_interna(&mut self, url: &str) {
+        let id = match self.pestanas.iter().find(|p| p.url == url) {
+            Some(p) => {
+                let id = p.id;
+                self.mover_pestana(&json!({"espacio": self.espacio}), id);
+                id
+            }
+            None => self.anadir(url.into(), interna(url).unwrap_or_default().into(), false),
+        };
+        self.ordenar();
+        self.activar(id);
+    }
+
+    /// Cambia los ajustes recibidos y aplica al momento los que lo permiten.
+    fn ajustar(&mut self, valores: &Value) {
+        let mut v = self.cfg.json();
+        for (clave, valor) in valores.as_object().into_iter().flatten() {
+            if v.get(clave).is_some() {
+                v[clave] = valor.clone();
+            }
+        }
+        let antes = std::mem::replace(&mut self.cfg, Config::desde(&v));
+        self.cfg.guardar(&self.datos);
+        if antes.tema != self.cfg.tema
+            && let Some(e) = self.espacios.iter_mut().find(|e| e.id == self.espacio)
+        {
+            e.tema = self.cfg.tema.clone();
+            self.guardar = true;
+        }
+        if (antes.bloqueo, &antes.sin_bloqueo) != (self.cfg.bloqueo, &self.cfg.sin_bloqueo)
+            && !self.instalar_bloqueo()
+            && let Some(b) = &self.barra
+        {
+            motor::cambiar_extension(b, bloqueo::NOMBRE, Some(self.cfg.bloqueo));
+        }
+        if antes.claves_icono != self.cfg.claves_icono {
+            self.avisar_campos();
+        }
+        let luz = (antes.yt_luz, antes.yt_luz_fuerza, antes.yt_luz_blur) != (self.cfg.yt_luz, self.cfg.yt_luz_fuerza, self.cfg.yt_luz_blur);
+        for i in 0..self.pestanas.len() {
+            let url = self.pestanas[i].url.clone();
+            self.oscurecer(i, &url);
+            if luz {
+                self.enviar_luz(i);
+            }
+        }
+        self.colocar();
+    }
+
+    fn cerrar(&mut self, id: u32) {
+        let Some(i) = self.pos(id) else { return };
+        let relevo = self.relevo(id);
+        let cerrada = self.pestanas.remove(i);
+        if !cerrada.url.is_empty() && interna(&cerrada.url).is_none() {
+            self.cerradas.push(cerrada.url.clone());
+            if self.cerradas.len() > 20 {
+                self.cerradas.remove(0);
+            }
+        }
+        self.olvidar.push(cerrada.url);
+        self.limpiar = true;
+        self.guardar = true;
+        if self.activa == id {
+            match relevo {
+                Some(otra) => self.activar(otra),
+                None => self.nueva(String::new()),
+            }
+        }
+    }
+
+    fn vista_activa(&self) -> Option<&WebView> {
+        self.pos(self.activa).and_then(|i| self.pestanas[i].vista.as_ref())
+    }
+
+    fn reabrir(&mut self) {
+        if let Some(url) = self.cerradas.pop() {
+            self.nueva(url);
+        }
+    }
+
+    fn accion(&self, que: &str) {
+        if let Some(v) = self.vista_activa() {
+            let _ = v.focus();
+            let _ = motor::accion(v, que);
+        }
+    }
+
+    /// Salta al siguiente nivel de zoom; con 0 vuelve al 100 %.
+    fn zoom(&self, paso: i64) {
+        const NIVELES: [f64; 15] = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 3.0, 4.0];
+        let Some(v) = self.vista_activa() else { return };
+        let z = motor::zoom(v);
+        let nuevo = match paso {
+            0 => Some(1.0),
+            1.. => NIVELES.into_iter().find(|n| *n > z + 0.01),
+            _ => NIVELES.into_iter().rev().find(|n| *n < z - 0.01),
+        };
+        if let Some(n) = nuevo {
+            let _ = v.zoom(n);
+        }
+    }
+
+    /// La página ocupa toda la ventana y, si se pide, la ventana todo el monitor.
+    fn pantalla_completa(&mut self, si: bool, monitor: bool) {
+        self.completa = si;
+        if (si && monitor) != self.ventana.fullscreen().is_some() {
+            self.ventana.set_fullscreen((si && monitor).then_some(Fullscreen::Borderless(None)));
+        }
+        if si && self.borde.is_none() {
+            let sigue = Arc::new(AtomicBool::new(true));
+            motor::vigilar_borde(self.ventana.hwnd(), &self.proxy, sigue.clone());
+            self.borde = Some(sigue);
+        } else if !si && let Some(b) = self.borde.take() {
+            b.store(false, Ordering::Relaxed);
+            self.ensenar_salida(false);
+        }
+        self.colocar();
+        if si && let Some(v) = self.vista_activa() {
+            let _ = v.focus();
+        }
+    }
+
+    fn ensenar_salida(&self, si: bool) {
+        if let Some(b) = &self.barra {
+            let _ = b.evaluate_script(&format!("window.ensenarSalida && ensenarSalida({si})"));
+        }
+    }
+
+    /// Sale tanto si la pidió el usuario como la web.
+    fn salir_completa(&mut self) {
+        if !self.completa {
+            return;
+        }
+        if let Some(v) = self.vista_activa() {
+            let _ = v.evaluate_script("document.fullscreenElement && document.exitFullscreen()");
+        }
+        self.pantalla_completa(false, false);
+    }
+
+    fn dormir(&mut self, id: u32) {
+        if id == self.activa {
+            return;
+        }
+        if let Some(i) = self.pos(id) {
+            self.leer_estado(i);
+            let p = &mut self.pestanas[i];
+            p.zoom = p.vista.as_ref().map_or(p.zoom, motor::zoom);
+            p.vista = None;
+            p.cargando = false;
+            p.protegida = false;
+            p.descargas = 0;
+            p.avance = None;
+            p.sonido.olvidar();
+        }
+    }
+
+    /// «listo» para empezar, «1:90:ID» en marcha o «0:90:ID» en pausa.
+    fn estado_video(&mut self, id: u32, texto: &str) {
+        let Some(i) = self.pos(id) else { return };
+        let Some(mut video) = Video::leer(&self.pestanas[i].url) else { return };
+        if let Some(si) = texto.strip_prefix("luz:") {
+            return self.ajustar(&json!({"yt_luz": si == "1"}));
+        }
+        if texto == "mover" {
+            if self.completa && id == self.activa && self.ventana.fullscreen().is_none() {
+                let _ = self.ventana.drag_window();
+            }
+            return;
+        }
+        if texto == "listo" {
+            if let Some(v) = self.pestanas[i].vista.as_ref().filter(|_| id == self.activa) {
+                motor::reproducir(v);
+            }
+            return;
+        }
+        let mut partes = texto.splitn(3, ':');
+        let (Some(marcha), Some(Ok(segundo)), Some(vid)) =
+            (partes.next(), partes.next().map(str::parse), partes.next())
+        else {
+            return;
+        };
+        if !youtube::es_id(vid) {
+            return;
+        }
+        video.segundo = segundo;
+        video.id = vid.into();
+        let p = &mut self.pestanas[i];
+        p.avance = (marcha == "1").then(Instant::now);
+        p.url = video.normal();
+        self.guardar = true;
+    }
+
+    fn ir(&mut self, texto: &str) {
+        let Some(url) = config::destino(texto, &self.cfg.buscador) else { return };
+        let Some(i) = self.pos(self.activa) else { return };
+        self.pestanas[i].url = url.clone();
+        self.pestanas[i].empezar = true;
+        self.pestanas[i].empezar = true;
+        if let Some(titulo) = interna(&url) {
+            self.pestanas[i].vista = None;
+            self.pestanas[i].titulo = titulo.into();
+        }
+        match &self.pestanas[i].vista {
+            Some(v) => {
+                let _ = v.load_url(&url);
+                let _ = v.focus();
+            }
+            None => self.activar(self.activa),
+        }
+        self.guardar = true;
+    }
+
+    fn abrir_buscador(&self) {
+        if let Some(b) = &self.barra {
+            let _ = b.focus();
+            let _ = b.evaluate_script("window.abrirBuscador && abrirBuscador()");
+        }
+    }
+
+    fn enfocar_direccion(&mut self) {
+        self.asomada = !self.cfg.arriba;
+        self.colocar();
+        if let Some(b) = &self.barra {
+            let _ = b.focus();
+            let _ = b.evaluate_script("window.direccion && direccion()");
+        }
+    }
+
+    fn leer_estado(&mut self, i: usize) {
+        let p = &mut self.pestanas[i];
+        let Some(v) = &p.vista else { return };
+        if let Ok(u) = v.url()
+            && !u.is_empty()
+            && u != "about:blank"
+            && u != p.url
+            // Del mismo vídeo ya se conoce el segundo exacto.
+            && Video::leer(&u).is_none_or(|n| Video::leer(&p.url).is_none_or(|a| a.id != n.id))
+        {
+            p.url = u;
+            self.guardar = true;
+        }
+        let icono = motor::icono(v);
+        // Otra web: el icono de la anterior ya no vale.
+        let sitio = bloqueo::sitio(&p.url);
+        if sitio != p.png_sitio {
+            if p.png_sitio.is_some() {
+                (p.png, p.png_enviado) = (String::new(), false);
+            }
+            (p.png_sitio, p.png_intentos, p.icono) = (sitio, 0, String::new());
+        }
+        if !icono.is_empty() && icono != p.icono {
+            p.icono = icono;
+            motor::leer_icono(v, p.id, &self.proxy);
+        }
+    }
+
+    /// Pestañas que se pueden dormir sin perder nada, de la menos a la más reciente.
+    fn dormibles(&self) -> Vec<(Instant, u32)> {
+        let mut candidatas: Vec<(Instant, u32)> = self
+            .pestanas
+            .iter()
+            .filter(|p| p.id != self.activa && !p.despierta && !p.protegida && p.descargas == 0 && !p.reproduce())
+            .filter(|p| p.vista.as_ref().is_some_and(|v| !motor::suena(v)))
+            .map(|p| (p.uso, p.id))
+            .collect();
+        candidatas.sort();
+        candidatas
+    }
+
+    /// Por exceso de RAM duerme una pestaña en cada pulso, para dar tiempo a que se libere.
+    fn ahorrar(&mut self) {
+        let limite = Duration::from_secs(self.cfg.minutos * 60);
+        let candidatas = self.dormibles();
+        // Un vídeo en pausa vuelve en su segundo exacto, así que se duerme antes.
+        let pausa = Duration::from_secs(self.cfg.yt_pausa_s);
+        let limite_de = |id: u32| match self.pos(id).and_then(|i| Video::leer(&self.pestanas[i].url)) {
+            Some(_) if id != self.medio => pausa.min(limite),
+            _ => limite,
+        };
+        let limites: Vec<Duration> = candidatas.iter().map(|c| limite_de(c.1)).collect();
+        let vivas = self.pestanas.iter().filter(|p| p.vista.is_some()).count();
+        let mut sobran = vivas.saturating_sub(self.cfg.max_vivas);
+        if sobran == 0 && self.ram > self.cfg.ram_mb {
+            sobran = 1;
+        }
+        for (n, (uso, id)) in candidatas.into_iter().enumerate() {
+            if n < sobran || uso.elapsed() >= limites[n] {
+                self.dormir(id);
+            }
+        }
+    }
+
+    fn pulso(&mut self) {
+        self.ajustes_al_dia();
+        self.contar_ventanas();
+        for i in 0..self.pestanas.len() {
+            self.leer_estado(i);
+        }
+        self.ram = self.barra.as_ref().map_or(0, motor::ram_mb);
+        self.anotar_visita();
+        self.ahorrar();
+        self.vigilar_caja();
+        self.limpiar_cookies();
+        if self.guardar {
+            self.guardar_sesion();
+        }
+    }
+
+    fn guardar_sesion(&mut self) {
+        self.guardar = false;
+        if self.sesion && self.espera.is_none() {
+            let guardada = |p: &&Pestana| !p.url.is_empty() && !self.es_temporal(p.espacio);
+            // Desde un espacio temporal, se vuelve al último de los que se guardan.
+            let (espacio, activa) = match self.es_temporal(self.espacio) {
+                true => (self.espacio_fijo, self.espacios.iter().find(|e| e.id == self.espacio_fijo).map_or(0, |e| e.activa)),
+                false => (self.espacio, self.activa),
+            };
+            let lista: Vec<Value> = self.pestanas.iter().filter(guardada).map(|p| {
+                let mut v = json!({
+                    "url": p.url, "titulo": p.titulo, "fija": p.fija, "activa": p.id == activa, "espacio": p.espacio,
+                    "despierta": p.despierta, "icono": p.png, "ultima": self.espacios.iter().any(|e| e.activa == p.id),
+                });
+                if self.cfg.historial {
+                    v["ruta"] = p.ruta.guardar();
+                }
+                if p.fija {
+                    (v["carpeta"], v["origen"], v["origen_titulo"]) = (json!(p.carpeta), json!(p.origen.0), json!(p.origen.1));
+                }
+                v
+            }).collect();
+            let (mut espacios, mut carpetas) = self.json_espacios();
+            if let (Some(e), Some(c)) = (espacios.as_array_mut(), carpetas.as_array_mut()) {
+                e.retain(|e| e["temporal"] != true);
+                c.retain(|c| !self.es_temporal(c["espacio"].as_u64().unwrap_or(0) as u32));
+            }
+            let v = json!({"espacio": espacio, "espacios": espacios, "carpetas": carpetas, "pestanas": lista});
+            config::escribir(&self.datos.join("sesion.json"), &v);
+        }
+    }
+
+    fn pintar(&mut self) {
+        self.decir_sitios();
+        let lista: Vec<Value> = self
+            .pestanas
+            .iter()
+            .map(|p| {
+                json!({
+                    "id": p.id, "url": p.url, "titulo": p.titulo,
+                    "espacio": p.espacio, "carpeta": p.carpeta, "despierta": p.despierta, "movida": p.fija && p.url != p.origen.0,
+                    "fija": p.fija, "viva": p.vista.is_some() || p.id == self.activa, "cargando": p.cargando && (p.vista.is_some() || p.id == self.activa), "lista": p.lista, "activa": p.id == self.activa,
+                    "suena": p.sonido.desde.is_some(), "mudo": p.sonido.mudo,
+                    "oscura": bloqueo::sitio(&p.url).map(|_| self.va_oscura(&p.url)),
+                    "bloqueo": bloqueo::sitio(&p.url).filter(|_| self.cfg.bloqueo).map(|s| !bloqueo::permitido(&s, &self.cfg.sin_bloqueo)),
+                })
+            })
+            .collect();
+        let (espacios, carpetas) = self.json_espacios();
+        let medio = self.json_medio();
+        let estado = json!({
+            "medio": medio,
+            "claves": self.json_claves(),
+            "ruta": self.pos(self.activa).map(|i| self.pestanas[i].ruta.json()),
+            "espacios": espacios, "espacio": self.espacio, "carpetas": carpetas,
+            "zoom": self.vista_activa().map(|v| (motor::zoom(v) * 100.0).round()), "reabrir": !self.cerradas.is_empty(),
+            "pestanas": lista, "ram": self.ram, "limite": self.cfg.ram_mb,
+            "ancho": self.cfg.lado(), "visible": self.asomada || self.barra_fija(),
+            "derecha": self.cfg.derecha, "ocultar": self.cfg.ocultar, "arriba": self.cfg.arriba,
+            "cfg": self.cfg.json(), "inicial": self.inicial, "ritmo": self.cfg.animacion_ms, "rechazar": self.cfg.rechazar, "limpiar": self.cfg.limpiar,
+        }).to_string();
+        if estado != self.enviado
+            && let Some(b) = &self.barra
+        {
+            let _ = b.evaluate_script(&format!("window.pintar && pintar({estado})"));
+            self.enviado = estado;
+        }
+        self.enviar_iconos();
+        self.enviar_extensiones();
+    }
+
+    fn orden(&mut self, texto: &str) {
+        self.ajustes_al_dia();
+        let Ok(m) = serde_json::from_str::<Value>(texto) else { return };
+        let id = m["id"].as_u64().unwrap_or(0) as u32;
+        let guion = |js: &str| {
+            if let Some(v) = self.pos(self.activa).and_then(|i| self.pestanas[i].vista.as_ref()) {
+                let _ = v.evaluate_script(js);
+            }
+        };
+        match m["op"].as_str().unwrap_or("") {
+            "lista" => {
+                self.enviado.clear();
+                self.pestanas.iter_mut().for_each(|p| p.png_enviado = false);
+                self.fichas_enviadas = false;
+            }
+            "ir" => self.ir(m["texto"].as_str().unwrap_or("")),
+            "activar" => self.activar(id),
+            "cerrar" => self.cerrar_o_descargar(id),
+            "eliminar" => self.cerrar(id),
+            "dormir" => self.dormir(id),
+            "nueva" => self.abrir_buscador(),
+            "abrir" => {
+                let url = config::destino(m["texto"].as_str().unwrap_or(""), &self.cfg.buscador);
+                match url.as_deref() {
+                    Some(u) if interna(u).is_some() => self.abrir_interna(u),
+                    Some(u) => self.nueva(u.into()),
+                    None => {}
+                }
+            }
+            "sugerir" => self.sugerir(m["texto"].as_str().unwrap_or(""), m["n"].as_u64().unwrap_or(0)),
+            "paso" => self.ir_a_paso(m["n"].as_u64().unwrap_or(0) as usize),
+            "olvidar_visita" => {
+                self.olvidar_visitas(m["url"].as_str());
+                self.pestanas.iter_mut().for_each(|p| p.ruta.olvidar(m["url"].as_str()));
+                self.guardar = true;
+            }
+            "fijar" => {
+                let si = self.pos(id).is_some_and(|i| !self.pestanas[i].fija);
+                self.fijar(id, si);
+            }
+            "despertar" => {
+                if let Some(i) = self.pos(id) {
+                    self.pestanas[i].despierta ^= true;
+                    self.guardar = true;
+                }
+            }
+            "origen" => self.renovar_origen(id),
+            "mover_pestana" => self.mover_pestana(&m, id),
+            "carpeta" => self.orden_carpeta(&m, id),
+            "espacio" => self.orden_espacio(&m, id),
+            "bloqueo" => self.alternar_bloqueo(),
+            "oscuro" => self.alternar_oscuro(),
+            "silenciar" => self.silenciar(id),
+            "medio" => self.orden_medio(&m),
+            "cookies" => self.orden_cookies(&m),
+            "clave" => self.orden_claves(&m),
+            "destruir_claves" => self.orden_claves(&json!({"que": "destruir"})),
+            "limite" => {
+                if let Some(n) = m["mb"].as_u64().filter(|n| (100..=256_000).contains(n)) {
+                    self.cfg.ram_mb = n;
+                    self.cfg.guardar(&self.datos);
+                }
+            }
+            "asomar" => {
+                self.asomada = m["si"] == true;
+                self.colocar();
+            }
+            "ajuste" => self.ajustar(&m["valores"]),
+            "ajustes" => self.abrir_interna(AJUSTES),
+            "procesos" if m["que"] == "ver" => self.pedir_procesos(),
+            "procesos" => self.abrir_interna(PROCESOS),
+            "liberar" => {
+                for (_, id) in self.dormibles() {
+                    self.dormir(id);
+                }
+            }
+            "hueco" => {
+                let abre = m["alto"].is_number();
+                if abre {
+                    self.menu = ["x", "y", "ancho", "alto"].map(|k| m[k].as_f64().unwrap_or(0.0));
+                }
+                self.menu_animacion = (Instant::now(), self.menu_apertura, if abre { 1.0 } else { 0.0 });
+                // Si ya estaba abierto, puede haber cambiado de tamaño.
+                self.recortar();
+            }
+            "claro" => motor::oscuro(self.ventana.hwnd(), m["si"] != true),
+            "foco" => {
+                if let Some(b) = &self.barra {
+                    let _ = b.focus();
+                }
+            }
+            "reabrir" => self.reabrir(),
+            "ventana" => self.nueva_ventana(),
+            "extension" => self.orden_extension(&m),
+            "capturar" => self.capturar(),
+            "zoom" => self.zoom(m["paso"].as_i64().unwrap_or(0)),
+            "salir_completa" => self.salir_completa(),
+            "completa" => self.pantalla_completa(self.ventana.fullscreen().is_none(), true),
+            "traducir" => {
+                let url = self.pos(self.activa).map(|i| self.pestanas[i].url.clone()).unwrap_or_default();
+                if url.starts_with("http") {
+                    self.nueva(format!("https://translate.google.com/translate?sl=auto&tl=es&u={}", config::codificar(&url)));
+                }
+            }
+            que @ ("descargas" | "imprimir" | "guardar" | "buscar" | "inspeccionar" | "tareas") => self.accion(que),
+            "estilo" => {
+                let _ = std::fs::write(self.datos.join("estilo.css"), m["css"].as_str().unwrap_or(""));
+            }
+            "estirar" => {
+                if !self.ventana.is_maximized() {
+                    let _ = self.ventana.drag_resize_window(ResizeDirection::North);
+                }
+            }
+            "mover" => {
+                let _ = self.ventana.drag_window();
+            }
+            "minimizar" => self.ventana.set_minimized(true),
+            "maximizar" => self.ventana.set_maximized(!self.ventana.is_maximized()),
+            "salir" => motor::pedir_cierre(self.ventana.hwnd()),
+            "atras" => guion("history.back()"),
+            "adelante" => guion("history.forward()"),
+            "recargar" => guion("location.reload()"),
+            _ => {}
+        }
+    }
+
+    fn atajo(&mut self, a: Atajo) {
+        self.ajustes_al_dia();
+        match a {
+            Atajo::Nueva => self.abrir_buscador(),
+            Atajo::Cerrar => self.cerrar_o_descargar(self.activa),
+            Atajo::Ajustes => self.abrir_interna(AJUSTES),
+            Atajo::Reabrir => self.reabrir(),
+            Atajo::Completa => self.pantalla_completa(self.ventana.fullscreen().is_none(), true),
+            Atajo::Escape => self.salir_completa(),
+            Atajo::Salir => motor::pedir_cierre(self.ventana.hwnd()),
+            Atajo::Pagina(que) => self.accion(que),
+            Atajo::Direccion => self.enfocar_direccion(),
+            Atajo::Ventana => self.nueva_ventana(),
+            Atajo::Claves => self.mostrar_claves(self.activa, None, None),
+            Atajo::Barra => {
+                self.cfg.ocultar ^= true;
+                self.asomada = false;
+                self.cfg.guardar(&self.datos);
+                self.colocar();
+            }
+            Atajo::Rotar(atras) => self.rotar(atras),
+        }
+    }
+
+    fn evento(&mut self, e: Ev) {
+        match e {
+            Ev::Ui(t) => self.orden(&t),
+            Ev::Fondo => self.fondo = Some(Instant::now()),
+            Ev::Abrir(u) => match self.fondo.take().filter(|f| f.elapsed() < Duration::from_secs(1)) {
+                Some(_) => self.nueva_de_fondo(u),
+                None => self.nueva(u),
+            },
+            Ev::Atajo(a) => self.atajo(a),
+            Ev::Caja(que, r) => self.caja_lista(que, r),
+            Ev::Campo(id, url, campo) => self.mostrar_claves(id, Some(&url), Some(campo)),
+            Ev::Procesos(l) => self.enviar_procesos(l),
+            Ev::Bw(b) => self.llega_bw(b),
+            Ev::Copiada(t) => self.olvidar_copia(Some(t)),
+            Ev::Video(id, t) => self.estado_video(id, &t),
+            Ev::Icono(id, datos) => {
+                if let Some(i) = self.pos(id) {
+                    let p = &mut self.pestanas[i];
+                    if datos.is_empty() {
+                        // Aún se está descargando: se vuelve a pedir en el próximo pulso.
+                        p.png_intentos += 1;
+                        if p.png_intentos < 15 {
+                            p.icono.clear();
+                        }
+                        return;
+                    }
+                    (p.png, p.png_enviado) = (datos, false);
+                    self.guardar = true;
+                }
+            }
+            Ev::Cookies(l) => self.enviar_cookies(l),
+            Ev::Bloqueo(bien) => {
+                let puesto = self.bloqueo_en_marcha.take().unwrap_or_default();
+                if bien {
+                    bloqueo::instalado(&self.datos, &puesto);
+                    self.bloqueo_fallos = 0;
+                } else {
+                    self.bloqueo_fallos += 1;
+                }
+                if (if bien { puesto != self.cfg.sin_bloqueo } else { self.bloqueo_fallos < 3 }) && self.instalar_bloqueo() {
+                    return;
+                }
+                if let Some(b) = &self.barra {
+                    motor::cambiar_extension(b, bloqueo::NOMBRE, Some(self.cfg.bloqueo));
+                }
+                if let Some(urls) = self.espera.take() {
+                    self.arrancar(urls);
+                } else if let Some(v) = self.pos(self.activa).and_then(|i| self.pestanas[i].vista.as_ref()) {
+                    let _ = v.reload();
+                }
+            }
+            Ev::Bajada(id, dir, bien) => self.bajada(id, dir, bien),
+            Ev::Instalada(id, dir, tienda) => self.instalada(id, dir, tienda),
+            Ev::Ventanita(t) => self.aviso_ventanita(&t),
+            Ev::Completa(id, si) => {
+                if id == self.activa {
+                    let youtube = self.pos(id).and_then(|i| bloqueo::sitio(&self.pestanas[i].url)).is_some_and(|s| bloqueo::permitido(&s, &["youtube.com".into()]));
+                    self.pantalla_completa(si, !(youtube && self.cfg.yt_ventana));
+                }
+            }
+            Ev::Titulo(id, t) => {
+                if let Some(i) = self.pos(id) {
+                    self.pestanas[i].titulo = t;
+                    self.guardar = true;
+                    if let Some(v) = &self.pestanas[i].vista {
+                        motor::leer_ruta(&v.webview(), id, &self.proxy);
+                    }
+                }
+            }
+            Ev::Borde(si) => self.ensenar_salida(si && self.completa),
+            Ev::Sonido(id) => self.cambia_sonido(id),
+            Ev::Medio(id, t) => self.estado_medio(id, &t),
+            Ev::Proteger(id) => {
+                if let Some(i) = self.pos(id) {
+                    self.pestanas[i].protegida = true;
+                }
+            }
+            Ev::Descarga(id, n) => {
+                if let Some(i) = self.pos(id) {
+                    self.pestanas[i].descargas = (self.pestanas[i].descargas + n).max(0);
+                }
+            }
+            Ev::Cargando(id, viaje, url) => {
+                // Un correo o una llamada abren otra aplicación y la página se queda.
+                if let Some(i) = self.pos(id).filter(|_| url.starts_with("http") || url.starts_with("file:")) {
+                    self.vigilar_vacia(i, viaje, &url);
+                }
+            }
+            Ev::Cargada(id, viaje) => {
+                // Si ya va camino de otra, la anterior no cuenta.
+                if let Some(i) = self.pos(id).filter(|i| [0, viaje].contains(&self.pestanas[*i].viaje)) {
+                    self.pestanas[i].cargando = false;
+                    // También las que no pintan nada, como un error o un PDF.
+                    self.pintada(id);
+                }
+            }
+            Ev::Destapar(id, visita) => self.destapar(id, visita),
+            Ev::Vacia(id, visita) => self.tapar_vacia(id, visita),
+            Ev::Ruta(id, v) => self.cambia_ruta(id, &v),
+            Ev::Pintada(id) => {
+                if self.pos(id).is_some_and(|i| self.pestanas[i].llegada) {
+                    self.pintada(id);
+                }
+            }
+            Ev::Fotograma(id) => {
+                if let Some(p) = self.paso.as_mut().filter(|_| id == self.activa) {
+                    p.seguir();
+                }
+            }
+            Ev::Carga(id, inicio, url) => {
+                let Some(i) = self.pos(id) else { return };
+                if inicio {
+                    self.pestanas[i].llegada = true;
+                    self.pestanas[i].protegida = false;
+                    self.pestanas[i].avance = None;
+                    self.pestanas[i].sonido.olvidar();
+                    self.oscurecer(i, &url);
+                } else if !url.is_empty() && url != "about:blank" {
+                    self.leer_estado(i);
+                    self.oscurecer(i, &url);
+                    self.enviar_luz(i);
+                    self.avisar_campos();
+                }
+                self.guardar = true;
+            }
+        }
+    }
+}
+
+fn main() {
+    let op = config::Opciones::leer();
+    let mut cfg = Config::leer(&op.datos);
+    if op.sin_limites {
+        (cfg.max_vivas, cfg.ram_mb, cfg.minutos) = (usize::MAX, 1 << 40, 1 << 30);
+    }
+    let gpu = op.gpu.unwrap_or(cfg.gpu);
+    let mut inicial = cfg.json();
+    inicial["gpu"] = json!(gpu);
+    let mut args = ARGS.to_string();
+    if !gpu {
+        args += " --disable-gpu";
+    }
+    let bucle = EventLoopBuilder::<Ev>::with_user_event().build();
+    let ventana = WindowBuilder::new()
+        .with_title("Majin")
+        .with_window_icon(Icon::from_resource(1, None).ok())
+        .with_inner_size(LogicalSize::new(1280.0, 800.0))
+        .with_min_inner_size(LogicalSize::new(480.0, 320.0))
+        .with_decorations(false)
+        .with_undecorated_shadow(true)
+        .with_transparent(cfg.cristal)
+        .with_background_color((24, 24, 27, if cfg.cristal { 0 } else { 255 }))
+        .build(&bucle)
+        .expect("ventana");
+    motor::vestir(ventana.hwnd(), cfg.cristal);
+    let mut app = App {
+        llavero: Default::default(),
+        pestanas: vec![],
+        ventanita: None,
+        barra: None,
+        ctx: WebContext::new(Some(op.datos.join("perfil"))),
+        ventana,
+        proxy: bucle.create_proxy(),
+        cfg,
+        args,
+        datos: op.datos.clone(),
+        activa: 0,
+        siguiente: 1,
+        medio: 0,
+        espacios: vec![],
+        espacio: 1,
+        espacio_fijo: 1,
+        carpetas: vec![],
+        historial: historial::Historial::leer(&op.datos),
+        extensiones: vec![],
+        fichas: vec![],
+        instalando: Value::Null,
+        fichas_enviadas: false,
+        asomada: false,
+        apertura: 1.0,
+        animacion: (Instant::now(), 1.0, 1.0),
+        menu: [0.0; 4],
+        menu_apertura: 0.0,
+        menu_animacion: (Instant::now(), 0.0, 0.0),
+        cerradas: vec![],
+        completa: false,
+        borde: None,
+        paso: None,
+        guardar: false,
+        sesion: op.urls.is_empty() && !op.temporal,
+        espera: None,
+        olvidar: vec![],
+        limpiar: false,
+        bloqueo_en_marcha: None,
+        bloqueo_fallos: 0,
+        medidas: Default::default(),
+        fondo: None,
+        otras: ventanas::Otras::new(&op.datos),
+        ram: 0,
+        enviado: String::new(),
+        inicial,
+    };
+    app.crear_barra().expect("WebView2");
+    app.leer_extensiones();
+    app.mirar_caja();
+    if let Some(b) = &app.barra {
+        motor::cambiar_extension(b, bloqueo::NOMBRE, Some(app.cfg.bloqueo));
+    }
+    // La primera vez se espera al bloqueador, para que ninguna web cargue sin él.
+    if !app.instalar_bloqueo() {
+        app.arrancar(op.urls);
+    } else {
+        app.espera = Some(op.urls);
+    }
+
+    let mut siguiente = Instant::now();
+    bucle.run(move |evento, _, flujo| {
+        match evento {
+            Event::NewEvents(StartCause::Init | StartCause::ResumeTimeReached { .. }) => {
+                app.pulso();
+                siguiente = Instant::now() + PULSO;
+            }
+            Event::MainEventsCleared => {
+                *flujo = if app.animar() { ControlFlow::Poll } else { ControlFlow::WaitUntil(siguiente) };
+                return;
+            }
+            Event::UserEvent(e) => app.evento(e),
+            Event::WindowEvent { event: WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. }, .. } => {
+                app.colocar()
+            }
+            Event::WindowEvent { event: WindowEvent::CloseRequested, window_id, .. } if window_id == app.ventana.id() => {
+                app.guardar_sesion();
+                app.guardar_historial();
+                app.olvidar_copia(None);
+                app.pestanas.clear();
+                app.ventanita = None;
+                app.barra = None;
+                *flujo = ControlFlow::Exit;
+                return;
+            }
+            _ => return,
+        }
+        app.pintar();
+    });
+}

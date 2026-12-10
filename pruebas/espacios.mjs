@@ -1,0 +1,41 @@
+// node pruebas/espacios.mjs <majin.exe> <carpeta temporal>
+import {spawn,execFileSync} from 'node:child_process';import fs from 'node:fs';import {fileURLToPath} from 'node:url';
+const [exe,dir]=process.argv.slice(2);const w=ms=>new Promise(r=>setTimeout(r,ms));const d=dir+'/d-es';fs.rmSync(d,{recursive:true,force:true});fs.mkdirSync(d);
+// Formato antiguo: solo una lista.
+fs.writeFileSync(d+'/sesion.json',JSON.stringify([['https://example.com/','Uno',true],['https://example.org/','Dos',false],['https://es.wikipedia.org/wiki/Vidrio','Vidrio',false]].map(([url,titulo,activa])=>({url,titulo,activa,fija:false}))));
+const ok=(n,v)=>console.log(v?'OK  ':'MAL ',n);
+async function abrir(){const p=spawn(exe,['--datos',d],{stdio:'ignore',env:{...process.env,WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-port=9395 --mute-audio'}});await w(7000);
+const t=(await(await fetch('http://127.0.0.1:9395/json')).json()).find(t=>t.title==='Barra');const s=new WebSocket(t.webSocketDebuggerUrl);await new Promise(r=>s.onopen=r);
+let id=0;const esp={};s.onmessage=m=>{const o=JSON.parse(m.data);if(o.method==='Runtime.exceptionThrown')console.log('EXC',o.params.exceptionDetails.exception?.description??o.params.exceptionDetails.text);esp[o.id]?.(o.result)};
+const cdp=(method,params={})=>new Promise(r=>{esp[++id]=r;s.send(JSON.stringify({id,method,params}))});await cdp('Runtime.enable');
+const js=async(e,t=450)=>{const r=await cdp('Runtime.evaluate',{expression:e,returnByValue:true,awaitPromise:true,userGesture:true});if(r.exceptionDetails)console.log('EXC',r.exceptionDetails.exception?.description);await w(t);return r.result?.value};
+const cap=n=>execFileSync('pwsh',['-NoProfile','-File',fileURLToPath(new URL('cap.ps1',import.meta.url)),'-Id',String(p.pid),'-Salida',`${dir}/me${n}.jpg`]);
+const cerrar=async()=>{s.close();spawn('taskkill',['/PID',String(p.pid)]);await w(3500);ok('se cierra bien',p.exitCode===0)};
+return {js,cap,cerrar,cdp}}
+const VER=`[...$('lista').children].filter(n=>!n.inert).map(n=>n.matches('hr')?'|':n.matches('.c')?'['+n.querySelector('span').textContent+']':(n.matches('.dentro')?'>':'')+(n.matches('.dormida')?'z':'')+new URL(modo.pestanas.find(p=>p.id===+n.dataset.id)?.url||'nueva:/').hostname.replace(/^$/,'nueva')).join(' ')`;
+const CLIC=`const menu=(q,n=0)=>{const f=document.querySelectorAll(q)[n],r=f.getBoundingClientRect();f.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.x+60,clientY:r.y+14}))};const op=t=>[...contexto.querySelectorAll('button')].find(b=>b.textContent===t).click();const fp=h=>'.p[data-id="'+modo.pestanas.find(p=>p.url.includes(h)).id+'"]';
+const soltar=(a,b,y)=>{const o=document.querySelector(a),f=document.querySelector(b),r=f.getBoundingClientRect(),dt=new DataTransfer(),ev=(t,n)=>n.dispatchEvent(new DragEvent(t,{bubbles:true,cancelable:true,dataTransfer:dt,clientX:r.x+20,clientY:r.y+r.height*y}));ev('dragstart',o);ev('dragover',f);ev('drop',f);ev('dragend',o)};0`;
+try{let a=await abrir();await a.js(CLIC);
+console.log('    ',await a.js(VER));ok('lee la sesión antigua',await a.js('modo.pestanas.length')===3);
+await a.js(`menu(fp('example.com'))`);a.cap(1);await a.js(`op('Fijar')`);console.log('    ',await a.js(VER));ok('fijada arriba',(await a.js(VER)).startsWith('example.com |'));
+await a.js(`document.querySelector(fp('example.com')+' .cerrar').click()`,1500);const v=await a.js(VER);console.log('    ',v);ok('al cerrarla se descarga y sigue',v.startsWith('zexample.com |')&&await a.js('modo.pestanas.length')===3);
+await a.js(`enviar('activar',{id:modo.pestanas.find(p=>p.url.includes('example.com')).id})`,2500);await a.js(`enviar('ir',{texto:'https://example.net/'})`,3000);const movida=await a.js(`modo.pestanas.find(p=>p.fija).movida`);
+await a.js(`enviar('cerrar',{id:modo.pestanas.find(p=>p.fija).id})`,1200);ok('vuelve a su página',movida&&await a.js(`modo.pestanas.find(p=>p.fija).url`)==='https://example.com/');
+await a.js(`menu(fp('example.org'));op('Mover a carpeta')`);await a.js(`op('Nueva carpeta')`);ok('pide nombre',await a.js(`!!document.querySelector('.c .renombrar')`));
+await a.js(`(()=>{const i=document.querySelector('.renombrar');i.value='Trabajo';i.onkeydown({key:'Enter',stopPropagation(){}})})()`);console.log('    ',await a.js(VER));ok('carpeta Trabajo',(await a.js(VER)).includes('[Trabajo] >'));
+await a.js(`soltar(fp('example.com'),'.c',.5)`);ok('arrastrar a la carpeta',(await a.js(`modo.pestanas.filter(p=>p.carpeta).length`))===2);console.log('    ',await a.js(VER));
+await a.js(`soltar(fp('example.com'),fp('example.org'),.1)`);ok('arrastrar para ordenar',/>z?example.com >z?example.org/.test(await a.js(VER)));a.cap(2);
+await a.js(`document.querySelector('.c').click()`,700);console.log('    ',await a.js(VER));ok('se pliega',!(await a.js(VER)).includes('>zexample.com'));await a.js(`document.querySelector('.c').click()`,700);ok('y se abre',(await a.js(VER)).includes('>zexample.com'));
+await a.js(`enviar('ajuste',{valores:{tema:{puntos:[[.8,.6]],luz:.88,modo:'oscuro'}}})`);
+await a.js(`document.querySelector('#espacios .mas').click()`,1100);ok('espacio nuevo',await a.js(`modo.espacios.length`)===2&&await a.js(`!!document.querySelector('#espacio .renombrar')`));
+await a.js(`(()=>{const i=document.querySelector('.renombrar');i.value='Juegos';i.onkeydown({key:'Enter',stopPropagation(){}})})()`);console.log('    ',await a.js(VER));
+await a.js(`enviar('ajuste',{valores:{tema:{puntos:[[.2,.3],[.7,.8]],luz:.88,modo:'oscuro'}}})`);await a.js(`enviar('ir',{texto:'https://es.wikipedia.org/wiki/Son_Goku'})`,4000);
+await a.js(`menu('#espacios button[data-id]',1)`);a.cap(3);await a.js(`contexto.hidePopover();$('puntos').click()`);a.cap(4);await a.js(`principal.hidePopover()`);
+const id=await a.js(`modo.espacios[0].id`);await a.js(`document.querySelector('#espacios button[data-id="${id}"]').click()`,900);ok('cada espacio con su color',await a.js(`modo.cfg.tema.puntos.length`)===1);
+await a.js(`soltar(fp('Vidrio'),'#espacios button[data-id]:nth-child(2)',.5)`,900);ok('arrastrar a otro espacio',await a.js(`modo.pestanas.find(p=>p.url.includes('Vidrio')).espacio`)!==id);
+const antes=await a.js(`JSON.stringify([modo.espacios,modo.carpetas,modo.pestanas.filter(p=>p.url).map(p=>[p.url,p.fija,p.carpeta,p.espacio])])`);await w(3200);await a.cerrar();
+a=await abrir();await a.js(CLIC);const desp=await a.js(`JSON.stringify([modo.espacios,modo.carpetas,modo.pestanas.filter(p=>p.url).map(p=>[p.url,p.fija,p.carpeta,p.espacio])])`);ok('todo sigue al reabrir',antes===desp);if(antes!==desp)console.log(antes,'\n',desp);
+await a.js(`document.querySelector('#espacios button[data-id="${id}"]').click()`,1500);console.log('    ',await a.js(VER));a.cap(5);
+await a.js(`menu('#espacios button[data-id]',1);op('Eliminar espacio')`);ok('al borrar un espacio no se pierden pestañas',await a.js(`modo.espacios.length`)===1&&await a.js(`modo.pestanas.filter(p=>p.url).length`)===JSON.parse(antes)[2].length);
+await a.js(`enviar('ajuste',{valores:{contraida:true,arriba:true}})`,900);a.cap(6);await a.cerrar();
+}catch(e){console.log('ERROR',e)}process.exit(0);

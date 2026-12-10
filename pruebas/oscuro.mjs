@@ -1,0 +1,20 @@
+// node pruebas/oscuro.mjs <majin.exe> <carpeta temporal> — modo oscuro y luz ambiental
+import {spawn} from 'node:child_process';import fs from 'node:fs';import http from 'node:http';
+const [exe,dir]=process.argv.slice(2);const w=ms=>new Promise(r=>setTimeout(r,ms));const d=dir+'/d-os';fs.rmSync(d,{recursive:true,force:true});
+http.createServer((q,r)=>{r.setHeader('content-type','text/html; charset=utf-8');r.end(q.url==='/m'?'<body style="background:#fff;color:#000">marco':'<title>Clara</title><body style="background:#fff;color:#111;font:20px sans-serif"><h1>Web clara</h1><p>Texto <a href="#">enlace</a></p><iframe src="http://localhost:9402/m"></iframe>')}).listen(9402);
+const ok=(n,v,x='')=>console.log(v?'OK  ':'MAL ',n,x);const lista=async()=>(await fetch('http://127.0.0.1:9391/json')).json();
+const con=async t=>{const s=new WebSocket(t.webSocketDebuggerUrl);await new Promise(r=>s.onopen=r);let i=0;const q={};s.onmessage=m=>{const o=JSON.parse(m.data);q[o.id]?.(o.result)};const cdp=(method,params={})=>new Promise((r,no)=>{q[++i]=r;setTimeout(()=>no(Error('sin respuesta '+method)),15000);s.send(JSON.stringify({id:i,method,params}))});
+const js=async(e,t=300)=>{const r=await cdp('Runtime.evaluate',{expression:e,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)console.log('EXC',r.exceptionDetails.exception?.description);await w(t);return r.result?.value};js.foto=async f=>fs.writeFileSync(f,Buffer.from((await cdp('Page.captureScreenshot',{format:'jpeg',quality:60})).data,'base64'));return js};
+const p=spawn(exe,['--datos',d,'http://127.0.0.1:9402/'],{stdio:'ignore',env:{...process.env,WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-port=9391 --mute-audio'}});
+try{await w(6000);const b=await con((await lista()).find(t=>t.title==='Barra')),web=async u=>con((await lista()).find(t=>t.url.startsWith(u)&&t.type==='page'));
+let y=await web('http://127');await y.foto(dir+'/os1.jpg');await b(`enviar('oscuro')`,900);await y.foto(dir+'/os2.jpg');ok('panel: activado',await b(`$('oscuro').ariaPressed`)==='true');
+await y('location.reload()',1500);y=await web('http://127');await y.foto(dir+'/os3.jpg');
+await b(`enviar('oscuro')`,900);await y.foto(dir+'/os4.jpg');ok('una web clara no se confunde',await y(`document.documentElement.style.colorScheme`)==='');ok('excepción del sitio',await b(`JSON.stringify(modo.cfg.sin_oscuro)+modo.cfg.webs_oscuras`)==='["127.0.0.1"]true');
+await b(`enviar('ir',{texto:'https://www.youtube.com/watch?v=aqz-KE-bpKQ'})`,14000);y=await web('https://www.youtube');ok('YouTube usa su propio tema oscuro',await y(`document.documentElement.hasAttribute('dark')`));
+ok('y no se tocan sus colores',await y(`document.documentElement.style.colorScheme`)==='dark');ok('botón de luz',await y(`!!document.querySelector('[data-luz]')&&!document.getElementById('majin-luz')?.checkVisibility()`));
+await y(`document.querySelector('[data-luz]').click()`,2500);ok('luz encendida y guardada',await y(`document.getElementById('majin-luz').checkVisibility()&&document.querySelector('[data-luz]').ariaPressed==='true'`)&&await b('modo.cfg.yt_luz'));
+const px=`[...document.getElementById('majin-luz').getContext('2d').getImageData(48,12,1,1).data].join()`;const a=await y(px,3000);const z=await y(px);ok('sigue al vídeo',a!==z,a+' → '+z);await y.foto(dir+'/os5.jpg');
+await y('location.reload()',11000);y=await web('https://www.youtube');ok('sigue tras recargar',await y(`!!document.getElementById('majin-luz')?.checkVisibility()`));
+await b(`poner({yt_luz_fuerza:30})`,600);ok('intensidad al momento',await y(`document.getElementById('majin-luz').style.opacity`)==='0.3');
+await b(`poner({yt_luz:false})`,600);ok('se apaga desde Ajustes',await y(`!document.getElementById('majin-luz').checkVisibility()`));
+}catch(e){console.log('ERROR',e)}spawn('taskkill',['/PID',String(p.pid)]);await w(3500);console.log('salida',p.exitCode);process.exit(0);

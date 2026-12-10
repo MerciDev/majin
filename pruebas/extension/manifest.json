@@ -1,0 +1,1 @@
+{"manifest_version":3,"name":"Prueba","version":"1.0","permissions":["storage","tabs","scripting","activeTab","contextMenus","alarms"],"host_permissions":["<all_urls>"],"background":{"service_worker":"sw.js"},"action":{"default_popup":"popup.html"},"options_page":"popup.html","content_scripts":[{"matches":["<all_urls>"],"js":["c.js"]}]}

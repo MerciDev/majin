@@ -1,0 +1,34 @@
+// node pruebas/buscador.mjs <majin.exe> <carpeta temporal>
+import {spawn,execFileSync} from 'node:child_process';import fs from 'node:fs';import {fileURLToPath} from 'node:url';
+const [exe,dir]=process.argv.slice(2);const w=ms=>new Promise(r=>setTimeout(r,ms));const d=dir+'/d-bu';fs.rmSync(d,{recursive:true,force:true});fs.mkdirSync(d);
+fs.writeFileSync(d+'/config.json',JSON.stringify({tema:{puntos:[[.25,.3],[.75,.7]],luz:.88}}));
+const ok=(n,v)=>console.log(v?'OK  ':'MAL ',n);
+async function abrir(){const p=spawn(exe,['--datos',d],{stdio:'ignore',env:{...process.env,WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-port=9393 --mute-audio'}});await w(7000);
+const t=(await(await fetch('http://127.0.0.1:9393/json')).json()).find(t=>t.title==='Barra');const s=new WebSocket(t.webSocketDebuggerUrl);await new Promise(r=>s.onopen=r);
+let id=0;const esp={};s.onmessage=m=>{const o=JSON.parse(m.data);if(o.method==='Runtime.exceptionThrown')console.log('EXC',o.params.exceptionDetails.exception?.description??o.params.exceptionDetails.text);esp[o.id]?.(o.result)};
+const cdp=(method,params={})=>new Promise(r=>{esp[++id]=r;s.send(JSON.stringify({id,method,params}))});await cdp('Runtime.enable');
+const js=async(e,t=400)=>{const r=await cdp('Runtime.evaluate',{expression:e,returnByValue:true,awaitPromise:true,userGesture:true});if(r.exceptionDetails)console.log('EXC',r.exceptionDetails.exception?.description);await w(t);return r.result?.value};
+const tecla=async(key,c)=>{const o={key,windowsVirtualKeyCode:c,code:key};await cdp('Input.dispatchKeyEvent',{type:key==='Enter'?'keyDown':'rawKeyDown',...o,...(key==='Enter'?{text:'\r'}:{})});await cdp('Input.dispatchKeyEvent',{type:'keyUp',...o});await w(350)};
+const escribe=async t=>{for(const c of t){await cdp('Input.dispatchKeyEvent',{type:'keyDown',key:c,text:c});await cdp('Input.dispatchKeyEvent',{type:'keyUp',key:c});await w(25)}await w(350)};
+const cap=n=>execFileSync('pwsh',['-NoProfile','-File',fileURLToPath(new URL('cap.ps1',import.meta.url)),'-Id',String(p.pid),'-Salida',`${dir}/me${n}.jpg`]);
+const cerrar=async()=>{s.close();spawn('taskkill',['/PID',String(p.pid)]);await w(3500);ok('se cierra bien',p.exitCode===0)};return {js,tecla,escribe,cap,cerrar}}
+const FILAS=`[...hallazgos.children].map(f=>f.querySelector('p').textContent+(f.querySelector('em')?' (pestaña)':'')).join(' | ')`,N='modo.pestanas.length',ACT='modo.pestanas.find(p=>p.activa).url';
+try{let a=await abrir();
+ok('se abre solo en la pestaña vacía',await a.js('abierto()&&document.activeElement===consulta'));
+await a.tecla('Escape',27);ok('Escape lo cierra',!await a.js('abierto()'));
+await a.escribe('example.com');ok('al escribir vuelve a abrirse',await a.js('consulta.value')==='example.com');console.log('    ',await a.js(FILAS));
+await a.tecla('Enter',13);await w(6500);ok('navega en la misma pestaña',await a.js(N)===1&&await a.js(ACT)==='https://example.com/');
+await a.js(`$('nueva').click()`,700);ok('nueva pestaña no crea nada todavía',await a.js('abierto()')&&await a.js(N)===1);
+await a.escribe('https://es.wikipedia.org/wiki/Son_Goku');await a.tecla('Enter',13);await w(8000);ok('al elegir sí la crea',await a.js(N)===2&&(await a.js(ACT)).includes('wikipedia'));
+await a.js(`$('nueva').click()`,800);console.log('    ',await a.js(FILAS));ok('sugiere la pestaña abierta',(await a.js(FILAS)).includes('(pestaña)'));
+await a.escribe('majin buu');console.log('    ',await a.js(FILAS));ok('primera fila: buscar',(await a.js(FILAS)).startsWith('majin buuDuckDuckGo'));
+await a.js(`consulta.value='';consulta.oninput()`);await a.escribe('exam');a.cap(1);await a.tecla('ArrowDown',40);await a.tecla('Enter',13);await w(800);ok('salta a la pestaña en vez de duplicarla',await a.js(N)===2&&await a.js(ACT)==='https://example.com/');
+await a.js(`enviar('eliminar',{id:modo.pestanas.find(p=>p.url.includes('wiki')).id})`,700);
+await a.js(`$('nueva').click()`,600);await a.escribe('goku');const g=await a.js(FILAS);console.log('    ',g);ok('recuerda la página cerrada',/Gok/.test(g.split(' | ')[1]??''));a.cap(2);
+await a.tecla('Escape',27);await w(400);await a.cerrar();
+const h=JSON.parse(fs.readFileSync(d+'/historial.json'));ok(`historial guardado: ${h.visitas.length} páginas, ${Object.keys(h.iconos).length} iconos`,h.visitas.length===2);
+a=await abrir();await a.js(`$('nueva').click()`,700);await a.escribe('goku');ok('sigue al reabrir',/Gok/.test((await a.js(FILAS)).split(' | ')[1]??''));
+await a.js(`hallazgos.children[1].querySelector('button').click()`);ok('se puede quitar una',!(await a.js(FILAS)).includes('|')&&await a.js('abierto()'));
+await a.tecla('Escape',27);await a.js(`enviar('ajuste',{valores:{ocultar:true}})`,900);await a.js(`$('nueva').click()`,900);ok('en modo compacto no saca la barra',await a.js('!modo.visible'));a.cap(3);await a.tecla('Escape',27);
+await a.js(`enviar('ajuste',{valores:{ocultar:false}})`,700);await a.js(`enviar('ajustes')`,600);await a.js(`abrirSeccion(4);0`);a.cap(4);await a.cerrar();
+}catch(e){console.log('ERROR',e)}process.exit(0);
