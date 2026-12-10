@@ -62,17 +62,17 @@ function verColor(c) {
   otro.onclick = () => { gotero.hidePopover(); setTimeout(() => cogerColor('panel'), 150); };
   gotero.replaceChildren(muestra, el('div', { className: 'codigos' }, ...codigos), recientes, otro);
   if (!gotero.matches(':popover-open')) gotero.showPopover();
-  colocarGotero();
+  colocarArriba(gotero);
 }
 
 // Debajo de la dirección, o en la esquina si la barra está escondida.
-function colocarGotero() {
+function colocarArriba(f) {
   const r = $('campo').getBoundingClientRect(), seVe = modo.visible && r.width;
-  gotero.style.top = (seVe ? r.bottom + 6 : 10) + 'px';
-  gotero.style[modo.derecha ? 'right' : 'left'] = '10px';
-  gotero.style[modo.derecha ? 'left' : 'right'] = 'auto';
-  abrirHueco(gotero);
-  recortarDebajo(gotero, 0);
+  f.style.top = (seVe ? r.bottom + 6 : 10) + 'px';
+  f.style[modo.derecha ? 'right' : 'left'] = '10px';
+  f.style[modo.derecha ? 'left' : 'right'] = 'auto';
+  abrirHueco(f);
+  recortarDebajo(f, 0);
 }
 
 // Atajos guardados como «ctrl+shift+KeyC»; en el Mac, Ctrl de Windows es ⌘.
@@ -95,4 +95,4 @@ function comboDe(e) {
 
 $('gotero-barra').append(dibujar(GOTA));
 $('gotero-barra').onclick = () => cogerColor('panel');
-addEventListener('resize', () => { if (gotero.matches(':popover-open')) colocarGotero(); });
+addEventListener('resize', () => { for (const f of [gotero, $('vpn')]) if (f.matches(':popover-open')) colocarArriba(f); });

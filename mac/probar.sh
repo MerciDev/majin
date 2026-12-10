@@ -96,6 +96,21 @@ cerrar
 grep -A3 '"colores"' "$d/config.json" | tr -d ' \n'; echo
 grep -q '#cfe8ff' "$d/config.json" && echo "bien: coge el color" || echo "MAL: no coge el color"
 fi
+if quiero vpn; then
+echo "--- vpn"
+d=$PWD/target/datos-vpn; rm -rf "$d"; mkdir -p "$d"
+echo '{"vpn":true,"vpn_salida":"tor:de"}' > "$d/config.json"
+abrir; sleep 4
+pu=$(python3 -c "import json;print(json.load(open('$d/motor.json'))['vpn'])")
+r=""
+for _ in $(seq 24); do r=$(curl -s --max-time 20 --socks5-hostname "127.0.0.1:$pu" https://check.torproject.org/api/ip); echo "$r" | grep -q '"IsTor":true' && break; sleep 5; done
+echo "tor: $r"
+echo "$r" | grep -q '"IsTor":true' && echo "bien: sale por Tor" || echo "MAL: no sale por Tor"
+ip=$(echo "$r" | python3 -c "import json,sys;print(json.load(sys.stdin).get('IP',''))" 2>/dev/null)
+[ -n "$ip" ] && echo "país: $(curl -s "https://onionoo.torproject.org/details?search=$ip" | python3 -c "import json,sys;print(json.load(sys.stdin)['relays'][0]['country'])" 2>/dev/null)"
+ir "https://check.torproject.org/" 10; foto 36-tor 2
+cerrar
+fi
 if quiero escritorio; then
 echo "--- otro escritorio"
 d=$PWD/target/datos-prueba

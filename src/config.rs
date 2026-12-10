@@ -44,6 +44,9 @@ pub struct Config {
     pub claves_icono: bool,
     /// Cuentagotas en la barra, su atajo («ctrl+shift+KeyC») y los últimos colores.
     pub cuentagotas_barra: bool,
+    /// La VPN se pone al arrancar; la salida («», «tor», «tor:de») cambia en marcha.
+    pub vpn: bool,
+    pub vpn_salida: String,
     pub cuentagotas_atajo: String,
     pub colores: Vec<String>,
     pub clave_largo: u64,
@@ -133,6 +136,8 @@ impl Config {
             claves_min: v["claves_min"].as_u64().unwrap_or(15).clamp(1, 1440),
             claves_icono: v["claves_icono"] != false,
             cuentagotas_barra: v["cuentagotas_barra"] == true,
+            vpn: v["vpn"] == true,
+            vpn_salida: v["vpn_salida"].as_str().filter(|t| t.len() < 20).unwrap_or("").into(),
             cuentagotas_atajo: v["cuentagotas_atajo"].as_str().filter(|t| t.len() < 40).unwrap_or("").into(),
             colores: v["colores"].as_array().into_iter().flatten().filter_map(|c| crate::cuentagotas::hexa(c.as_str()?)).take(8).collect(),
             clave_largo: v["clave_largo"].as_u64().unwrap_or(20).clamp(8, 64),
@@ -246,7 +251,7 @@ impl Config {
             "contraida": self.comun["contraida"], "opacidad": self.opacidad, "acento": self.acento, "tema": self.tema,
             "menus_iguales": self.menus_iguales, "opacidad_menus": self.opacidad_menus, "restaurar": self.restaurar, "historial": self.historial,
             "reciente": self.reciente, "saltar_dormidas": self.saltar_dormidas, "nueva_abajo": self.nueva_abajo, "ver_ruta": self.ver_ruta,
-            "claves_min": self.claves_min, "claves_icono": self.claves_icono, "cuentagotas_barra": self.cuentagotas_barra, "cuentagotas_atajo": self.cuentagotas_atajo, "colores": self.colores, "clave_largo": self.clave_largo, "clave_simbolos": self.clave_simbolos, "bw_guardar": self.bw_guardar,
+            "claves_min": self.claves_min, "claves_icono": self.claves_icono, "cuentagotas_barra": self.cuentagotas_barra, "vpn": self.vpn, "vpn_salida": self.vpn_salida, "cuentagotas_atajo": self.cuentagotas_atajo, "colores": self.colores, "clave_largo": self.clave_largo, "clave_simbolos": self.clave_simbolos, "bw_guardar": self.bw_guardar,
             "cierre_fijadas": self.cierre_fijadas,
         })
     }

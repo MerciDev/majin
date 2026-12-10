@@ -11,6 +11,7 @@ const SECCIONES = [
   ['General', 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4', {
     'Inicio': [['si', 'restaurar', 'Continuar donde lo dejaste']],
     'Cuentagotas': [['si', 'cuentagotas_barra', 'Mostrar en la barra'], ['atajo', 'cuentagotas_atajo', 'Atajo']],
+    'VPN': [['si', 'vpn', 'Activar VPN', REINICIO]],
     'Actualizaciones': [['si', 'actualizar', 'Actualizar automáticamente'], ['version', 'version', '']],
     'Rendimiento': [
       ['num', 'ram_mb', 'Límite de memoria', { min: .1, max: 256, paso: .1, factor: 1000, unidad: 'GB' }],

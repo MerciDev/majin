@@ -13,6 +13,7 @@ const MENU = [
   ['guardar', 'Guardar página', 'M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6', '', true],
   ['traducir', 'Traducir página', 'M4 6h10M9 4v2M12 6c-1 4-4 7-8 8M6 9c1 2 4 4 6 5M12 20l4-10 4 10M13.5 17h5', '', true],
   ['buscar', 'Buscar en la página', 'M11 5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM15.5 15.5L20 20', 'Ctrl+F', true],
+  ['vpn', 'VPN', 'M12 3l7 3v6c0 4-3 7.5-7 9-4-1.5-7-5-7-9V6z'],
   ['gotero', 'Cuentagotas', 'M14.5 4.5l5 5M12 7l5 5-8 8H4v-5zM16 3l5 5-2 2-5-5z'],
   ['flotar', 'Imagen en imagen', 'M3 5h18v14H3zM12 12h6v4.5h-6z', '', true],
   null, 'zoom', null,
@@ -38,10 +39,13 @@ for (const f of MENU) {
   const b = el('button', { role: 'menuitem' }, ...dibujo(d).childNodes, el('span', {}, nombre), el('kbd', {}, atajo ?? ''));
   if (pagina) b.dataset.pagina = '';
   b.dataset.orden = op;
-  b.onclick = () => { principal.hidePopover(); op === 'carpeta' ? nuevaCarpeta() : op === 'espacio' ? nuevoEspacio() : enviar(op, op === 'version' ? { que: 'reiniciar' } : undefined); };
+  b.onclick = () => { principal.hidePopover(); op === 'carpeta' ? nuevaCarpeta() : op === 'espacio' ? nuevoEspacio() : op === 'vpn' ? verVpn() : enviar(op, op === 'version' ? { que: 'reiniciar' } : undefined); };
   principal.append(b);
 }
 function pintarMenu(e) {
+  const vpn = principal.querySelector('[data-orden=vpn]');
+  vpn.hidden = !modo.inicial.vpn;
+  vpn.querySelector('kbd').textContent = nombreSalida(e.cfg.vpn_salida);
   principal.querySelector('[data-orden=gotero] kbd').textContent = textoCombo(e.cfg.cuentagotas_atajo);
   principal.querySelector('[data-orden=lateral] span').textContent = e.cfg.ocultar ? 'Fijar lateral' : 'Ocultar lateral';
   const nueva = e.version.estado === 'lista';

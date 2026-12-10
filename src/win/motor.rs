@@ -52,7 +52,14 @@ const ARGS: &str = "--process-per-site --disable-features=msWebOOUI,msPdfOOUI";
 
 pub fn argumentos(comun: &serde_json::Value, _: &std::path::Path) -> String {
     let gpu = if comun["gpu"] == false { " --disable-gpu" } else { "" };
-    format!("{ARGS} --mse-video-buffer-size-limit-mb={}{gpu}", comun["reserva_mb"])
+    // Con VPN, nada sale por fuera del proxy: ni los nombres ni WebRTC.
+    let vpn = match comun["vpn"].as_u64() {
+        Some(p) => format!(
+            " --proxy-server=socks5://127.0.0.1:{p} --host-resolver-rules=\"MAP * ~NOTFOUND , EXCLUDE localhost\" --force-webrtc-ip-handling-policy=disable_non_proxied_udp"
+        ),
+        None => String::new(),
+    };
+    format!("{ARGS} --mse-video-buffer-size-limit-mb={}{gpu}{vpn}", comun["reserva_mb"])
 }
 
 pub fn para_ventana(b: WindowBuilder) -> WindowBuilder {

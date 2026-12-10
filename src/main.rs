@@ -40,6 +40,7 @@ mod sesion;
 #[cfg_attr(target_os = "macos", path = "mac/sistema.rs")]
 mod sistema;
 mod ventanas;
+mod vpn;
 mod youtube;
 
 use config::Config;
@@ -100,6 +101,8 @@ pub enum Ev {
     Ui(String),
     /// Color cogido con el cuentagotas del sistema, o nada si se canceló.
     Color(Option<String>),
+    /// Cómo va la VPN: conectando, lista, fallo o apagada.
+    Vpn(String),
     Titulo(u32, String),
     Carga(u32, bool, String),
     /// Empieza a ir a otra página.
@@ -427,6 +430,8 @@ impl App {
             .replace("/*AJUSTES_JS*/", include_str!("../ui/ajustes.js"))
             .replace("/*DESCARGAS_CSS*/", include_str!("../ui/descargas.css"))
             .replace("/*DESCARGAS_JS*/", include_str!("../ui/descargas.js"))
+            .replace("/*VPN_CSS*/", include_str!("../ui/vpn.css"))
+            .replace("/*VPN_JS*/", include_str!("../ui/vpn.js"))
             .replace("/*GOTERO_CSS*/", include_str!("../ui/gotero.css"))
             .replace("/*GOTERO_JS*/", include_str!("../ui/gotero.js"))
             .replace("/*COLOR_CSS*/", include_str!("../ui/color.css"))
@@ -1159,6 +1164,7 @@ impl App {
     fn pintar(&mut self) {
         self.decir_sitios();
         cuentagotas::poner(&self.cfg.cuentagotas_atajo);
+        vpn::elegir(&self.cfg.vpn_salida);
         let lista: Vec<Value> = self
             .pestanas
             .iter()
@@ -1388,6 +1394,11 @@ impl App {
         match e {
             Ev::Ui(t) => self.orden(&t),
             Ev::Color(c) => self.llega_color(c),
+            Ev::Vpn(e) => {
+                if let Some(b) = &self.barra {
+                    let _ = b.evaluate_script(&format!("window.estadoVpn && estadoVpn({})", json!(e)));
+                }
+            }
             Ev::Fondo => self.fondo = Some(Instant::now()),
             Ev::Abrir(u) => match self.fondo.take().filter(|f| f.elapsed() < Duration::from_secs(1)) {
                 Some(_) => self.nueva_de_fondo(u),
@@ -1524,12 +1535,20 @@ fn main() {
     if op.sin_limites {
         (cfg.max_vivas, cfg.ram_mb, cfg.minutos) = (usize::MAX, 1 << 40, 1 << 30);
     }
-    let (comun, _abierto) = ventanas::motor_comun(&op.datos, json!({"gpu": op.gpu.unwrap_or(cfg.gpu), "reserva_mb": cfg.reserva_mb}));
+    // El puerto de la VPN es del motor: en Windows, todas las ventanas usan el de la primera.
+    let escucha = cfg.vpn.then(|| std::net::TcpListener::bind("127.0.0.1:0").ok()).flatten();
+    let mio = escucha.as_ref().and_then(|l| l.local_addr().ok()).map(|a| a.port());
+    let (comun, _abierto) = ventanas::motor_comun(&op.datos, json!({"gpu": op.gpu.unwrap_or(cfg.gpu), "reserva_mb": cfg.reserva_mb, "vpn": mio}));
+    let bucle_vpn = comun["vpn"].as_u64().and_then(|p| u16::try_from(p).ok());
     let mut inicial = cfg.json();
     inicial["gpu"] = comun["gpu"].clone();
     inicial["reserva_mb"] = comun["reserva_mb"].clone();
+    inicial["vpn"] = json!(bucle_vpn.is_some());
     let args = motor::argumentos(&comun, &op.datos);
     let bucle = EventLoopBuilder::<Ev>::with_user_event().build();
+    if let Some(p) = bucle_vpn {
+        vpn::empezar(escucha.filter(|_| mio == Some(p)), p, op.datos.clone(), bucle.create_proxy());
+    }
     let ventana = motor::para_ventana(WindowBuilder::new())
         .with_title("Majin")
         .with_inner_size(LogicalSize::new(1280.0, 800.0))

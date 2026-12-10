@@ -1,0 +1,10 @@
+#vpn { position: fixed; inset: auto; margin: 0; width: 240px; max-height: min(520px, calc(100vh - 80px)); overflow-y: auto; padding: 6px; display: none; flex-direction: column; gap: 1px; }
+#vpn:popover-open { display: flex; }
+#vpn .estado { display: flex; align-items: center; gap: 8px; padding: 8px 10px 10px; }
+#vpn .estado svg { width: 18px; height: 18px; opacity: .5; }
+#vpn .estado[data-estado=lista] { color: var(--acento); }
+#vpn .estado[data-estado=lista] svg { opacity: 1; }
+#vpn .estado[data-estado=fallo] { color: #ff9b8f; }
+#vpn small { padding: 8px 10px 4px; font-size: 10px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; opacity: .5; }
+#vpn button { display: flex; align-items: center; width: 100%; height: 30px; padding: 0 10px; border-radius: 6px; text-align: left; font: inherit; opacity: 1; }
+#vpn button[aria-checked=true] { background: var(--velo); color: var(--acento); }

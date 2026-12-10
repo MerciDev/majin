@@ -178,6 +178,7 @@ footer span { line-height: 28px; white-space: nowrap; }
 /*MENU_CSS*/
 /*DESCARGAS_CSS*/
 /*GOTERO_CSS*/
+/*VPN_CSS*/
 /*COLOR_CSS*/
 /*ESPACIOS_CSS*/
 /*BUSCADOR_CSS*/
@@ -210,6 +211,7 @@ html::before { content: ""; position: fixed; inset: 0; z-index: -1; background: 
 <div id="llavero" class="flotante" popover></div>
 <div id="contexto" class="flotante" role="menu" popover></div>
 <div id="gotero" class="flotante" popover></div>
+<div id="vpn" class="flotante" role="menu" popover></div>
 <div id="bajadas" class="flotante" popover><h3>Descargas<button id="limpiar-bajadas" hidden>Limpiar</button></h3><div id="lista-bajadas"><p>Sin descargas</p></div></div>
 <div id="panel">
 <header>
@@ -561,6 +563,7 @@ function pintar(e) {
 /*PROCESOS_JS*/
 /*DESCARGAS_JS*/
 /*GOTERO_JS*/
+/*VPN_JS*/
 /*GLOBO_JS*/
 function ensenarSalida(si) {
   const s = $('salida'), abierta = s.matches(':popover-open');

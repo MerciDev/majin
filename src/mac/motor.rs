@@ -98,10 +98,30 @@ pub fn para_barra<'a>(b: WebViewBuilder<'a>, _: &str) -> WebViewBuilder<'a> {
     b.with_accept_first_mouse(true).with_devtools(false)
 }
 
+#[link(name = "Network", kind = "framework")]
+unsafe extern "C" {
+    fn nw_endpoint_create_host(host: *const std::ffi::c_char, port: *const std::ffi::c_char) -> *mut NSObject;
+    fn nw_proxy_config_create_socksv5(endpoint: *mut NSObject) -> *mut NSObject;
+}
+
+/// Con VPN, las webs salen por el proxy de Majin (macOS 14 o posterior).
+fn con_vpn(almacen: &WKWebsiteDataStore) {
+    let Some(p) = crate::vpn::puerto() else { return };
+    let (Ok(host), Ok(puerto)) = (std::ffi::CString::new("127.0.0.1"), std::ffi::CString::new(p.to_string())) else { return };
+    unsafe {
+        let Some(punto) = Retained::from_raw(nw_endpoint_create_host(host.as_ptr(), puerto.as_ptr())) else { return };
+        let Some(proxy) = Retained::from_raw(nw_proxy_config_create_socksv5(Retained::as_ptr(&punto).cast_mut())) else { return };
+        let lista = NSArray::from_retained_slice(&[proxy]);
+        let _: () = msg_send![almacen, setProxyConfigurations: &*lista];
+    }
+}
+
 pub fn para_pagina<'a>(b: WebViewBuilder<'a>, _: &str, _: u32, _: &EventLoopProxy<Ev>) -> WebViewBuilder<'a> {
     let c = unsafe {
         let c = WKWebViewConfiguration::new(hilo());
-        c.setWebsiteDataStore(&almacen());
+        let a = almacen();
+        con_vpn(&a);
+        c.setWebsiteDataStore(&a);
         // Sin esto muchas webs, y los inicios de sesión de Google, no lo tratan como un navegador.
         c.setApplicationNameForUserAgent(Some(&NSString::from_str(&format!("Version/{} Safari/605.1.15", version_safari()))));
         // Como en Safari: con sonido hace falta que alguien pulse.
