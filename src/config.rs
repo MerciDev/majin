@@ -177,8 +177,9 @@ impl Config {
             yt_pausa_s: v["yt_pausa_s"].as_u64().unwrap_or(30).clamp(5, 100_000),
             reserva_mb: v["reserva_mb"].as_u64().unwrap_or(40).clamp(20, 1000),
             comun: json!({
-                "derecha": v["derecha"] == true, "ocultar": v["ocultar"] == true, "contraida": v["contraida"] == true,
-                "arriba": v["arriba"] == true || v["contraida"] == true, "ancho": ancho(&v["ancho"]),
+                // Sin elegir: barra arriba y lateral a la derecha.
+                "derecha": v["derecha"] != false, "ocultar": v["ocultar"] == true, "contraida": v["contraida"] == true,
+                "arriba": v["arriba"] != false || v["contraida"] == true, "ancho": ancho(&v["ancho"]),
             }),
             pantallas: v["pantallas"].as_object().into_iter().flatten().filter_map(|(id, p)| {
                 let propia: Map<String, Value> = DISPOSICION.into_iter().filter_map(|k| match &p[k] {
@@ -393,7 +394,7 @@ mod tests {
 
     #[test]
     fn disposicion_por_pantalla() {
-        let mut c = Config::desde(&json!({"arriba": true, "ancho": 300, "pantallas": {"B": {"derecha": true, "ancho": "x", "gpu": false}, "C": {"nada": 1}, "D": 3}}));
+        let mut c = Config::desde(&json!({"arriba": true, "derecha": false, "ancho": 300, "pantallas": {"B": {"derecha": true, "ancho": "x", "gpu": false}, "C": {"nada": 1}, "D": 3}}));
         assert_eq!(c.json()["pantallas"], json!({"B": {"derecha": true}}));
         assert!(!c.derecha && c.arriba);
         c.situar("B");

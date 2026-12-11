@@ -17,6 +17,8 @@ ir() { orden l; orden a; escribir "$1"; sleep "${2:-2}"; }
 raton() { target/raton "$@"; sleep .7; }
 delante() { teclas 'set frontmost of (first process whose unix id is '$majin') to true'; }
 abrir() {
+  # Las coordenadas de las pruebas son con el lateral a la izquierda.
+  [ -f "$d/config.json" ] || echo '{"derecha":false,"arriba":false}' > "$d/config.json"
   target/mac/Majin.app/Contents/MacOS/majin --datos "$d" 2>> "$p/errores.txt" &
   majin=$!
   sleep 3
@@ -108,7 +110,7 @@ fi
 if quiero vpn; then
 echo "--- vpn"
 d=$PWD/target/datos-vpn; rm -rf "$d"; mkdir -p "$d"
-echo '{"vpn":true,"vpn_salida":"tor:de"}' > "$d/config.json"
+echo '{"derecha":false,"arriba":false,"vpn":true,"vpn_salida":"tor:de"}' > "$d/config.json"
 abrir; sleep 4
 pu=$(python3 -c "import json;print(json.load(open('$d/motor.json'))['vpn'])")
 r=""

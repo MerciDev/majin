@@ -1,5 +1,5 @@
 import {spawn} from 'node:child_process';import fs from 'node:fs';export const w=ms=>new Promise(r=>setTimeout(r,ms));
-export async function abrir(exe,d,url,cfg,sigue){if(!sigue){fs.rmSync(d,{recursive:true,force:true});fs.mkdirSync(d)}if(cfg)fs.writeFileSync(d+'/config.json',JSON.stringify(cfg));
+export async function abrir(exe,d,url,cfg,sigue){if(!sigue){fs.rmSync(d,{recursive:true,force:true});fs.mkdirSync(d)}if(!sigue||cfg)fs.writeFileSync(d+'/config.json',JSON.stringify({derecha:false,arriba:false,...cfg}));
 const p=spawn(exe,['--datos',d,...(url?[url]:[])],{stdio:['ignore','ignore','pipe'],env:{...process.env,WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-port=9391 --mute-audio'}});
 const log=[];p.stderr.on('data',x=>log.push(...String(x).split('\n').filter(Boolean)));
 const lista=async()=>(await fetch('http://127.0.0.1:9391/json')).json();

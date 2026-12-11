@@ -5,15 +5,15 @@
 #vpn button { width: auto; height: auto; font: inherit; color: inherit; opacity: 1; }
 
 /* Portada: botón grande en el centro, con ondas, giro y escudo que se dibuja. */
-#vpn header { --vpn: #8a8f9c; position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 22px 12px 16px; border-radius: 14px; overflow: hidden;
+#vpn .portada { --vpn: #8a8f9c; position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 22px 12px 16px; border-radius: 14px; overflow: hidden;
   background: var(--velo); box-shadow: var(--canto); transition: --vpn .5s var(--curva); }
-#vpn header[data-estado=lista] { --vpn: #6fe0ad; }
-#vpn header[data-estado=conectando] { --vpn: var(--acento); }
-#vpn header[data-estado=fallo] { --vpn: #ff8f84; }
+#vpn .portada[data-estado=lista] { --vpn: #6fe0ad; }
+#vpn .portada[data-estado=conectando] { --vpn: var(--acento); }
+#vpn .portada[data-estado=fallo] { --vpn: #ff8f84; }
 #vpn .aurora { position: absolute; inset: -40%; pointer-events: none; opacity: .5;
   background: conic-gradient(from 0deg, transparent, color-mix(in srgb, var(--vpn) 35%, transparent), transparent 40%, color-mix(in srgb, var(--vpn) 22%, transparent), transparent 75%);
   filter: blur(28px); animation: girar 14s linear infinite; }
-#vpn header[data-estado=apagada] .aurora { opacity: .18; animation-play-state: paused; }
+#vpn .portada[data-estado=apagada] .aurora { opacity: .18; animation-play-state: paused; }
 
 #vpn .poder { position: relative; display: grid; place-items: center; width: 84px; height: 84px; border-radius: 50%; color: var(--vpn);
   background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--vpn) 24%, var(--menu, #1b1c22)), var(--menu, #1b1c22) 70%);
@@ -37,7 +37,7 @@
 #vpn [data-estado=conectando] .giro { opacity: 1; animation: girar 1s linear infinite; }
 
 #vpn .estado { position: relative; margin-top: 8px; font-size: 17px; font-weight: 650; letter-spacing: .01em; line-height: 1.2; transition: color .5s; }
-#vpn header:not([data-estado=apagada]) .estado { color: var(--vpn); }
+#vpn .portada:not([data-estado=apagada]) .estado { color: var(--vpn); }
 #vpn .lugar { position: relative; display: flex; align-items: center; gap: 5px; font-size: 12px; line-height: 1.3; opacity: .65; }
 #vpn .lugar svg { width: 13px; height: 13px; }
 #vpn [data-estado=conectando] .lugar svg { animation: girar 3s linear infinite; }
@@ -66,7 +66,7 @@
 #vpn[data-estado=conectando] .pais[aria-pressed=true] { animation: entrar .35s var(--curva) both, respirar 1.6s ease-in-out infinite; }
 #vpn[data-estado=fallo] .pais[aria-pressed=true] { background: rgb(255 143 132 / .12); box-shadow: inset 0 0 0 1px rgb(255 143 132 / .5); }
 #vpn[data-estado=fallo] .pais[aria-pressed=true] .elegido { color: #ff8f84; }
-#vpn header.hecho::after { content: ''; position: absolute; left: 50%; top: 64px; width: 84px; height: 84px; margin: -42px 0 0 -42px; border-radius: 50%; pointer-events: none;
+#vpn .portada.hecho::after { content: ''; position: absolute; left: 50%; top: 64px; width: 84px; height: 84px; margin: -42px 0 0 -42px; border-radius: 50%; pointer-events: none;
   background: radial-gradient(circle, color-mix(in srgb, var(--vpn) 70%, transparent), transparent 70%); animation: destello .9s var(--curva) both; }
 @keyframes destello { from { opacity: 1; scale: .6; } to { opacity: 0; scale: 4; } }
 @keyframes respirar { 50% { background: color-mix(in srgb, var(--acento) 24%, transparent); } }

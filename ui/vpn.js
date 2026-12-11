@@ -3,7 +3,7 @@ const ESCUDO = 'M12 3l7 3v6c0 4-3 7.5-7 9-4-1.5-7-5-7-9V6z', MARCA = 'M9 12l2 2 
   MUNDO = 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c2.5 2.5 3.5 5.5 3.5 9s-1 6.5-3.5 9c-2.5-2.5-3.5-5.5-3.5-9s1-6.5 3.5-9z';
 const ESTADOS_VPN = { conectando: 'Conectando…', lista: 'Protegida', fallo: 'Sin conexión', apagada: 'Desprotegida' };
 const panelVpn = $('vpn');
-let estadoVpnActual = '';
+let estadoVpnActual = '', ultimaVpn = '';
 
 const nombreSalida = s => {
   const [p, l = ''] = (s || '').split(':'), prov = PROVEEDORES.find(x => x[0] === p);
@@ -19,7 +19,7 @@ const estadoVisible = () => modo.cfg?.vpn_salida ? estadoVpnActual || 'conectand
 const trazo = (d, clase) => { const s = dibujar(d); s.classList.add(clase); return s; };
 
 function elegirSalida(valor) {
-  if (valor) localStorage.vpnUltima = valor;
+  if (valor) ultimaVpn = valor;
   // Se ve al momento; Rust confirma cuando el circuito por ese país está abierto.
   if (valor && valor !== modo.cfg.vpn_salida) {
     modo.cfg.vpn_salida = valor;
@@ -33,8 +33,8 @@ function montarVpn() {
   const poder = el('button', { className: 'poder', role: 'switch', ariaLabel: 'VPN' },
     el('i', { className: 'onda' }), el('i', { className: 'onda' }),
     el('span', { className: 'giro' }), trazo(ENCENDER, 'apagar'), trazo(ESCUDO, 'escudo'), trazo(MARCA, 'marca'));
-  poder.onclick = () => elegirSalida(modo.cfg.vpn_salida ? '' : localStorage.vpnUltima || 'tor');
-  const portada = el('header', {}, el('i', { className: 'aurora' }), poder,
+  poder.onclick = () => elegirSalida(modo.cfg.vpn_salida ? '' : ultimaVpn || 'tor');
+  const portada = el('section', { className: 'portada' }, el('i', { className: 'aurora' }), poder,
     el('b', { className: 'estado' }), el('small', { className: 'lugar' }, dibujar(MUNDO), el('span')));
   const paises = PROVEEDORES.flatMap(([p, , lugares]) => lugares.map(([l, t], i) => {
     const valor = l ? `${p}:${l}` : p;
@@ -50,7 +50,8 @@ function montarVpn() {
 }
 
 function actualizarVpn() {
-  const actual = modo.cfg?.vpn_salida || '', estado = estadoVisible(), portada = panelVpn.querySelector('header');
+  const actual = modo.cfg?.vpn_salida || '', estado = estadoVisible(), portada = panelVpn.querySelector('.portada');
+  if (actual) ultimaVpn = actual;
   if (!portada) return;
   // Un destello al quedar protegida.
   if (estado === 'lista' && portada.dataset.estado === 'conectando') {
