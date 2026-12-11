@@ -105,6 +105,7 @@ pub enum Ev {
     Color(Option<String>),
     /// Cómo va la VPN: conectando, lista, fallo o apagada.
     Vpn(String),
+    Musica(u32, String),
     /// Ventana de inicio de sesión ya creada, o que su web cierra.
     Emergente(u32),
     CerrarEmergente(u32),
@@ -191,6 +192,8 @@ pub fn aviso_web(id: u32, url: &str, t: &str) -> Option<Ev> {
                 Ev::Campo(id, url.into(), n.try_into().ok()?)
             } else if let Some(t) = resto("acceso:").filter(|t| t.len() < 1 << 18) {
                 Ev::Acceso(id, url.into(), t)
+            } else if let Some(t) = resto("musica:").filter(|t| t.len() < 1 << 19) {
+                Ev::Musica(id, t)
             } else if let Some(t) = resto("yt:") {
                 Ev::Video(id, t)
             } else {
@@ -374,23 +377,36 @@ impl App {
     /// Redondea la página y descubre la barra que tiene debajo.
     fn recortar(&self) {
         self.recortar_pagina();
-        // La música y la ventana de inicio de sesión, encima y con la misma forma.
+        // La música, en su panel, y la ventana de inicio de sesión, encima y con la misma forma.
         let musica = self.musica.filter(|_| self.musica_abierta && !self.completa).and_then(|id| self.vista_de(id));
-        let encima: Vec<&WebView> = musica.into_iter().chain(self.delante().map(|e| &e.vista)).collect();
-        if encima.is_empty() {
+        let emergente = self.delante().map(|e| &e.vista);
+        if musica.is_none() && emergente.is_none() {
             return;
         }
         let escala = self.ventana.scale_factor();
-        let w = self.zonas().1;
         let radio = (self.cfg.radio * escala) as i32;
         let tapa = !(self.barra_fija() && self.apertura >= 1.0);
-        let corte = if tapa { (self.apertura * (self.cfg.lado() - MARGEN) * escala) as i32 } else { 0 };
-        let origen = w.position.to_logical::<f64>(escala);
+        let corte = if tapa { self.apertura * (self.cfg.lado() - MARGEN) } else { 0.0 };
         let [x, y, ancho, alto] = self.menu;
-        let hueco = (self.menu_apertura > 0.0).then(|| [x - origen.x, y - origen.y, ancho, alto * self.menu_apertura, 12.0].map(|n| (n * escala).round() as i32));
-        for v in encima {
-            motor::recortar(v, w.size.to_physical::<i32>(escala), radio, if self.cfg.derecha { (0, corte) } else { (corte, 0) }, hueco, (0, 0));
+        let poner = |v: &WebView, w: Rect, aire: f64| {
+            let origen = w.position.to_logical::<f64>(escala);
+            let c = ((corte - aire).max(0.0) * escala) as i32;
+            let hueco = (self.menu_apertura > 0.0).then(|| [x - origen.x, y - origen.y, ancho, alto * self.menu_apertura, 12.0].map(|n| (n * escala).round() as i32));
+            motor::recortar(v, w.size.to_physical::<i32>(escala), radio, if self.cfg.derecha { (0, c) } else { (c, 0) }, hueco, (0, 0));
             motor::subir(v);
+        };
+        if let Some(v) = musica {
+            let r = self.rect_musica();
+            let z = self.zonas().1;
+            let (zp, zs) = (z.position.to_logical::<f64>(escala), z.size.to_logical::<f64>(escala));
+            let rp = r.position.to_logical::<f64>(escala);
+            let rs = r.size.to_logical::<f64>(escala);
+            // Lo que separa el panel del borde por el que entra el lateral.
+            let aire = if self.cfg.derecha { zp.x + zs.width - rp.x - rs.width } else { rp.x - zp.x };
+            poner(v, r, aire);
+        }
+        if let Some(v) = emergente {
+            poner(v, self.zonas().1, 0.0);
         }
     }
 
@@ -465,6 +481,8 @@ impl App {
             .replace("/*DESCARGAS_JS*/", include_str!("../ui/descargas.js"))
             .replace("/*VPN_CSS*/", include_str!("../ui/vpn.css"))
             .replace("/*VPN_JS*/", include_str!("../ui/vpn.js"))
+            .replace("/*MUSICA_CSS*/", include_str!("../ui/musica.css"))
+            .replace("/*MUSICA_JS*/", include_str!("../ui/musica.js"))
             .replace("/*GOTERO_CSS*/", include_str!("../ui/gotero.css"))
             .replace("/*GOTERO_JS*/", include_str!("../ui/gotero.js"))
             .replace("/*COLOR_CSS*/", include_str!("../ui/color.css"))
@@ -536,6 +554,7 @@ impl App {
         if self.cfg.yt_sin_anuncios {
             b = b.with_initialization_script(youtube::SIN_ANUNCIOS);
         }
+        b = b.with_initialization_script(musica::guion(self.cfg.musica_sin_anuncios));
         if self.cfg.rechazar {
             b = b.with_initialization_script(cookies::RECHAZAR);
         }
@@ -906,6 +925,9 @@ impl App {
             && let Some(b) = &self.barra
         {
             motor::cambiar_extension(b, bloqueo::NOMBRE, Some(self.cfg.bloqueo));
+        }
+        if antes.musica_ancho != self.cfg.musica_ancho {
+            self.colocar();
         }
         if antes.musica != self.cfg.musica {
             self.cambiar_musica();
@@ -1316,6 +1338,7 @@ impl App {
             "gotero" => self.cuentagotas(),
             "emergente_cerrar" => self.cerrar_emergente(id),
             "musica" => self.alternar_musica(),
+            "musica_orden" => self.orden_musica(&m),
             "ajuste" => self.ajustar(&m["valores"], m["pantalla"].as_str()),
             "ajustes" => self.abrir_interna(AJUSTES),
             "procesos" if m["que"] == "ver" => self.pedir_procesos(),
@@ -1446,6 +1469,7 @@ impl App {
                     let _ = b.evaluate_script(&format!("window.estadoVpn && estadoVpn({})", json!(e)));
                 }
             }
+            Ev::Musica(id, t) => self.llega_musica(id, &t),
             Ev::Fondo => self.fondo = Some(Instant::now()),
             Ev::Abrir(u) => match self.fondo.take().filter(|f| f.elapsed() < Duration::from_secs(1)) {
                 Some(_) => self.nueva_de_fondo(u),

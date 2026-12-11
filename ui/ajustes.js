@@ -16,7 +16,6 @@ const SECCIONES = [
   ['General', 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4', {
     'Inicio': [['si', 'restaurar', 'Continuar donde lo dejaste']],
     'Cuentagotas': [['si', 'cuentagotas_barra', 'Mostrar en la barra'], ['atajo', 'cuentagotas_atajo', 'Atajo']],
-    'Música': [['op', 'musica', 'Servicio', { opciones: SERVICIOS_MUSICA }]],
     'Actualizaciones': [['si', 'actualizar', 'Actualizar automáticamente'], ['version', 'version', '']],
     'Rendimiento': [
       ['num', 'ram_mb', 'Límite de memoria', { min: .1, max: 256, paso: .1, factor: 1000, unidad: 'GB' }],
@@ -70,6 +69,11 @@ const SECCIONES = [
   }],
   ['Buscar', 'M11 5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM15.5 15.5L20 20', {
     'Buscador predeterminado': [['op', 'buscador', 'Buscador', { opciones: BUSCADORES }], ['txt', 'buscador', 'Dirección de búsqueda']],
+  }],
+  ['Música', 'M9 18V6l11-2v12M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z', {
+    'Servicio': [['op', 'musica', 'Servicio', { opciones: SERVICIOS_MUSICA }], ['op', 'musica_ancho', 'Panel', { opciones: { movil: 'Móvil', amplio: 'Amplio' } }]],
+    'Anuncios': [['si', 'musica_sin_anuncios', 'Quitar anuncios de Spotify', REINICIO]],
+    'Acceso': [['si', 'musica_barra', 'Mostrar en la barra superior']],
   }],
   ['VPN', 'M12 3l7 3v6c0 4-3 7.5-7 9-4-1.5-7-5-7-9V6zM9 12l2 2 4-4', {
     'Conexión': [['si', 'vpn', 'Activar VPN', REINICIO], ['op', 'vpn_salida', 'Salida', { opciones: SALIDAS_VPN }]],

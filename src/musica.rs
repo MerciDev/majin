@@ -1,6 +1,20 @@
 //! Música: la web de un servicio en una pestaña aparte, que no se duerme ni sale en los espacios.
 //! Se abre encima de la página y, al cerrarla, sigue sonando; la manejan los controles del lateral.
 use crate::{App, motor};
+use serde_json::{Value, json};
+use wry::{
+    Rect,
+    dpi::{LogicalPosition, LogicalSize},
+};
+
+/// El panel: del ancho de un móvil (o más amplio), junto al lateral y separado de los bordes.
+const ANCHO: f64 = 410.0;
+const AMPLIO: f64 = 640.0;
+const AIRE: f64 = 10.0;
+/// Lo que se manda a la web: guion propio con los ajustes dentro.
+pub fn guion(sin_anuncios: bool) -> String {
+    include_str!("../ui/musica-web.js").replace("\"SIN_ANUNCIOS\"", if sin_anuncios { "true" } else { "false" })
+}
 
 pub const SERVICIOS: &[(&str, &str, &str)] = &[
     ("spotify", "Spotify", "https://open.spotify.com/"),
@@ -64,14 +78,52 @@ impl App {
     pub fn colocar_musica(&self) {
         let Some(v) = self.musica.and_then(|id| self.pos(id)).and_then(|i| self.pestanas[i].vista.as_ref()) else { return };
         if self.musica_abierta && !self.completa {
-            motor::colocar(v, self.zonas().1);
+            motor::colocar(v, self.rect_musica());
             motor::descansar(v, false);
         } else {
             motor::tapar(v);
         }
     }
 
-    pub fn json_musica(&self) -> serde_json::Value {
-        serde_json::json!({"abierta": self.musica_abierta, "nombre": servicio(&self.cfg.musica).0})
+    /// Panel lateral, en el borde de la página que da al lateral.
+    pub fn rect_musica(&self) -> Rect {
+        let escala = self.ventana.scale_factor();
+        let z = self.zonas().1;
+        let (p, s) = (z.position.to_logical::<f64>(escala), z.size.to_logical::<f64>(escala));
+        let ancho = if self.cfg.musica_ancho == "amplio" { AMPLIO } else { ANCHO }.min(s.width - 2.0 * AIRE).max(0.0);
+        let x = if self.cfg.derecha { p.x + s.width - ancho - AIRE } else { p.x + AIRE };
+        Rect { position: LogicalPosition::new(x, p.y + AIRE).into(), size: LogicalSize::new(ancho, (s.height - 2.0 * AIRE).max(0.0)).into() }
+    }
+
+    /// Lo que suena en la música, tal cual a la barra (ya validado como JSON).
+    pub fn llega_musica(&mut self, id: u32, t: &str) {
+        if !self.es_musica(id) {
+            return;
+        }
+        let Ok(v) = serde_json::from_str::<Value>(t) else { return };
+        if !v.is_object() {
+            return;
+        }
+        if let Some(b) = &self.barra {
+            let _ = b.evaluate_script(&format!("window.estadoMusica && estadoMusica({v})"));
+        }
+    }
+
+    pub fn orden_musica(&mut self, m: &Value) {
+        let Some(v) = self.musica.and_then(|id| self.vista_de(id)) else { return };
+        match m["que"].as_str().unwrap_or("") {
+            q @ ("pausa" | "previoustrack" | "nexttrack") => motor::mandar_medio(v, json!(q)),
+            "saltar" => {
+                if let Some(x) = m["valor"].as_f64().filter(|x| (0.0..=1.0).contains(x)) {
+                    motor::mandar_medio(v, json!({"saltar": x}));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    pub fn json_musica(&self) -> Value {
+        let (nombre, url) = servicio(&self.cfg.musica);
+        json!({"abierta": self.musica_abierta, "nombre": nombre, "clave": self.cfg.musica, "url": url, "cargada": self.musica.is_some()})
     }
 }

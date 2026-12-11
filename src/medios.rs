@@ -84,7 +84,7 @@ impl App {
 
     /// Lo que muestran los controles: la última pestaña que sonó o, si se fue, otra que suene.
     pub fn json_medio(&mut self) -> Value {
-        let vale = |p: &&crate::Pestana| p.vista.is_some() && p.sonido.controlable();
+        let vale = |p: &&crate::Pestana| p.vista.is_some() && p.sonido.controlable() && !self.es_musica(p.id);
         let actual = self.pestanas.iter().filter(vale).find(|p| p.id == self.medio);
         let otra = || self.pestanas.iter().filter(vale).filter(|p| p.sonido.desde.is_some()).max_by_key(|p| p.sonido.desde);
         let Some(p) = actual.or_else(otra) else { return Value::Null };
