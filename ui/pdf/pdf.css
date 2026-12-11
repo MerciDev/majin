@@ -1,11 +1,13 @@
+/* Los colores de Majin: estos son los de sin tema; con tema los pone `temaMajin`. */
 :root {
-  --fondo: #f4f3f8; --capa: #ffffffd9; --capa2: #ffffff; --borde: #1c1a2a17; --texto: #1d1b29; --suave: #1d1b2999;
-  --acento: #6d4aff; --acento2: #ff4f9a; --acento3: #18c3ff; --peligro: #ff4d5e; --sombra: 0 10px 30px -12px #2a1d6b40;
-  --radio: 14px; --muelle: cubic-bezier(.34, 1.56, .64, 1); --suavizar: cubic-bezier(.22, 1, .36, 1);
-  color-scheme: light dark; font: 13px/1.4 system-ui, "Segoe UI", sans-serif; color: var(--texto); background: var(--fondo);
+  --fondo: #f4f5f8; --capa: #ffffffd9; --capa2: #ffffff; --borde: #10111a17; --texto: #1b1c22; --suave: #1b1c2299;
+  --acento: #3f7fd6; --acento2: color-mix(in oklab, var(--acento) 65%, #b07cff); --acento3: color-mix(in oklab, var(--acento) 65%, #4fd6e8); --sobre: #fff;
+  --peligro: #ff4d5e; --sombra: 0 10px 30px -12px #1a1d2a40;
+  --radio: 12px; --muelle: cubic-bezier(.34, 1.56, .64, 1); --suavizar: cubic-bezier(.215, .61, .355, 1);
+  color-scheme: light dark; font: 13px/1.4 "Segoe UI Variable Text", "Segoe UI", -apple-system, system-ui, sans-serif; color: var(--texto); background: var(--fondo);
 }
 @media (prefers-color-scheme: dark) {
-  :root { --fondo: #121119; --capa: #1d1b28d9; --capa2: #232132; --borde: #ffffff14; --texto: #ecebf5; --suave: #ecebf590; --sombra: 0 14px 34px -14px #000c; }
+  :root { --fondo: #0e0f14; --capa: #18191fd9; --capa2: #1e1f26; --borde: #ffffff12; --texto: #eceef4; --suave: #eceef499; --acento: #9cc9ff; --sobre: #14151a; --sombra: 0 14px 34px -14px #000c; }
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; }
@@ -29,7 +31,7 @@ body:not([data-vista=inicio]) .fondo { opacity: .16; }
 /* Barra propia */
 #arriba { position: fixed; inset: 10px 12px auto; height: 50px; display: flex; align-items: center; gap: 12px; padding: 0 8px 0 10px; background: var(--capa); backdrop-filter: blur(18px) saturate(1.4); border: 1px solid var(--borde); border-radius: 16px; box-shadow: var(--sombra); z-index: 5; }
 .marca { display: flex; align-items: center; gap: 9px; min-width: 0; flex: 1; }
-.logo { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; color: #fff; background: linear-gradient(135deg, var(--acento), var(--acento2)); box-shadow: 0 6px 16px -6px var(--acento); }
+.logo { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; color: var(--sobre); background: linear-gradient(135deg, var(--acento), var(--acento2)); box-shadow: 0 6px 16px -6px var(--acento); }
 .logo .raya { stroke-dasharray: 8; animation: escribir 2.6s ease-in-out infinite; }
 @keyframes escribir { 0%, 100% { stroke-dashoffset: 8; } 45%, 70% { stroke-dashoffset: 0; } }
 #nombre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
@@ -37,14 +39,14 @@ body:not([data-vista=inicio]) .fondo { opacity: .16; }
 .vistas button { position: relative; z-index: 1; height: 32px; padding: 0 14px; color: var(--suave); }
 .vistas button[aria-selected=true] { color: var(--texto); }
 .vistas .pastilla { position: absolute; top: 3px; bottom: 3px; left: 3px; border-radius: 9px; background: var(--capa2); box-shadow: 0 2px 8px -3px #0004; transition: transform .45s var(--muelle), width .45s var(--muelle); }
-body[data-vista=inicio] .vistas, body[data-vista=inicio] #deshacer, body[data-vista=inicio] #guardar, body[data-vista=inicio] #anadir { visibility: hidden; }
+body[data-vista=inicio] .vistas, body[data-vista=inicio] #deshacer, body[data-vista=inicio] #guardar, body[data-vista=inicio] #anadir, body[data-vista=inicio] #imprimir { visibility: hidden; }
 .acciones { flex: 1; display: flex; justify-content: flex-end; gap: 6px; }
 .redondo { width: 36px; height: 36px; border-radius: 11px; }
 .redondo:hover, .mini:hover { background: color-mix(in srgb, var(--texto) 8%, transparent); }
 #anadir:hover svg { transform: rotate(90deg); }
 #deshacer:hover svg { transform: rotate(-25deg); }
 .redondo svg, .botones svg { transition: transform .35s var(--muelle); }
-.principal { position: relative; overflow: hidden; height: 36px; padding: 0 16px; color: #fff; font-weight: 600; background: linear-gradient(120deg, var(--acento), var(--acento2)); box-shadow: 0 8px 20px -8px var(--acento); }
+.principal { position: relative; overflow: hidden; height: 36px; padding: 0 16px; color: var(--sobre); font-weight: 600; background: linear-gradient(120deg, var(--acento), var(--acento2)); box-shadow: 0 8px 20px -8px var(--acento); }
 .principal::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, #fff6 50%, transparent 70%); transform: translateX(-120%); transition: transform .8s var(--suavizar); }
 .principal:hover::after { transform: translateX(120%); }
 .principal:hover svg { animation: botar .6s var(--muelle); }
@@ -97,7 +99,7 @@ body[data-vista=inicio] #inicio, body[data-vista=organizar] #organizar, body[dat
 .carta:hover .rapidas { opacity: 1; transform: none; }
 .rapidas button { width: 28px; height: 28px; background: var(--capa2); box-shadow: 0 3px 10px -3px #0005; }
 .rapidas svg { width: 15px; height: 15px; }
-.carta .tilde { position: absolute; top: 8px; left: 8px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: var(--acento); transform: scale(0); transition: transform .3s var(--muelle); }
+.carta .tilde { position: absolute; top: 8px; left: 8px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; color: var(--sobre); background: var(--acento); transform: scale(0); transition: transform .3s var(--muelle); }
 .carta .tilde svg { width: 13px; height: 13px; stroke-width: 3; }
 .carta.si .tilde { transform: scale(1); }
 .hueco { border-radius: var(--radio); border: 2px dashed var(--acento); background: color-mix(in srgb, var(--acento) 8%, transparent); animation: latir 1s ease-in-out infinite alternate; }
@@ -145,7 +147,7 @@ input[type=range] { accent-color: var(--acento); padding: 0; border: 0; backgrou
 @keyframes caer { from { opacity: 0; transform: translateY(-14px); } }
 #utiles > button { width: 38px; height: 38px; border-radius: 11px; color: var(--suave); }
 #utiles > button:hover { color: var(--texto); background: color-mix(in srgb, var(--texto) 7%, transparent); }
-#utiles > button.si { color: #fff; background: linear-gradient(135deg, var(--acento), var(--acento2)); box-shadow: 0 6px 14px -6px var(--acento); }
+#utiles > button.si { color: var(--sobre); background: linear-gradient(135deg, var(--acento), var(--acento2)); box-shadow: 0 6px 14px -6px var(--acento); }
 #utiles > button.si svg { animation: girito .5s var(--muelle); }
 .trazo path:first-child { stroke-dasharray: 40; }
 [data-util=firma]:hover .trazo path:first-child { animation: firmar 1.4s ease-in-out; }
@@ -195,7 +197,7 @@ dialog[open] .dialogo { animation: emerger .45s var(--muelle); }
 .lienzo .escrita, .lienzo .subida { position: absolute; inset: 0; display: none; }
 .lienzo[data-modo=escribir] .escrita { display: flex; flex-direction: column; gap: 10px; padding: 14px; background: #fff; color: #222; }
 .lienzo[data-modo=escribir] canvas, .lienzo[data-modo=subir] .guia, .lienzo[data-modo=escribir] .guia { display: none; }
-.lienzo[data-modo=subir] .subida { display: flex; color: #6d4aff; background: #fff; }
+.lienzo[data-modo=subir] .subida { display: flex; color: color-mix(in oklab, var(--acento) 70%, #1b1c22); background: #fff; }
 .lienzo[data-modo=subir].cargada .subida { background: transparent; color: transparent; }
 .subida svg { width: 40px; height: 40px; transition: transform .4s var(--muelle); }
 .subida:hover svg { transform: translateY(-5px); }
@@ -226,7 +228,7 @@ dialog[open] .dialogo { animation: emerger .45s var(--muelle); }
 @keyframes estallar { 0% { transform: scale(.6); } 100% { transform: scale(1); } }
 
 #soltar { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: color-mix(in srgb, var(--acento) 18%, #0004); backdrop-filter: blur(4px); opacity: 0; pointer-events: none; transition: opacity .25s; }
-#soltar div { width: 120px; height: 120px; border-radius: 34px; display: grid; place-items: center; color: #fff; background: linear-gradient(135deg, var(--acento), var(--acento2)); box-shadow: 0 20px 50px -14px var(--acento); transform: scale(.7); transition: transform .4s var(--muelle); }
+#soltar div { width: 120px; height: 120px; border-radius: 34px; display: grid; place-items: center; color: var(--sobre); background: linear-gradient(135deg, var(--acento), var(--acento2)); box-shadow: 0 20px 50px -14px var(--acento); transform: scale(.7); transition: transform .4s var(--muelle); }
 #soltar svg { width: 48px; height: 48px; animation: botar 1s var(--muelle) infinite; }
 body.soltando #soltar { opacity: 1; }
 body.soltando #soltar div { transform: scale(1); }
@@ -237,4 +239,15 @@ body.soltando #soltar div { transform: scale(1); }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+
+/* Imprimir: solo las páginas ya hechas, una por hoja. */
+#impresion { display: none; }
+@media print {
+  @page { margin: 0; }
+  html, body { height: auto; overflow: visible; background: #fff; }
+  body > :not(#impresion) { display: none !important; }
+  #impresion { display: block; }
+  #impresion img { display: block; max-width: 100%; height: auto; margin: 0 auto; break-after: page; }
+  #impresion img:last-child { break-after: auto; }
 }

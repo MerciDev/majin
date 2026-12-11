@@ -280,6 +280,8 @@ struct App {
     musica_abierta: bool,
     /// Cuánto se ve el panel de la música (0 a 1) y su animación.
     musica_apertura: f64,
+    /// Colores del tema, para las páginas propias que no son la barra.
+    paleta: String,
     musica_animacion: (Instant, f64, f64),
     barra: Option<WebView>,
     ctx: WebContext,
@@ -933,6 +935,14 @@ impl App {
         });
     }
 
+    /// La herramienta de PDF con los colores del tema.
+    fn tenir(&self, i: usize) {
+        let p = &self.pestanas[i];
+        if let Some(v) = p.vista.as_ref().filter(|_| pdf::es_pdf(&p.url) && !self.paleta.is_empty()) {
+            let _ = v.evaluate_script(&format!("window.temaMajin && temaMajin({})", self.paleta));
+        }
+    }
+
     /// Si la página es un PDF, para ofrecer imprimirlo y editarlo.
     fn mirar_pdf(&self, i: usize) {
         let p = &self.pestanas[i];
@@ -1038,6 +1048,11 @@ impl App {
     fn accion(&self, que: &str) {
         if let Some(v) = self.vista_activa() {
             let _ = v.focus();
+            // La herramienta de PDF imprime lo editado, no su pantalla.
+            if que == "imprimir" && self.pos(self.activa).is_some_and(|i| pdf::es_pdf(&self.pestanas[i].url)) {
+                let _ = v.evaluate_script("document.getElementById('imprimir').click()");
+                return;
+            }
             let _ = motor::accion(v, que);
         }
     }
@@ -1431,6 +1446,12 @@ impl App {
                 self.recortar();
             }
             "claro" => motor::oscuro(&self.ventana, m["si"] != true),
+            "paleta" => {
+                self.paleta = m.to_string();
+                for i in 0..self.pestanas.len() {
+                    self.tenir(i);
+                }
+            }
             "foco" => {
                 if let Some(b) = &self.barra {
                     let _ = b.focus();
@@ -1679,6 +1700,7 @@ impl App {
                 } else if !url.is_empty() && url != "about:blank" {
                     self.leer_estado(i);
                     self.mirar_pdf(i);
+                    self.tenir(i);
                     self.oscurecer(i, &url);
                     self.enviar_luz(i);
                     self.avisar_campos();
@@ -1729,6 +1751,7 @@ fn main() {
         musica: None,
         musica_abierta: false,
         musica_apertura: 0.0,
+        paleta: String::new(),
         musica_animacion: (Instant::now(), 0.0, 0.0),
         barra: None,
         ctx: WebContext::new(Some(op.datos.join("perfil"))),

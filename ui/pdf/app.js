@@ -355,7 +355,7 @@ function enBlanco() {
 }
 
 function reiniciar() {
-  fuentes.forEach(f => f.doc?.destroy());
+  fuentes.forEach(f => f.doc?.loadingTask?.destroy());
   fuentes = []; paginas = []; seleccion.clear(); historial = [];
   for (const c of cartas.values()) c.remove();
   cartas.clear();
@@ -1051,7 +1051,7 @@ async function comprimir(bytes, nivel) {
     const pag = out.addPage([uno.width, uno.height]);
     pag.drawImage(await out.embedJpg(await bytesDe(c, 'image/jpeg', q)), { x: 0, y: 0, width: uno.width, height: uno.height });
   }
-  doc.destroy();
+  doc.loadingTask.destroy();
   const r = await out.save();
   return r.length < bytes.length ? r : bytes;
 }
@@ -1211,6 +1211,7 @@ addEventListener('keydown', e => {
   const ctrl = e.ctrlKey || e.metaKey, vista = document.body.dataset.vista;
   if (ctrl && e.key.toLowerCase() === 's') { e.preventDefault(); guardar(); return; }
   if (ctrl && e.key.toLowerCase() === 'o') { e.preventDefault(); $('archivo').click(); return; }
+  if (ctrl && e.key.toLowerCase() === 'p') { e.preventDefault(); $('imprimir').click(); return; }
   if (escribiendo) { if (e.key === 'Escape') e.target.blur(); return; }
   if (ctrl && e.key.toLowerCase() === 'z') { e.preventDefault(); deshacer(); return; }
   if (vista === 'organizar') {
@@ -1237,3 +1238,48 @@ if (traido) {
     if (paginas.length) ir('editar');
   }).catch(() => avisoFin('No se pudo abrir', true));
 }
+
+// Los colores del tema de Majin, que llegan al cargar y cada vez que cambian.
+window.temaMajin = ({ claro, acento, tonos = [], vivos = [] }) => {
+  const s = document.documentElement.style, base = tonos[0], mezcla = (c, p, otro) => `color-mix(in oklab, ${c} ${p}%, ${otro})`;
+  const fondo = claro ? '#f5f6fa' : '#0b0c11', capa = claro ? '#ffffff' : '#17181e';
+  const v = {
+    '--fondo': base ? mezcla(base, claro ? 45 : 40, fondo) : fondo,
+    '--capa': mezcla(base ? mezcla(base, claro ? 22 : 45, capa) : capa, 86, 'transparent'),
+    '--capa2': base ? mezcla(base, claro ? 12 : 35, claro ? '#fff' : '#1e1f27') : (claro ? '#fff' : '#1e1f26'),
+    '--borde': claro ? '#10111a17' : '#ffffff12', '--texto': claro ? '#1b1c22' : '#eceef4', '--suave': claro ? '#1b1c2299' : '#eceef499',
+    '--acento': acento || (claro ? '#3f7fd6' : '#9cc9ff'), '--sobre': claro ? '#fff' : '#14151a',
+    '--acento2': vivos[1] || vivos[0] || null, '--acento3': vivos[2] || vivos[0] || null,
+  };
+  for (const [k, x] of Object.entries(v)) x ? s.setProperty(k, x) : s.removeProperty(k);
+  s.colorScheme = claro ? 'light' : 'dark';
+};
+
+// Imprimir lo editado: se hace el PDF como al descargarlo y se pasa a imágenes para la impresora.
+$('imprimir').onclick = () => {
+  if (!paginas.length) return;
+  document.activeElement?.blur?.();
+  trabajo('Preparando…', async () => {
+    const caja = $('impresion');
+    for (const i of caja.querySelectorAll('img')) URL.revokeObjectURL(i.src);
+    caja.replaceChildren();
+    const doc = await pdfjs.getDocument({ data: (await construir(paginas)).slice(), useSystemFonts: true }).promise;
+    const escala = 2.5;
+    for (let n = 1; n <= doc.numPages; n++) {
+      const p = await doc.getPage(n), vp = p.getViewport({ scale: escala }), c = document.createElement('canvas');
+      [c.width, c.height] = [Math.ceil(vp.width), Math.ceil(vp.height)];
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, c.width, c.height);
+      await p.render({ canvasContext: ctx, viewport: vp }).promise;
+      const img = new Image();
+      img.src = URL.createObjectURL(await new Promise(r => c.toBlob(r, 'image/jpeg', .92)));
+      img.style.width = vp.width / escala + 'pt';
+      await img.decode();
+      caja.append(img);
+      progreso(n / doc.numPages);
+    }
+    doc.loadingTask.destroy();
+    setTimeout(() => print(), 60);
+  });
+};

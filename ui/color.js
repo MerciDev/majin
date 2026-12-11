@@ -19,7 +19,7 @@ const opacidadActual = () => {
 };
 
 // Lo elegido aquí manda sobre el CSS propio; sin elegir, se respeta ese CSS.
-let claroEnviado = false;
+let claroEnviado = false, paletaEnviada = '';
 function tema({ opacidad, acento, tema: t, menus_iguales, opacidad_menus }) {
   const raiz = document.documentElement, s = raiz.style;
   const poner = (k, v) => v === null ? s.removeProperty(k) : s.setProperty(k, v);
@@ -46,6 +46,10 @@ function tema({ opacidad, acento, tema: t, menus_iguales, opacidad_menus }) {
   poner('--tema-3', v3 ?? v2 ?? null);
   poner('--grano', String(t.grano / (PASOS - 1) * .22));
   if (claro !== claroEnviado) enviar('claro', { si: claroEnviado = claro });
+  // Las páginas propias (la de PDF) van opacas: los tonos sin transparencia.
+  const paleta = { claro, acento: getComputedStyle(raiz).getPropertyValue('--acento').trim(), tonos: t.puntos.map(p => color(p, luz.toFixed(3), claro ? .08 : .085)), vivos: v };
+  const texto = JSON.stringify(paleta);
+  if (texto !== paletaEnviada) { paletaEnviada = texto; enviar('paleta', paleta); }
 }
 sistemaClaro.addEventListener('change', () => { if (modo.cfg) tema(modo.cfg); });
 

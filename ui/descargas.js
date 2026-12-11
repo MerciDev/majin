@@ -54,7 +54,7 @@ function pintarDescargas(l) {
 function pintarAnillo() {
   const vivas = listaBajadas.filter(d => VIVAS.includes(d.estado)), sabe = vivas.length && vivas.every(d => d.total);
   const parte = sabe ? vivas.reduce((s, d) => s + d.hechos, 0) / vivas.reduce((s, d) => s + d.total, 0) : .25;
-  verBajadas.classList.toggle('a-la-vista', !!vivas.length || sinVer || bajadas.matches(':popover-open'));
+  verBajadas.classList.add('a-la-vista');
   verBajadas.classList.toggle('girando', !sabe && vivas.some(d => d.estado === 'baja'));
   verBajadas.classList.toggle('hecha', !vivas.length && sinVer);
   verBajadas.querySelector('circle:last-child').style.strokeDashoffset = vivas.length ? 100 - parte * 100 : 100;
