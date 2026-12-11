@@ -159,6 +159,8 @@ pub enum Ev {
     Version(Result<Option<actualizar::Nueva>, ()>),
     VersionAvance(f64),
     VersionPuesta(bool),
+    EsPdf(u32, bool),
+    PdfTraido(Option<(String, Vec<u8>)>),
     /// Ya hace rato que se copió una contraseña.
     Copiada(u32),
     Atajo(Atajo),
@@ -254,6 +256,8 @@ struct Pestana {
     empezar: bool,
     /// Zoom con el que se durmió.
     zoom: f64,
+    /// Enseña un PDF.
+    pdf: bool,
     vista: Option<WebView>,
 }
 
@@ -822,6 +826,7 @@ impl App {
             sonido: Default::default(),
             empezar: false,
             zoom: 1.0,
+            pdf: false,
             vista: None,
         });
         self.guardar = true;
@@ -917,6 +922,25 @@ impl App {
             }
             None => self.nueva(pdf::URL.into()),
         }
+    }
+
+    /// El PDF de la pestaña, en la herramienta: se vuelve a leer, porque el motor no da el suyo.
+    fn editar_pdf(&mut self) {
+        let Some(url) = self.pos(self.activa).map(|i| self.pestanas[i].url.clone()).filter(|u| !pdf::es_pdf(u)) else { return };
+        let proxy = self.proxy.clone();
+        std::thread::spawn(move || {
+            let _ = proxy.send_event(Ev::PdfTraido(pdf::traer(&url)));
+        });
+    }
+
+    /// Si la página es un PDF, para ofrecer imprimirlo y editarlo.
+    fn mirar_pdf(&self, i: usize) {
+        let p = &self.pestanas[i];
+        let Some(v) = &p.vista else { return };
+        let (id, proxy) = (p.id, self.proxy.clone());
+        let _ = v.evaluate_script_with_callback("document.contentType", move |t| {
+            let _ = proxy.send_event(Ev::EsPdf(id, t.contains("application/pdf")));
+        });
     }
 
     fn nueva(&mut self, url: String) {
@@ -1276,7 +1300,7 @@ impl App {
                     "id": p.id, "url": p.url, "titulo": p.titulo,
                     "espacio": p.espacio, "carpeta": p.carpeta, "despierta": p.despierta, "movida": p.fija && p.url != p.origen.0,
                     "fija": p.fija, "viva": p.vista.is_some() || p.id == self.activa, "cargando": p.cargando && (p.vista.is_some() || p.id == self.activa), "lista": p.lista, "activa": p.id == self.activa,
-                    "suena": p.sonido.desde.is_some(), "mudo": p.sonido.mudo,
+                    "suena": p.sonido.desde.is_some(), "mudo": p.sonido.mudo, "pdf": p.pdf,
                     "oscura": bloqueo::sitio(&p.url).map(|_| self.va_oscura(&p.url)),
                     "bloqueo": bloqueo::sitio(&p.url).filter(|_| self.cfg.bloqueo).map(|s| !bloqueo::permitido(&s, &self.cfg.sin_bloqueo)),
                 })
@@ -1385,6 +1409,7 @@ impl App {
             "emergente_cerrar" => self.cerrar_emergente(id),
             "musica" => self.alternar_musica(),
             "pdf" => self.abrir_pdf(),
+            "pdf_editar" => self.editar_pdf(),
             "musica_orden" => self.orden_musica(&m),
             "musica_cerrar" => self.cerrar_musica(),
             "ajuste" => self.ajustar(&m["valores"], m["pantalla"].as_str()),
@@ -1533,6 +1558,13 @@ impl App {
             Ev::Version(r) => self.llega_version(r),
             Ev::VersionAvance(p) => self.avanza_version(p),
             Ev::VersionPuesta(bien) => self.version_puesta(bien),
+            Ev::EsPdf(id, si) => {
+                if let Some(i) = self.pos(id).filter(|i| self.pestanas[*i].pdf != si) {
+                    self.pestanas[i].pdf = si;
+                    self.pintar();
+                }
+            }
+            Ev::PdfTraido(t) => self.nueva(t.map_or(pdf::URL.into(), |(n, b)| pdf::dejar(n, b))),
             Ev::Bw(b) => self.llega_bw(b),
             Ev::Copiada(t) => self.olvidar_copia(Some(t)),
             Ev::Video(id, t) => self.estado_video(id, &t),
@@ -1646,6 +1678,7 @@ impl App {
                     self.oscurecer(i, &url);
                 } else if !url.is_empty() && url != "about:blank" {
                     self.leer_estado(i);
+                    self.mirar_pdf(i);
                     self.oscurecer(i, &url);
                     self.enviar_luz(i);
                     self.avisar_campos();

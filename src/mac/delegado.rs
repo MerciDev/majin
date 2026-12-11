@@ -211,14 +211,19 @@ define_class!(
         }
 
         // `window.print()` de una web: WebKit no imprime nada si no se atiende aquí.
+        // Un PDF que pide imprimirse al abrirlo no: se imprime con el botón de la barra.
         #[unsafe(method(_webView:printFrame:))]
         fn imprime(&self, v: &WKWebView, _: Option<&AnyObject>) {
-            imprimir(v);
+            if !ensena_pdf(v) {
+                imprimir(v);
+            }
         }
 
         #[unsafe(method(_webView:printFrame:pdfFirstPageSize:completionHandler:))]
         fn imprime_pdf(&self, v: &WKWebView, _: Option<&AnyObject>, _: CGSize, fin: &DynBlock<dyn Fn()>) {
-            imprimir(v);
+            if !ensena_pdf(v) {
+                imprimir(v);
+            }
             fin.call(());
         }
     }
@@ -350,6 +355,14 @@ fn dialogo(ventana: &NSWindow, titulo: &str, detalle: &str, botones: &[&str], de
     }
     let listo = RcBlock::new(move |r: NSModalResponse| fin(r == NSAlertFirstButtonReturn));
     a.beginSheetModalForWindow_completionHandler(ventana, Some(&listo));
+}
+
+/// La página es un PDF que WebKit enseña con su visor.
+fn ensena_pdf(v: &WKWebView) -> bool {
+    unsafe {
+        let si: bool = msg_send![v, respondsToSelector: objc2::sel!(_isDisplayingPDF)];
+        si && msg_send![v, _isDisplayingPDF]
+    }
 }
 
 /// El diálogo de imprimir del sistema, con la página entera.

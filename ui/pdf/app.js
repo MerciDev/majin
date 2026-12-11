@@ -1225,3 +1225,15 @@ addEventListener('keydown', e => {
 
 pintarPropiedades();
 ir('inicio');
+
+// Un PDF que Majin trae de una pestaña: se recoge una vez y la dirección se queda limpia.
+const traido = new URLSearchParams(location.search).get('abrir');
+if (traido) {
+  history.replaceState(null, '', location.pathname);
+  fetch('traido/' + encodeURIComponent(traido)).then(async r => {
+    if (!r.ok) throw r.status;
+    const nombre = decodeURIComponent(r.headers.get('X-Nombre') || '') || 'documento.pdf';
+    await cargar([new File([await r.arrayBuffer()], nombre, { type: 'application/pdf' })]);
+    if (paginas.length) ir('editar');
+  }).catch(() => avisoFin('No se pudo abrir', true));
+}

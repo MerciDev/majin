@@ -180,6 +180,7 @@ footer span { line-height: 28px; white-space: nowrap; }
 /*GOTERO_CSS*/
 /*VPN_CSS*/
 /*MUSICA_CSS*/
+.pdf-barra[hidden] { display: none; }
 /*VERSION_CSS*/
 /*COLOR_CSS*/
 /*ESPACIOS_CSS*/
@@ -227,6 +228,8 @@ html::before { content: ""; position: fixed; inset: 0; z-index: -1; background: 
   <button id="copiar" aria-label="Copiar dirección" data-globo="Copiar dirección"></button>
   <input id="dir" aria-label="Dirección" placeholder="Buscar" spellcheck="false" autocomplete="off">
   <button id="emergente" aria-label="Cerrar inicio de sesión" hidden><span></span><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button>
+  <button id="pdf-imprimir" class="pdf-barra" aria-label="Imprimir" data-globo="Imprimir" hidden><svg viewBox="0 0 24 24"><path d="M7 9V4h10v5M7 17H4V9h16v8h-3M7 14h10v6H7z"/></svg></button>
+  <button id="pdf-editar" class="pdf-barra" aria-label="Editar PDF" data-globo="Editar PDF" hidden><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16zM13.5 6.5l4 4"/></svg></button>
   <button id="musica-barra" aria-label="Música" data-globo="Música" hidden></button>
   <button id="vpn-barra" aria-label="VPN" data-globo="VPN" hidden></button>
   <button id="gotero-barra" aria-label="Cuentagotas" data-globo="Cuentagotas" hidden></button>
@@ -532,6 +535,7 @@ function pintar(e) {
       activa = p.id;
       urlActiva = p.url;
       $('copiar').disabled = !/^(https?|file):/.test(p.url);
+      for (const b of document.querySelectorAll('.pdf-barra')) b.hidden = !p.pdf;
       $('bloqueo').hidden = p.bloqueo === null;
       $('oscuro').hidden = p.oscura === null;
       $('oscuro').ariaPressed = !!p.oscura;
@@ -582,6 +586,8 @@ function pintar(e) {
 /*DESCARGAS_JS*/
 /*GOTERO_JS*/
 /*VPN_JS*/
+$('pdf-imprimir').onclick = () => enviar('imprimir');
+$('pdf-editar').onclick = () => enviar('pdf_editar');
 /*MUSICA_JS*/
 /*VERSION_JS*/
 /*GLOBO_JS*/

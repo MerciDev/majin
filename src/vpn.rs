@@ -48,7 +48,6 @@ static PUERTO: OnceLock<u16> = OnceLock::new();
 /// Cada cambio de salida tiene su número; un aviso de un cambio viejo no se da.
 static VUELTA: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-#[cfg(target_os = "macos")]
 /// El puerto del proxy, si la VPN está puesta en este arranque.
 pub fn puerto() -> Option<u16> {
     PUERTO.get().copied()
