@@ -20,6 +20,11 @@ const trazo = (d, clase) => { const s = dibujar(d); s.classList.add(clase); retu
 
 function elegirSalida(valor) {
   if (valor) localStorage.vpnUltima = valor;
+  // Se ve al momento; Rust confirma cuando el circuito por ese país está abierto.
+  if (valor && valor !== modo.cfg.vpn_salida) {
+    modo.cfg.vpn_salida = valor;
+    estadoVpn('conectando');
+  }
   enviar('ajuste', { valores: { vpn_salida: valor } });
 }
 
@@ -35,7 +40,7 @@ function montarVpn() {
     const valor = l ? `${p}:${l}` : p;
     const marca = el('i', { className: 'codigo' }, l ? l.toUpperCase() : dibujar(MUNDO));
     if (l) marca.style.setProperty('--h', tonoPais(l));
-    const b = el('button', { className: l ? 'pais' : 'pais todos' }, marca, el('span', {}, t), trazo(MARCA, 'elegido'));
+    const b = el('button', { className: l ? 'pais' : 'pais todos' }, marca, el('span', {}, t), el('i', { className: 'carga' }), trazo(MARCA, 'elegido'));
     b.dataset.valor = valor;
     b.style.setProperty('--i', i);
     b.onclick = () => elegirSalida(valor);
@@ -47,7 +52,14 @@ function montarVpn() {
 function actualizarVpn() {
   const actual = modo.cfg?.vpn_salida || '', estado = estadoVisible(), portada = panelVpn.querySelector('header');
   if (!portada) return;
+  // Un destello al quedar protegida.
+  if (estado === 'lista' && portada.dataset.estado === 'conectando') {
+    portada.classList.remove('hecho');
+    void portada.offsetWidth;
+    portada.classList.add('hecho');
+  }
   portada.dataset.estado = estado;
+  panelVpn.dataset.estado = estado;
   portada.querySelector('.poder').ariaChecked = !!actual;
   portada.querySelector('.estado').textContent = ESTADOS_VPN[estado] ?? '';
   portada.querySelector('.lugar span').textContent = actual ? `${lugarSalida(actual)} · Tor` : 'Tor';

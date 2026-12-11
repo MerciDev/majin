@@ -59,6 +59,17 @@
 #vpn .pais[aria-pressed=true] { background: color-mix(in srgb, var(--acento) 14%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--acento) 50%, transparent); }
 #vpn .pais[aria-pressed=true] .elegido { stroke-dashoffset: 0; }
 
+/* El país que se está probando gira; al quedar protegida, un destello. */
+#vpn .carga { display: none; flex: none; width: 14px; height: 14px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--acento) 30%, transparent); border-top-color: var(--acento); animation: girar .8s linear infinite; }
+#vpn[data-estado=conectando] .pais[aria-pressed=true] .carga { display: block; }
+#vpn[data-estado=conectando] .pais[aria-pressed=true] .elegido { display: none; }
+#vpn[data-estado=conectando] .pais[aria-pressed=true] { animation: entrar .35s var(--curva) both, respirar 1.6s ease-in-out infinite; }
+#vpn[data-estado=fallo] .pais[aria-pressed=true] { background: rgb(255 143 132 / .12); box-shadow: inset 0 0 0 1px rgb(255 143 132 / .5); }
+#vpn[data-estado=fallo] .pais[aria-pressed=true] .elegido { color: #ff8f84; }
+#vpn header.hecho::after { content: ''; position: absolute; left: 50%; top: 64px; width: 84px; height: 84px; margin: -42px 0 0 -42px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, color-mix(in srgb, var(--vpn) 70%, transparent), transparent 70%); animation: destello .9s var(--curva) both; }
+@keyframes destello { from { opacity: 1; scale: .6; } to { opacity: 0; scale: 4; } }
+@keyframes respirar { 50% { background: color-mix(in srgb, var(--acento) 24%, transparent); } }
 @keyframes onda { from { opacity: .7; scale: .9; } to { opacity: 0; scale: 1.7; } }
 @keyframes girar { to { rotate: 360deg; } }
 @keyframes entrar { from { opacity: 0; translate: 0 6px; } }

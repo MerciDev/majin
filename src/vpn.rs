@@ -45,6 +45,8 @@ struct Vpn {
 
 static VPN: OnceLock<Vpn> = OnceLock::new();
 static PUERTO: OnceLock<u16> = OnceLock::new();
+/// Cada cambio de salida tiene su número; un aviso de un cambio viejo no se da.
+static VUELTA: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 #[cfg(target_os = "macos")]
 /// El puerto del proxy, si la VPN está puesta en este arranque.
@@ -83,14 +85,36 @@ pub fn elegir(t: &str) {
     if *v.salida.borrow() == nueva {
         return;
     }
-    let tor = matches!(nueva, Salida::Tor(_));
+    let nueva_copia = nueva.clone();
     v.salida.send_replace(nueva);
-    if tor && v.tor.initialized() {
-        avisar("lista");
-    } else if tor {
-        v.rt.spawn(async { _ = tor_listo().await });
+    let vuelta = VUELTA.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+    if let Salida::Tor(pais) = nueva_copia {
+        v.rt.spawn(probar(pais, vuelta));
     } else {
         avisar(if v.tor.initialized() { "apagada" } else { "" });
+    }
+}
+
+fn preferencias(pais: Option<&str>) -> StreamPrefs {
+    let mut prefs = StreamPrefs::new();
+    if let Some(c) = pais.and_then(|p| CountryCode::from_str(&p.to_ascii_uppercase()).ok()) {
+        prefs.exit_country(c);
+    }
+    prefs
+}
+
+/// Abre de verdad un circuito por el país elegido: solo entonces se dice «lista».
+async fn probar(pais: Option<String>, vuelta: u64) {
+    let sigue = || VUELTA.load(std::sync::atomic::Ordering::SeqCst) == vuelta;
+    avisar("conectando");
+    let bien = match tor_listo().await {
+        Some(t) => tokio::time::timeout(Duration::from_secs(60), t.connect_with_prefs(("check.torproject.org", 443), &preferencias(pais.as_deref())))
+            .await
+            .is_ok_and(|r| r.is_ok()),
+        None => false,
+    };
+    if sigue() {
+        avisar(if bien { "lista" } else { "fallo" });
     }
 }
 
@@ -114,7 +138,9 @@ async fn tor_listo() -> Option<Arc<TorClient<tor_rtcompat::PreferredRuntime>>> {
             TorClient::create_bootstrapped(cfg).await.map_err(|_| ())
         })
         .await;
-    avisar(if r.is_ok() { "lista" } else { "fallo" });
+    if r.is_err() {
+        avisar("fallo");
+    }
     r.ok().cloned()
 }
 
@@ -170,10 +196,7 @@ async fn atender(mut s: TcpStream) -> Option<()> {
             Err(_) => _ = s.write_all(&MAL).await,
         },
         Salida::Tor(pais) => {
-            let mut prefs = StreamPrefs::new();
-            if let Some(c) = pais.as_deref().and_then(|p| CountryCode::from_str(&p.to_ascii_uppercase()).ok()) {
-                prefs.exit_country(c);
-            }
+            let prefs = preferencias(pais.as_deref());
             // Si Tor no arranca, no se sale por ningún otro lado.
             let r = match tor_listo().await {
                 Some(t) => t.connect_with_prefs((host.as_str(), puerto), &prefs).await.ok(),
