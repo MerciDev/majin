@@ -123,10 +123,11 @@ const refrescar = () => { const c = enPantalla(pantallaElegida()); for (const f 
 const CONTROLES = {
   version() {
     const t = el('span'), b = el('button', { className: 'caja elegir' });
-    b.onclick = () => enviar('version', { que: b.dataset.que });
+    b.onclick = () => verVersion(b.dataset.que === 'buscar');
     alCambiar(() => {
       const v = modo.version, [texto, boton, que] = {
-        buscando: ['Buscando…'], al_dia: ['Al día', 'Buscar', 'buscar'], fallo: ['No se pudo actualizar', 'Descargar', 'bajar'], lista: [v.nueva, 'Reiniciar', 'reiniciar'],
+        buscando: ['Buscando…'], al_dia: ['Al día', 'Buscar', 'buscar'], disponible: [v.nueva, 'Ver', 'ver'], bajando: ['Descargando…', 'Ver', 'ver'],
+        fallo: ['No se pudo actualizar', 'Ver', v.nueva ? 'ver' : 'buscar'], lista: [v.nueva, 'Ver', 'ver'],
       }[v.estado] || ['', 'Buscar', 'buscar'];
       [t.textContent, b.textContent, b.dataset.que, b.hidden] = [texto, boton ?? '', que ?? '', !boton];
     });

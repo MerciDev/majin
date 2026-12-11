@@ -156,7 +156,9 @@ pub enum Ev {
     Fondo,
     Procesos(Vec<procesos::Proceso>),
     /// Versión que se acaba de poner, si había alguna.
-    Version(Result<Option<String>, ()>),
+    Version(Result<Option<actualizar::Nueva>, ()>),
+    VersionAvance(f64),
+    VersionPuesta(bool),
     /// Ya hace rato que se copió una contraseña.
     Copiada(u32),
     Atajo(Atajo),
@@ -499,6 +501,8 @@ impl App {
             .replace("/*VPN_JS*/", include_str!("../ui/vpn.js"))
             .replace("/*MUSICA_CSS*/", include_str!("../ui/musica.css"))
             .replace("/*MUSICA_JS*/", include_str!("../ui/musica.js"))
+            .replace("/*VERSION_CSS*/", include_str!("../ui/version.css"))
+            .replace("/*VERSION_JS*/", include_str!("../ui/version.js"))
             .replace("/*GOTERO_CSS*/", include_str!("../ui/gotero.css"))
             .replace("/*GOTERO_JS*/", include_str!("../ui/gotero.js"))
             .replace("/*COLOR_CSS*/", include_str!("../ui/color.css"))
@@ -1527,6 +1531,8 @@ impl App {
             Ev::Acceso(id, url, t) => self.pedir_acceso(id, &url, &t),
             Ev::Procesos(l) => self.enviar_procesos(l),
             Ev::Version(r) => self.llega_version(r),
+            Ev::VersionAvance(p) => self.avanza_version(p),
+            Ev::VersionPuesta(bien) => self.version_puesta(bien),
             Ev::Bw(b) => self.llega_bw(b),
             Ev::Copiada(t) => self.olvidar_copia(Some(t)),
             Ev::Video(id, t) => self.estado_video(id, &t),
