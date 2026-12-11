@@ -28,6 +28,7 @@ mod medios;
 #[cfg_attr(target_os = "macos", path = "mac/motor.rs")]
 mod motor;
 mod pantallas;
+mod pdf;
 mod paso;
 mod procesos;
 #[cfg_attr(windows, path = "win/red.rs")]
@@ -554,7 +555,7 @@ impl App {
         if self.cfg.yt_sin_anuncios {
             b = b.with_initialization_script(youtube::SIN_ANUNCIOS);
         }
-        b = b.with_initialization_script(musica::guion(self.cfg.musica_sin_anuncios));
+        b = b.with_initialization_script(musica::guion(self.cfg.musica_sin_anuncios)).with_custom_protocol(pdf::ESQUEMA.into(), pdf::servir);
         if self.cfg.rechazar {
             b = b.with_initialization_script(cookies::RECHAZAR);
         }
@@ -884,6 +885,18 @@ impl App {
         self.cargar(i, true);
         if let Some(v) = &self.pestanas[i].vista {
             let _ = v.set_visible(false);
+        }
+    }
+
+    /// La herramienta de PDF: la pestaña que ya hubiera o una nueva.
+    fn abrir_pdf(&mut self) {
+        match self.pestanas.iter().find(|p| pdf::es_pdf(&p.url)).map(|p| p.id) {
+            Some(id) => {
+                self.mover_pestana(&json!({"espacio": self.espacio}), id);
+                self.ordenar();
+                self.activar(id);
+            }
+            None => self.nueva(pdf::URL.into()),
         }
     }
 
@@ -1338,6 +1351,7 @@ impl App {
             "gotero" => self.cuentagotas(),
             "emergente_cerrar" => self.cerrar_emergente(id),
             "musica" => self.alternar_musica(),
+            "pdf" => self.abrir_pdf(),
             "musica_orden" => self.orden_musica(&m),
             "ajuste" => self.ajustar(&m["valores"], m["pantalla"].as_str()),
             "ajustes" => self.abrir_interna(AJUSTES),

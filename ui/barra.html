@@ -443,7 +443,7 @@ function fila(id) {
 function inicial(f, p) {
   const i = f.firstChild;
   if (!p || i.localName !== 'i') return;
-  const propia = p.url === 'majin:procesos' ? PARTES.nucleo[1] : p.url === 'majin:ajustes' ? 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4' : !p.url && 'M12 5v14M5 12h14';
+  const propia = p.url === 'majin:procesos' ? PARTES.nucleo[1] : p.url === 'majin:ajustes' ? 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4' : /^(http:\/\/majinpdf\.localhost|majinpdf:)/.test(p.url || '') ? 'M6 3h8l4 4v14H6zM14 3v4h4M9 13h6M9 17h4' : !p.url && 'M12 5v14M5 12h14';
   const marca = propia || (f.dataset.sitio || p.titulo || '?')[0].toUpperCase();
   if (i.dataset.marca === marca) return;
   i.dataset.marca = marca;

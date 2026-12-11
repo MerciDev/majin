@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>PDF</title>
+<link rel="stylesheet" href="pdf.css">
+<script src="pdf-lib.min.js"></script>
+<script type="module" src="app.js"></script>
+</head>
+<body data-vista="inicio">
+<div class="fondo" aria-hidden="true"><i></i><i></i><i></i></div>
+
+<nav id="arriba">
+  <div class="marca"><span class="logo"><svg viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/><path class="raya" d="M9 13h6M9 17h4"/></svg></span><b id="nombre">PDF</b></div>
+  <div class="vistas" role="tablist">
+    <button id="ver-organizar" role="tab" data-ir="organizar" aria-label="Organizar"><svg viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg><span>Organizar</span></button>
+    <button id="ver-editar" role="tab" data-ir="editar" aria-label="Editar"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/></svg><span>Editar</span></button>
+    <i class="pastilla"></i>
+  </div>
+  <div class="acciones">
+    <button id="deshacer" class="redondo" aria-label="Deshacer" disabled><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+    <button id="anadir" class="redondo" aria-label="Añadir archivos"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+    <button id="guardar" class="principal"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg><span>Guardar</span></button>
+  </div>
+</nav>
+
+<section id="inicio">
+  <div class="caida" id="caida">
+    <div class="hojas" aria-hidden="true">
+      <svg class="hoja h1" viewBox="0 0 60 76"><path d="M4 2h36l16 16v56H4z"/><path class="pliegue" d="M40 2v16h16"/><path class="linea" d="M14 34h32M14 44h32M14 54h20"/></svg>
+      <svg class="hoja h2" viewBox="0 0 60 76"><path d="M4 2h36l16 16v56H4z"/><path class="pliegue" d="M40 2v16h16"/><path class="linea" d="M14 34h32M14 44h22M14 54h28"/></svg>
+      <svg class="hoja h3" viewBox="0 0 60 76"><path d="M4 2h36l16 16v56H4z"/><path class="pliegue" d="M40 2v16h16"/><path class="firma" d="M12 58c6-2 8-12 12-12s-2 14 2 14 6-8 8-8 2 6 6 6 6-2 8-4"/></svg>
+    </div>
+    <button id="abrir" class="principal grande"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>Abrir PDF o imágenes</span></button>
+  </div>
+</section>
+
+<section id="organizar">
+  <div id="rejilla" class="rejilla"></div>
+  <aside id="herramientas">
+    <div class="grupo seleccion">
+      <div class="titulo"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM8 12l3 3 5-6"/></svg><span id="cuenta">0</span><button id="todas" class="mini" aria-label="Seleccionar todo"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM8 12l3 3 5-6"/></svg></button></div>
+      <div class="botones">
+        <button data-hacer="izq" aria-label="Girar a la izquierda"><svg class="gira-i" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.7M4 4v5h5"/></svg></button>
+        <button data-hacer="der" aria-label="Girar a la derecha"><svg class="gira-d" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg></button>
+        <button data-hacer="duplicar" aria-label="Duplicar"><svg viewBox="0 0 24 24"><path d="M8 8h11v11H8zM5 16V5h11"/></svg></button>
+        <button data-hacer="blanco" aria-label="Página en blanco"><svg viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v4h4M12 11v6M9 14h6"/></svg></button>
+        <button data-hacer="extraer" aria-label="Extraer"><svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-8 8M18 14v6H4V6h6"/></svg></button>
+        <button data-hacer="imagenes" aria-label="Guardar como imágenes"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 15l4-4 5 5M14 13l2-2 4 4"/></svg></button>
+        <button data-hacer="borrar" class="peligro" aria-label="Borrar"><svg class="papelera" viewBox="0 0 24 24"><path class="tapa" d="M5 7h14M10 7V4h4v3"/><path d="M7 7l1 13h8l1-13"/></svg></button>
+      </div>
+    </div>
+
+    <details class="grupo" name="h">
+      <summary class="titulo"><svg viewBox="0 0 24 24"><path d="M8.5 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM8.5 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM8 8.5l12 8.5M8 15.5L20 7"/></svg><span>Separar</span></summary>
+      <div class="cuerpo">
+        <div class="elegir" id="modo-separar"><button data-v="cada" class="si">Cada página</button><button data-v="rangos">Rangos</button></div>
+        <input id="rangos" placeholder="1-3, 4, 5-8" hidden>
+        <button id="separar" class="accion">Separar</button>
+      </div>
+    </details>
+
+    <details class="grupo" name="h">
+      <summary class="titulo"><svg viewBox="0 0 24 24"><path d="M12 3c3 4 6 7.5 6 11a6 6 0 1 1-12 0c0-3.5 3-7 6-11z"/></svg><span>Marca de agua</span><i class="luz" id="luz-marca"></i></summary>
+      <div class="cuerpo">
+        <input id="marca-texto" placeholder="Confidencial" maxlength="60">
+        <label class="deslizador"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18zM12 3a9 9 0 0 1 0 18"/></svg><input id="marca-opacidad" type="range" min="5" max="60" value="18"></label>
+      </div>
+    </details>
+
+    <details class="grupo" name="h">
+      <summary class="titulo"><svg viewBox="0 0 24 24"><path d="M9 4L7 20M17 4l-2 16M4 9h16M3 15h16"/></svg><span>Numerar</span><i class="luz" id="luz-numeros"></i></summary>
+      <div class="cuerpo">
+        <div class="elegir" id="numeros"><button data-v="" class="si">No</button><button data-v="izq">Izquierda</button><button data-v="centro">Centro</button><button data-v="der">Derecha</button></div>
+      </div>
+    </details>
+
+    <details class="grupo" name="h">
+      <summary class="titulo"><svg viewBox="0 0 24 24"><path d="M8 3v5H3M16 3v5h5M8 21v-5H3M16 21v-5h5"/></svg><span>Comprimir</span><i class="luz" id="luz-comprimir"></i></summary>
+      <div class="cuerpo">
+        <div class="elegir" id="comprimir"><button data-v="" class="si">No</button><button data-v="media">Media</button><button data-v="alta">Alta</button></div>
+      </div>
+    </details>
+
+    <details class="grupo" name="h" id="grupo-formulario" hidden>
+      <summary class="titulo"><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5zM8 9h8M8 13h8M8 17h5"/></svg><span>Formulario</span></summary>
+      <div class="cuerpo" id="campos"></div>
+    </details>
+  </aside>
+</section>
+
+<section id="editar">
+  <div id="utiles" role="toolbar">
+    <button data-util="mover" class="si" aria-label="Seleccionar"><svg viewBox="0 0 24 24"><path d="M6 3l12 7-5 1.5L15 18l-2.5 1-2.5-6.5L6 16z"/></svg></button>
+    <button data-util="texto" aria-label="Texto"><svg viewBox="0 0 24 24"><path d="M5 6V4h14v2M12 4v16M9 20h6"/></svg></button>
+    <button data-util="firma" aria-label="Firma"><svg class="trazo" viewBox="0 0 24 24"><path d="M3 17c3-1 4-6 6-6s-1 7 1 7 3-4 4-4 1 3 3 3 3-1 4-2"/><path d="M3 21h18"/></svg></button>
+    <button data-util="imagen" aria-label="Imagen"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 15l4-4 5 5M14 13l2-2 4 4"/></svg></button>
+    <button data-util="caja" aria-label="Tapar"><svg viewBox="0 0 24 24"><path d="M16 4l4 4-10 10H6l-2-2zM9 9l6 6M6 20h14"/></svg></button>
+    <button data-util="marca" aria-label="Resaltar"><svg viewBox="0 0 24 24"><path d="M9 11l-5 5v4h4l5-5M9 11l6-6 4 4-6 6zM14 20h6"/></svg></button>
+    <span class="sep"></span>
+    <div id="propiedades">
+      <div class="colores" id="colores"></div>
+      <div class="tam" id="tam"><button data-t="-1" aria-label="Más pequeño"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button><b id="tam-valor">14</b><button data-t="1" aria-label="Más grande"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></div>
+      <button id="quitar-objeto" class="peligro" aria-label="Borrar"><svg class="papelera" viewBox="0 0 24 24"><path class="tapa" d="M5 7h14M10 7V4h4v3"/><path d="M7 7l1 13h8l1-13"/></svg></button>
+    </div>
+  </div>
+  <div id="hojas" class="hojas-edicion"></div>
+</section>
+
+<dialog id="firmar">
+  <div class="dialogo">
+    <div class="pestanas elegir" id="modo-firma">
+      <button data-v="dibujar" class="si" aria-label="Dibujar"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/></svg></button>
+      <button data-v="escribir" aria-label="Escribir"><svg viewBox="0 0 24 24"><path d="M3 7h18v10H3zM7 11h.01M11 11h.01M15 11h.01M8 14h8"/></svg></button>
+      <button data-v="subir" aria-label="Imagen"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 15l4-4 5 5M14 13l2-2 4 4"/></svg></button>
+    </div>
+    <div class="lienzo" data-modo="dibujar">
+      <canvas id="pad" width="1200" height="440"></canvas>
+      <div class="escrita"><input id="firma-texto" placeholder="Nombre" maxlength="40"><div id="estilos"></div></div>
+      <button class="subida" id="firma-subir" aria-label="Imagen"><svg viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg></button>
+      <span class="guia"></span>
+    </div>
+    <div class="pie">
+      <div class="colores" id="tinta"></div>
+      <div id="guardadas"></div>
+      <button id="firma-limpiar" class="redondo" aria-label="Limpiar"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.7M4 4v5h5"/></svg></button>
+      <button id="firma-cerrar" class="redondo" aria-label="Cerrar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      <button id="firma-usar" class="principal"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg><span>Usar</span></button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="clave">
+  <form method="dialog" class="dialogo pequeno">
+    <svg class="candado" viewBox="0 0 24 24"><path d="M6 11h12v9H6zM9 11V8a3 3 0 0 1 6 0v3"/></svg>
+    <b id="clave-nombre"></b>
+    <input id="clave-valor" type="password" autocomplete="off">
+    <div class="pie"><button value="no" class="redondo" aria-label="Cancelar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button><button value="si" class="principal"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg><span>Abrir</span></button></div>
+  </form>
+</dialog>
+
+<div id="aviso" role="status"><span class="anillo"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path class="ok" d="M7 12.5l3.5 3.5L17 9"/></svg></span><span id="aviso-texto"></span><i id="aviso-barra"></i></div>
+<div id="soltar" aria-hidden="true"><div><svg viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg></div></div>
+<input type="file" id="archivo" accept="application/pdf,.pdf,image/*" multiple hidden>
+<input type="file" id="archivo-imagen" accept="image/*" hidden>
+</body>
+</html>
