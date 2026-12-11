@@ -209,6 +209,18 @@ define_class!(
         fn baja_menu(&self, _: &WKWebView, b: &WKDownload) {
             bajada::empezar(b, self);
         }
+
+        // `window.print()` de una web: WebKit no imprime nada si no se atiende aquí.
+        #[unsafe(method(_webView:printFrame:))]
+        fn imprime(&self, v: &WKWebView, _: Option<&AnyObject>) {
+            imprimir(v);
+        }
+
+        #[unsafe(method(_webView:printFrame:pdfFirstPageSize:completionHandler:))]
+        fn imprime_pdf(&self, v: &WKWebView, _: Option<&AnyObject>, _: CGSize, fin: &DynBlock<dyn Fn()>) {
+            imprimir(v);
+            fin.call(());
+        }
     }
 
     unsafe impl WKDownloadDelegate for Delegado {
@@ -338,6 +350,19 @@ fn dialogo(ventana: &NSWindow, titulo: &str, detalle: &str, botones: &[&str], de
     }
     let listo = RcBlock::new(move |r: NSModalResponse| fin(r == NSAlertFirstButtonReturn));
     a.beginSheetModalForWindow_completionHandler(ventana, Some(&listo));
+}
+
+/// El diálogo de imprimir del sistema, con la página entera.
+fn imprimir(v: &WKWebView) {
+    let Some(ventana) = v.window() else { return };
+    unsafe {
+        let op = v.printOperationWithPrintInfo(&NSPrintInfo::sharedPrintInfo());
+        if let Some(vista) = op.view() {
+            vista.setFrame(v.bounds());
+        }
+        op.setCanSpawnSeparateThread(true);
+        op.runOperationModalForWindow_delegate_didRunSelector_contextInfo(&ventana, None, None, std::ptr::null_mut());
+    }
 }
 
 impl Delegado {
