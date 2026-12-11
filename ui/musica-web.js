@@ -5,6 +5,8 @@
   const SIN_ANUNCIOS = "SIN_ANUNCIOS" === true, spotify = location.hostname === 'open.spotify.com';
   const base = window.MediaSession && MediaSession.prototype, ordenes = {};
   let medio = null, posicion = null, antes = '', caratula = { url: '', datos: '' };
+  // Hojas adoptadas: la web no las ve en su DOM ni las borra al montarse.
+  const poner = css => { try { const h = new CSSStyleSheet(); h.replaceSync(css); document.adoptedStyleSheets = [...document.adoptedStyleSheets, h]; } catch {} };
 
   // --- Anuncios de Spotify: sin pedirlos, sin verlos y, si alguno llega, sin oírlo.
   if (spotify && SIN_ANUNCIOS) {
@@ -25,7 +27,20 @@
     const estilo = document.createElement('style');
     estilo.textContent = `[data-testid="billboard-ad"], [data-testid="embedded-ad"],
       [data-testid="leaderboard-ad-element"], [data-testid="hpto-ad"], [aria-label="Advertisement" i], [aria-label="Anuncio" i], .ad-container, iframe[src*="doubleclick"] { display: none !important; }`;
-    (document.head || document.documentElement).append(estilo);
+    poner(estilo.textContent);
+  }
+
+  // Spotify pide 800 px: en un panel estrecho se queda solo con lo principal.
+  if (spotify) {
+    const estrecho = document.createElement('style');
+    estrecho.textContent = `@media (max-width: 560px) {
+      html, body { min-width: 0 !important; }
+      #Desktop_LeftSidebar_Id, #Desktop_PanelContainer_Id { display: none !important; }
+      [style*="--left-sidebar-width"] { --left-sidebar-width: 0 !important; --panel-width: 0 !important; }
+      div:has(> #main-view) { grid-template-columns: 0 minmax(0, 1fr) 0 !important; }
+      div:has(> #main-view) > :not(#main-view, #global-nav-bar, [id*="Sidebar"]) { min-width: 0 !important; max-width: 100% !important; }
+      footer, aside, [data-testid="now-playing-bar"] { min-width: 0 !important; } }`;
+    poner(estrecho.textContent);
   }
 
   // Un anuncio que se cuela: callado y saltado hasta el final.

@@ -63,6 +63,19 @@ impl App {
         }
     }
 
+    /// Quita la música: se para y deja de verse en el lateral hasta que se vuelva a abrir.
+    pub fn cerrar_musica(&mut self) {
+        let Some(id) = self.musica.take() else { return };
+        self.musica_abierta = false;
+        self.musica_apertura = 0.0;
+        if let Some(i) = self.pos(id) {
+            let mut p = self.pestanas.remove(i);
+            self.soltar_pagina(&mut p);
+        }
+        self.colocar();
+        self.pintar();
+    }
+
     /// Otro servicio en los ajustes: la misma pestaña va a su web.
     pub fn cambiar_musica(&mut self) {
         let Some(i) = self.musica.and_then(|id| self.pos(id)) else { return };
@@ -77,8 +90,15 @@ impl App {
     /// Encima de la página mientras está abierta; si no, fuera de la vista y sonando.
     pub fn colocar_musica(&self) {
         let Some(v) = self.musica.and_then(|id| self.pos(id)).and_then(|i| self.pestanas[i].vista.as_ref()) else { return };
-        if self.musica_abierta && !self.completa {
-            motor::colocar(v, self.rect_musica());
+        if self.musica_apertura > 0.0 && !self.completa {
+            let r = self.rect_musica();
+            // Spotify y otras piden unos 800 px: en el panel amplio se alejan un poco para caber enteras.
+            let ancho = r.size.to_logical::<f64>(self.ventana.scale_factor()).width;
+            let z = if ancho >= 560.0 { (ancho / 820.0).clamp(0.6, 1.0) } else { 1.0 };
+            if (motor::zoom(v) - z).abs() > 0.01 {
+                let _ = v.zoom(z);
+            }
+            motor::colocar(v, r);
             motor::descansar(v, false);
         } else {
             motor::tapar(v);

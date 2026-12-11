@@ -131,6 +131,8 @@ pub enum Ev {
     Sonido(u32),
     /// El ratón toca el borde de arriba a pantalla completa.
     Borde(bool),
+    /// El ratón ha salido del lateral asomado.
+    FueraLateral,
     /// Lo que la web dice de su reproducción.
     Medio(u32, String),
     Baja(u64, descargas::Baja),
@@ -270,6 +272,9 @@ struct App {
     /// La pestaña de la música y si se está viendo.
     musica: Option<u32>,
     musica_abierta: bool,
+    /// Cuánto se ve el panel de la música (0 a 1) y su animación.
+    musica_apertura: f64,
+    musica_animacion: (Instant, f64, f64),
     barra: Option<WebView>,
     ctx: WebContext,
     ventana: Window,
@@ -307,6 +312,8 @@ struct App {
     completa: bool,
     /// Vigila el ratón mientras dura la pantalla completa.
     borde: Option<Arc<AtomicBool>>,
+    /// Vigía del ratón mientras el lateral está asomado.
+    lateral: Option<Arc<AtomicBool>>,
     paso: Option<paso::Paso>,
     guardar: bool,
     sesion: bool,
@@ -379,7 +386,7 @@ impl App {
     fn recortar(&self) {
         self.recortar_pagina();
         // La música, en su panel, y la ventana de inicio de sesión, encima y con la misma forma.
-        let musica = self.musica.filter(|_| self.musica_abierta && !self.completa).and_then(|id| self.vista_de(id));
+        let musica = self.musica.filter(|_| self.musica_apertura > 0.0 && !self.completa).and_then(|id| self.vista_de(id));
         let emergente = self.delante().map(|e| &e.vista);
         if musica.is_none() && emergente.is_none() {
             return;
@@ -389,11 +396,11 @@ impl App {
         let tapa = !(self.barra_fija() && self.apertura >= 1.0);
         let corte = if tapa { self.apertura * (self.cfg.lado() - MARGEN) } else { 0.0 };
         let [x, y, ancho, alto] = self.menu;
-        let poner = |v: &WebView, w: Rect, aire: f64| {
+        let poner = |v: &WebView, w: Rect, aire: f64, lejos: i32| {
             let origen = w.position.to_logical::<f64>(escala);
             let c = ((corte - aire).max(0.0) * escala) as i32;
             let hueco = (self.menu_apertura > 0.0).then(|| [x - origen.x, y - origen.y, ancho, alto * self.menu_apertura, 12.0].map(|n| (n * escala).round() as i32));
-            motor::recortar(v, w.size.to_physical::<i32>(escala), radio, if self.cfg.derecha { (0, c) } else { (c, 0) }, hueco, (0, 0));
+            motor::recortar(v, w.size.to_physical::<i32>(escala), radio, if self.cfg.derecha { (lejos, c) } else { (c, lejos) }, hueco, (0, 0));
             motor::subir(v);
         };
         if let Some(v) = musica {
@@ -404,10 +411,13 @@ impl App {
             let rs = r.size.to_logical::<f64>(escala);
             // Lo que separa el panel del borde por el que entra el lateral.
             let aire = if self.cfg.derecha { zp.x + zs.width - rp.x - rs.width } else { rp.x - zp.x };
-            poner(v, r, aire);
+            // Al abrirse se descubre desde el lateral, y al cerrarse se recoge hacia él.
+            let t = self.musica_apertura;
+            let lejos = ((1.0 - t) * rs.width * escala).round() as i32;
+            poner(v, r, aire, lejos);
         }
         if let Some(v) = emergente {
-            poner(v, self.zonas().1, 0.0);
+            poner(v, self.zonas().1, 0.0, 0);
         }
     }
 
@@ -447,7 +457,11 @@ impl App {
             self.animacion = (Instant::now(), self.apertura, meta);
         }
         let meta_menu = self.menu_animacion.2;
-        if self.apertura == meta && self.menu_apertura == meta_menu && self.paso.is_none() {
+        let meta_musica = if self.musica_abierta && !self.completa && self.musica.is_some() { 1.0 } else { 0.0 };
+        if self.musica_animacion.2 != meta_musica {
+            self.musica_animacion = (Instant::now(), self.musica_apertura, meta_musica);
+        }
+        if self.apertura == meta && self.menu_apertura == meta_menu && self.musica_apertura == meta_musica && self.paso.is_none() {
             return false;
         }
         self.avanzar_paso();
@@ -457,15 +471,16 @@ impl App {
             let t = inicio.elapsed().as_secs_f64() * 1000.0 / ms.max(1.0);
             if t >= 1.0 || ms == 0.0 { meta } else { origen + (meta - origen) * (1.0 - (1.0 - t).powi(3)) }
         };
-        let antes = self.apertura;
+        let (antes, antes_musica) = (self.apertura, self.musica_apertura);
         self.apertura = valor(self.animacion);
         self.menu_apertura = valor(self.menu_animacion);
-        if self.apertura == meta && antes != meta {
+        self.musica_apertura = valor((self.musica_animacion.0, self.musica_animacion.1, meta_musica));
+        if (self.apertura == meta && antes != meta) || (self.musica_apertura == 0.0) != (antes_musica == 0.0) {
             self.colocar();
         } else {
             self.recortar();
         }
-        if self.apertura == meta && self.menu_apertura == meta_menu && self.paso.is_none() {
+        if self.apertura == meta && self.menu_apertura == meta_menu && self.musica_apertura == meta_musica && self.paso.is_none() {
             return false;
         }
         motor::esperar_fotograma();
@@ -1014,6 +1029,19 @@ impl App {
         }
     }
 
+    /// Mientras el lateral está asomado se vigila el ratón por si se va a la página.
+    fn vigilar_lateral(&mut self) {
+        if let Some(b) = self.lateral.take() {
+            b.store(false, Ordering::Relaxed);
+        }
+        if self.asomada && !self.barra_fija() {
+            let sigue = Arc::new(AtomicBool::new(true));
+            let ancho = ((self.cfg.lado() + 4.0) * self.ventana.scale_factor()) as i32;
+            motor::vigilar_lateral(&self.ventana, self.cfg.derecha, ancho, &self.proxy, sigue.clone());
+            self.lateral = Some(sigue);
+        }
+    }
+
     /// La página ocupa toda la ventana y, si se pide, la ventana todo el monitor.
     fn pantalla_completa(&mut self, si: bool, monitor: bool) {
         self.completa = si;
@@ -1344,6 +1372,7 @@ impl App {
             }
             "asomar" => {
                 self.asomada = m["si"] == true;
+                self.vigilar_lateral();
                 self.colocar();
             }
             "lateral" => self.atajo(Atajo::Barra),
@@ -1353,6 +1382,7 @@ impl App {
             "musica" => self.alternar_musica(),
             "pdf" => self.abrir_pdf(),
             "musica_orden" => self.orden_musica(&m),
+            "musica_cerrar" => self.cerrar_musica(),
             "ajuste" => self.ajustar(&m["valores"], m["pantalla"].as_str()),
             "ajustes" => self.abrir_interna(AJUSTES),
             "procesos" if m["que"] == "ver" => self.pedir_procesos(),
@@ -1556,6 +1586,11 @@ impl App {
                     }
                 }
             }
+            Ev::FueraLateral => {
+                if let Some(b) = &self.barra {
+                    let _ = b.evaluate_script("window.salirLateral && salirLateral()");
+                }
+            }
             Ev::Borde(si) => self.ensenar_salida(si && self.completa),
             Ev::Sonido(id) => self.cambia_sonido(id),
             Ev::Medio(id, t) => {
@@ -1654,6 +1689,8 @@ fn main() {
         emergentes: vec![],
         musica: None,
         musica_abierta: false,
+        musica_apertura: 0.0,
+        musica_animacion: (Instant::now(), 0.0, 0.0),
         barra: None,
         ctx: WebContext::new(Some(op.datos.join("perfil"))),
         ventana,
@@ -1674,6 +1711,7 @@ fn main() {
         instalando: Value::Null,
         fichas_enviadas: false,
         asomada: false,
+        lateral: None,
         apertura: 1.0,
         animacion: (Instant::now(), 1.0, 1.0),
         menu: [0.0; 4],

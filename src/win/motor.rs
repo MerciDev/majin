@@ -304,6 +304,31 @@ pub fn mover(v: &WebView, x: i32, y: i32) {
     }
 }
 
+/// Con el lateral asomado, la página de al lado es otra ventana y la barra no siempre se entera de que el ratón se ha ido:
+/// se mira desde aquí y se avisa con `Ev::FueraLateral` al salir de su franja (`ancho`, en píxeles).
+pub fn vigilar_lateral(ventana: &Window, derecha: bool, ancho: i32, proxy: &EventLoopProxy<Ev>, sigue: Arc<AtomicBool>) {
+    let proxy = proxy.clone();
+    let ventana = ventana.hwnd();
+    std::thread::spawn(move || {
+        let mut antes = false;
+        while sigue.load(Ordering::Relaxed) {
+            let h = HWND(ventana as _);
+            let mut p = windows::Win32::Foundation::POINT::default();
+            let mut r = windows::Win32::Foundation::RECT::default();
+            let fuera = unsafe {
+                GetCursorPos(&mut p).is_ok()
+                    && windows::Win32::Graphics::Gdi::ScreenToClient(h, &mut p).as_bool()
+                    && windows::Win32::UI::WindowsAndMessaging::GetClientRect(h, &mut r).is_ok()
+            } && if derecha { p.x < r.right - ancho } else { p.x > ancho };
+            if fuera && !antes {
+                let _ = proxy.send_event(Ev::FueraLateral);
+            }
+            antes = fuera;
+            std::thread::sleep(std::time::Duration::from_millis(90));
+        }
+    });
+}
+
 /// A pantalla completa la página lo tapa todo: se mira si el ratón toca el borde de arriba y se avisa con `Ev::Borde`.
 pub fn vigilar_borde(ventana: &Window, proxy: &EventLoopProxy<Ev>, sigue: Arc<AtomicBool>) {
     let proxy = proxy.clone();

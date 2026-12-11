@@ -401,6 +401,8 @@ addEventListener('mousemove', e => {
   if (ahora !== dentro) { dentro = ahora; revisar(); }
 });
 document.documentElement.addEventListener('mouseleave', () => { dentro = false; revisar(); });
+// Aviso de Majin: el ratón está en la página aunque aquí no haya llegado el evento.
+window.salirLateral = () => { if (dentro) { dentro = false; revisar(); } };
 addEventListener('focusin', revisar);
 addEventListener('focusout', () => setTimeout(revisar));
 addEventListener('blur', () => { for (const m of document.querySelectorAll(':popover-open')) m.hidePopover(); revisar(); });

@@ -2,7 +2,7 @@
 const NOTA = 'M9 18V6l11-2v12M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z';
 const ICONOS_MUSICA = {
   antes: 'M6 6v12M18 6v12l-9-6z', sigue: 'M18 6v12M6 6v12l9-6z',
-  pausa: 'M8 5v14M16 5v14', tocar: 'M7 5l12 7-12 7z', abrir: 'M15 4h5v5M20 4l-7 7M10 20H4v-6M4 20l7-7', cerrar: 'M7 7l10 10M17 7L7 17',
+  pausa: 'M8 5v14M16 5v14', tocar: 'M7 5l12 7-12 7z', abrir: 'M15 4h5v5M20 4l-7 7M10 20H4v-6M4 20l7-7', cerrar: 'M7 7l10 10M17 7L7 17', quitar: 'M7 7l10 10M17 7L7 17',
 };
 let musica = {}, estadoMusicaActual = null;
 const mini = $('musica-mini'), barraMusica = $('musica-barra');
@@ -27,6 +27,7 @@ const ordenMusica = (que, mas = {}) => enviar('musica_orden', { que, ...mas });
   };
   mini.append(
     el('i', { className: 'halo' }),
+    botonMusica('quitar', 'Cerrar', () => { mini.classList.add('sale'); setTimeout(() => enviar('musica_cerrar'), 260); }),
     el('div', { className: 'tapa' }, el('div', { className: 'disco' }, el('img', { alt: '' }), dibujar(NOTA)), ecualizador()),
     el('div', { className: 'info' }, el('b', {}, el('span')), el('small')),
     el('div', { className: 'mandos' }, botonMusica('antes', 'Anterior', () => ordenMusica('previoustrack')), tocar,
@@ -41,6 +42,7 @@ function trazoMusica(d, clase) { const s = dibujar(d); s.classList.add(clase); r
 function pintarMusica(m, cfg) {
   musica = m || {};
   mini.hidden = !musica.cargada;
+  if (!musica.cargada) mini.classList.remove('sale');
   barraMusica.hidden = !cfg?.musica_barra;
   for (const n of [mini, barraMusica]) n.classList.toggle('abierta', !!musica.abierta);
   const abrir = mini.querySelector('.abrir');

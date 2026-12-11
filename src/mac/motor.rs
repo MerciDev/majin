@@ -432,6 +432,9 @@ pub fn tapar(v: &WebView) {
 /// Ya la mueve su marco.
 pub fn mover(_: &WebView, _: i32, _: i32) {}
 
+/// En Mac la barra sí ve salir al ratón.
+pub fn vigilar_lateral(_: &Window, _: bool, _: i32, _: &EventLoopProxy<Ev>, _: Arc<AtomicBool>) {}
+
 /// A pantalla completa la página lo tapa todo: se mira si el ratón toca el borde de arriba y se avisa con `Ev::Borde`.
 pub fn vigilar_borde(_: &Window, proxy: &EventLoopProxy<Ev>, sigue: Arc<AtomicBool>) {
     teclas::vigilar_borde(sigue, proxy);
