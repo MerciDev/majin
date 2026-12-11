@@ -1,6 +1,7 @@
 // Panel de la VPN; los proveedores están en `ajustes.js`, que va antes.
-const ESCUDO = 'M12 3l7 3v6c0 4-3 7.5-7 9-4-1.5-7-5-7-9V6z', MUNDO = 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c2.5 2.5 3.5 5.5 3.5 9s-1 6.5-3.5 9c-2.5-2.5-3.5-5.5-3.5-9s1-6.5 3.5-9z';
-const ESTADOS_VPN = { conectando: 'Conectando…', lista: 'Protegida', fallo: 'Sin conexión' };
+const ESCUDO = 'M12 3l7 3v6c0 4-3 7.5-7 9-4-1.5-7-5-7-9V6z', MARCA = 'M9 12l2 2 4-4', ENCENDER = 'M12 4v7M7.5 7.2a7 7 0 1 0 9 0',
+  MUNDO = 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c2.5 2.5 3.5 5.5 3.5 9s-1 6.5-3.5 9c-2.5-2.5-3.5-5.5-3.5-9s1-6.5 3.5-9z';
+const ESTADOS_VPN = { conectando: 'Conectando…', lista: 'Protegida', fallo: 'Sin conexión', apagada: 'Desprotegida' };
 const panelVpn = $('vpn');
 let estadoVpnActual = '';
 
@@ -8,31 +9,54 @@ const nombreSalida = s => {
   const [p, l = ''] = (s || '').split(':'), prov = PROVEEDORES.find(x => x[0] === p);
   return prov ? `${prov[1]} · ${prov[2].find(x => x[0] === l)?.[1] ?? l.toUpperCase()}` : '';
 };
+const lugarSalida = s => {
+  const [p, l = ''] = (s || '').split(':');
+  return PROVEEDORES.find(x => x[0] === p)?.[2].find(x => x[0] === l)?.[1] ?? '';
+};
 // Cada país, su color: el mismo siempre.
 const tonoPais = c => [...c].reduce((h, x) => (h * 31 + x.charCodeAt(0)) % 360, 7);
-const estadoVisible = () => modo.cfg.vpn_salida ? estadoVpnActual || 'conectando' : 'apagada';
+const estadoVisible = () => modo.cfg?.vpn_salida ? estadoVpnActual || 'conectando' : 'apagada';
+const trazo = (d, clase) => { const s = dibujar(d); s.classList.add(clase); return s; };
 
-function verVpn() {
-  const actual = modo.cfg.vpn_salida || '', estado = estadoVisible();
-  const elegir = valor => {
-    if (valor) localStorage.vpnUltima = valor;
-    enviar('ajuste', { valores: { vpn_salida: valor } });
-  };
-  const interruptor = el('button', { className: 'interruptor', role: 'switch', ariaChecked: !!actual, ariaLabel: 'VPN' }, el('i'));
-  interruptor.onclick = () => elegir(actual ? '' : localStorage.vpnUltima || 'tor');
-  const orbe = el('div', { className: 'orbe' }, el('i'), el('i'), dibujar(ESCUDO));
-  const cabeza = el('header', {}, orbe,
-    el('div', { className: 'texto' }, el('b', {}, ESTADOS_VPN[estado] ?? 'Apagada'), el('small', {}, actual ? nombreSalida(actual) : 'Tor')), interruptor);
-  cabeza.dataset.estado = estado;
-  const paises = PROVEEDORES.flatMap(([p, , lugares]) => lugares.map(([l, t]) => {
+function elegirSalida(valor) {
+  if (valor) localStorage.vpnUltima = valor;
+  enviar('ajuste', { valores: { vpn_salida: valor } });
+}
+
+// Se monta una vez; después solo cambian los atributos, así las animaciones no se reinician.
+function montarVpn() {
+  const poder = el('button', { className: 'poder', role: 'switch', ariaLabel: 'VPN' },
+    el('i', { className: 'onda' }), el('i', { className: 'onda' }),
+    el('span', { className: 'giro' }), trazo(ENCENDER, 'apagar'), trazo(ESCUDO, 'escudo'), trazo(MARCA, 'marca'));
+  poder.onclick = () => elegirSalida(modo.cfg.vpn_salida ? '' : localStorage.vpnUltima || 'tor');
+  const portada = el('header', {}, el('i', { className: 'aurora' }), poder,
+    el('b', { className: 'estado' }), el('small', { className: 'lugar' }, dibujar(MUNDO), el('span')));
+  const paises = PROVEEDORES.flatMap(([p, , lugares]) => lugares.map(([l, t], i) => {
     const valor = l ? `${p}:${l}` : p;
-    const marca = l ? el('i', { className: 'codigo' }, l.toUpperCase()) : el('i', { className: 'codigo' }, dibujar(MUNDO));
+    const marca = el('i', { className: 'codigo' }, l ? l.toUpperCase() : dibujar(MUNDO));
     if (l) marca.style.setProperty('--h', tonoPais(l));
-    const b = el('button', { className: l ? 'pais' : 'pais todos', ariaPressed: actual === valor }, marca, el('span', {}, t));
-    b.onclick = () => elegir(valor);
+    const b = el('button', { className: l ? 'pais' : 'pais todos' }, marca, el('span', {}, t), trazo(MARCA, 'elegido'));
+    b.dataset.valor = valor;
+    b.style.setProperty('--i', i);
+    b.onclick = () => elegirSalida(valor);
     return b;
   }));
-  panelVpn.replaceChildren(cabeza, el('div', { className: 'paises' }, ...paises));
+  panelVpn.replaceChildren(portada, el('div', { className: 'paises' }, ...paises));
+}
+
+function actualizarVpn() {
+  const actual = modo.cfg?.vpn_salida || '', estado = estadoVisible(), portada = panelVpn.querySelector('header');
+  if (!portada) return;
+  portada.dataset.estado = estado;
+  portada.querySelector('.poder').ariaChecked = !!actual;
+  portada.querySelector('.estado').textContent = ESTADOS_VPN[estado] ?? '';
+  portada.querySelector('.lugar span').textContent = actual ? `${lugarSalida(actual)} · Tor` : 'Tor';
+  for (const b of panelVpn.querySelectorAll('.pais')) b.ariaPressed = b.dataset.valor === actual;
+}
+
+function verVpn() {
+  if (!panelVpn.firstChild) montarVpn();
+  actualizarVpn();
   if (!panelVpn.matches(':popover-open')) panelVpn.showPopover();
   colocarArriba(panelVpn);
 }
@@ -40,14 +64,14 @@ function verVpn() {
 function pintarVpnBarra() {
   const b = $('vpn-barra');
   b.hidden = !(modo.cfg?.vpn_barra && modo.inicial?.vpn);
-  b.dataset.estado = modo.cfg ? estadoVisible() : 'apagada';
+  b.dataset.estado = estadoVisible();
+  actualizarVpn();
 }
 
 function estadoVpn(e) {
   estadoVpnActual = e;
   pintarVpnBarra();
-  if (panelVpn.matches(':popover-open')) verVpn();
 }
 
-$('vpn-barra').append(dibujar(ESCUDO));
+$('vpn-barra').append(trazo(ESCUDO, 'escudo'), trazo(MARCA, 'marca'));
 $('vpn-barra').onclick = () => panelVpn.matches(':popover-open') ? panelVpn.hidePopover() : verVpn();
