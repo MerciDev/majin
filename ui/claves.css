@@ -34,3 +34,30 @@
 #pagina .sitios-bw button { height: 30px; font-size: 12px; opacity: .7; }
 #pagina .sitios-bw [aria-checked=true] { background: var(--velo-alto); opacity: 1; }
 .lista-cuentas { max-height: min(60vh, 520px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--velo-alto) transparent; }
+#panel-claves { position: fixed; inset: auto; margin: 0; padding: 8px; display: none; flex-direction: column; max-height: min(620px, calc(100vh - 80px)); }
+#panel-claves:popover-open { display: flex; }
+#panel-claves h3 { display: flex; align-items: center; justify-content: space-between; min-height: 28px; margin: 0 2px 4px 6px; font-size: 12px; font-weight: 600; }
+#panel-claves h3 span { line-height: 1.4; overflow: hidden; text-overflow: ellipsis; opacity: .7; }
+#panel-claves button { opacity: .75; }
+#panel-claves button:hover { opacity: 1; }
+#panel-claves .buscar { padding: 2px 2px 8px; }
+#panel-claves .buscar .caja { flex: 1; }
+#panel-claves .nueva-cuenta { flex: none; width: 36px; height: 36px; border-radius: 9px; background: var(--velo); box-shadow: var(--canto); }
+#panel-claves .caja { display: flex; align-items: center; width: 100%; height: 36px; padding: 0 4px 0 0; border-radius: 9px; background: var(--velo); box-shadow: var(--canto); }
+#panel-claves .caja:focus-within { box-shadow: inset 0 0 0 1px var(--acento); }
+#panel-claves .caja.mal { box-shadow: inset 0 0 0 1px #e5484d; }
+#panel-claves .caja input { flex: 1; min-width: 0; }
+#panel-claves .caja button { width: 28px; }
+#panel-claves .forma { padding: 2px; }
+#panel-claves .forma > button { opacity: 1; }
+#panel-claves .forma > .peligro { color: #ff8a8d; }
+#panel-claves .lista-cuentas { display: flex; flex-direction: column; gap: 2px; }
+#panel-claves .editor-cuenta { padding: 8px 2px; }
+#panel-claves .fila-panel { display: flex; align-items: center; gap: 2px; border-radius: 9px; animation: entrar-grupo .3s var(--curva) backwards; }
+#panel-claves .fila-panel:hover { background: var(--velo); }
+#panel-claves .fila-panel > button:not(.fila) { flex: none; width: 30px; height: 30px; }
+#panel-claves .fila { display: flex; flex: 1; min-width: 0; align-items: center; gap: 12px; height: auto; min-height: 40px; padding: 6px 8px; font: inherit; opacity: 1; background: none; }
+#panel-claves .fila:disabled { cursor: default; }
+#panel-claves p { padding: 16px; text-align: center; opacity: .6; }
+#claves-barra.activo { background: var(--velo-alto); opacity: 1; }
+#panel-claves .nueva-cuenta svg, #panel-claves .fila-panel > button:not(.fila) svg, #panel-claves h3 button svg { width: 16px; height: 16px; }

@@ -312,6 +312,16 @@ impl App {
         true
     }
 
+    /// El panel del botón de la barra, para la web de la pestaña activa (si es una web).
+    fn panel_claves(&mut self) {
+        let o = self.vista_de(self.activa).and_then(|v| v.url().ok()).and_then(|u| claves::origen(&u));
+        self.llavero.sitio = o.clone().map(|o| (self.activa, o));
+        self.mirar_caja();
+        self.pintar();
+        self.decir_claves(json!({"que": "panel", "origen": o}));
+        self.enviar_lista();
+    }
+
     /// Dice a las páginas abiertas si deben enseñar la llave en sus campos.
     pub fn avisar_campos(&self) {
         for v in self.pestanas.iter().filter_map(|p| p.vista.as_ref()).chain(self.emergentes.iter().map(|e| &e.vista)) {
@@ -358,6 +368,7 @@ impl App {
             "poner_pin" => return self.abrir_caja("poner_pin", move |d| claves::poner_pin(d, &maestra, &pin)),
             "cambiar" => return self.abrir_caja("cambiar", move |d| claves::cambiar(d, &maestra, &nueva)),
             "lista" => return self.enviar_lista(),
+            "panel" => return self.panel_claves(),
             "cerrar" => return self.cerrar_caja(),
             "bw_sincronizar" => return self.sincronizar(),
             "suelta" => return self.soltar_acceso(json!({})),

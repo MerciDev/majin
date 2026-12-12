@@ -229,6 +229,7 @@ function pintarClaves(ya) {
   if (!caja.pin) conMaestra = false;
   pintarHoja();
   pintarLlavero();
+  pintarPanel();
 }
 
 window.claves = m => {
@@ -240,7 +241,7 @@ window.claves = m => {
   } else if (m.que === 'lista') {
     [cuentas, aqui, accesos] = [m.lista, m.aqui, m.accesos];
     // Sin deshacer lo que se esté editando.
-    if (editando === null) pintarHoja();
+    if (editando === null) { pintarHoja(); pintarPanel(); }
     if (!creando) pintarLlavero();
   } else if (m.que === 'generada' || m.que === 'vista') {
     const c = pidiendo;
@@ -250,6 +251,10 @@ window.claves = m => {
     c.campo.type = 'text';
     c.classList.remove('mal');
     if (m.que === 'generada') c.cambiada = true;
+  } else if (m.que === 'panel') {
+    [origenPanel, editando, buscaPanel] = [m.origen || '', null, ''];
+    if (!panelClaves.matches(':popover-open')) panelClaves.showPopover();
+    pintarPanel(true);
   } else if (m.que === 'fuera') llavero.hidePopover();
   else if (m.que === 'bw') formaBw?.contesta(m);
   else if (m.que === 'cerrada') {
@@ -267,3 +272,59 @@ window.claves = m => {
     }
   } else if (m.que === 'hecho') for (const f of formas()) f.classList.remove('espera');
 };
+
+// Panel de la barra: desbloquear, las cuentas de esta web, buscar entre todas, añadir y editar.
+const panelClaves = $('panel-claves'), botonClaves = $('claves-barra');
+let origenPanel = '', buscaPanel = '', panelAbierto = false;
+botonClaves.onpointerdown = () => { panelAbierto = panelClaves.matches(':popover-open'); };
+botonClaves.onclick = () => { if (panelAbierto) panelClaves.hidePopover(); else clave('panel'); panelAbierto = false; };
+panelClaves.addEventListener('toggle', e => {
+  botonClaves.classList.toggle('activo', e.newState === 'open');
+  if (e.newState === 'closed') { panelClaves.replaceChildren(); editando = null; pidiendo = null; }
+});
+
+function filaPanel(c) {
+  const aquiVale = (aqui || []).some(x => x.uid === c.uid);
+  const b = el('button', { className: 'fila' }, dibujar(LLAVE), el('span', {}, c.usuario || c.nombre, el('small', {}, c.nombre)));
+  b.disabled = !aquiVale;
+  b.onclick = () => { clave('rellenar', { uid: c.uid }); panelClaves.hidePopover(); };
+  return el('div', { className: 'fila-panel' }, b,
+    botonIcono('', 'Copiar usuario', PERSONA, x => { clave('copiar', { uid: c.uid, campo: 'usuario' }); hecho(x, PERSONA); }),
+    botonIcono('', 'Copiar contraseña', COPIAR, x => { clave('copiar', { uid: c.uid, campo: 'clave' }); hecho(x, COPIAR); }),
+    botonIcono('', 'Editar', D.lapiz, () => { editando = c.uid; pintarPanel(true); panelClaves.querySelector('input')?.focus(); }));
+}
+
+function pintarPanel(ya) {
+  if (!panelClaves.matches(':popover-open')) return;
+  // Mientras se edita una cuenta, no se rehace.
+  if (!ya && editando !== null) return;
+  const buscando = document.activeElement?.closest?.('#panel-claves .buscar');
+  const sitio = anfitrion(origenPanel), titulo = el('h3', {}, el('span', {}, sitio || 'Contraseñas'));
+  let cuerpo;
+  if (!caja.hay) cuerpo = [formaCrear()];
+  else if (!caja.abierta) cuerpo = [formaAbrir()];
+  else {
+    titulo.append(botonIcono('', 'Bloquear', CERROJO, () => clave('cerrar')));
+    const busca = entrada('Buscar', { value: buscaPanel }), lista = el('div', { className: 'lista-cuentas' });
+    const mas = botonIcono('nueva-cuenta', sitio ? 'Añadir para ' + sitio : 'Añadir', D.mas, () => { editando = ''; pintarPanel(true); panelClaves.querySelector('.editor-cuenta input')?.focus(); });
+    const ver = () => {
+      const t = buscaPanel.trim().toLowerCase();
+      const fuente = t ? cuentas.filter(c => [c.nombre, c.usuario, ...c.webs].join(' ').toLowerCase().includes(t)) : aqui || [];
+      lista.replaceChildren(
+        editando === '' ? editorCuenta({ webs: origenPanel ? [origenPanel] : [] }) : '',
+        ...fuente.map(c => editando === c.uid ? editorCuenta(c) : filaPanel(c)),
+        fuente.length || editando === '' ? '' : el('p', {}, t ? 'Sin resultados' : sitio ? 'Sin cuentas en esta web' : 'Sin cuentas'));
+    };
+    busca.campo.addEventListener('input', () => { buscaPanel = busca.campo.value; ver(); });
+    ver();
+    cuerpo = [el('div', { className: 'buscar' }, busca, mas), lista];
+  }
+  panelClaves.replaceChildren(titulo, ...cuerpo);
+  const d = $('campo').getBoundingClientRect(), ancho = Math.min(340, innerWidth - 16);
+  panelClaves.style.width = ancho + 'px';
+  panelClaves.style.left = Math.max(8, Math.min(d.right - ancho, innerWidth - ancho - 8)) + 'px';
+  panelClaves.style.top = d.bottom + 6 + 'px';
+  abrirHueco(panelClaves);
+  recortarDebajo(panelClaves, 0);
+  if (ya || buscando) (panelClaves.querySelector('.editor-cuenta input, .forma input') || (caja.abierta && panelClaves.querySelector('.buscar input')))?.focus();
+}
