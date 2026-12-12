@@ -118,6 +118,9 @@ input::placeholder { color: color-mix(in srgb, var(--texto) 60%, transparent); }
 #panel > :not(.menu) { transition: translate var(--ritmo) var(--curva), opacity var(--ritmo) var(--curva), visibility 0s; }
 .oculta #panel > :not(.menu) { translate: calc(var(--ancho, 240px) * -.35); opacity: 0; visibility: hidden; transition-delay: 0s, 0s, var(--ritmo); }
 .oculta.derecha #panel > :not(.menu) { translate: calc(var(--ancho, 240px) * .35); }
+/* Escondida, la caja del panel no tapa lo que hay debajo (los Ajustes, por ejemplo); solo sus piezas a la vista. */
+.oculta #panel { pointer-events: none; }
+.oculta #panel > * { pointer-events: auto; }
 .arriba #panel > header { translate: none !important; opacity: 1 !important; visibility: visible !important; }
 .cambio #panel > :not(.menu) { animation: entrar var(--ritmo) var(--curva); }
 @keyframes entrar { from { opacity: 0; scale: .98; } }
@@ -395,7 +398,7 @@ $('todas').onclick = () => {
 let modo = {}, dentro = false, reloj;
 const menuAbierto = () => !!document.querySelector(':is(.menu, .flotante:not(#buscador, #salida)):popover-open');
 // Un menú sujeta el panel si ya se veía, pero no lo saca; los de la dirección van aparte si está arriba.
-const sujeta = () => modo.visible && [...document.querySelectorAll(':is(.menu, .flotante:not(#buscador, #salida)):popover-open')].some(m => !modo.arriba || !m.matches('#principal, #sitio, #recorrido, #llavero'));
+const sujeta = () => modo.visible && [...document.querySelectorAll(':is(.menu, .flotante:not(#buscador, #salida)):popover-open')].some(m => !modo.arriba || !m.matches('#principal, #sitio, #recorrido, #llavero, #panel-claves'));
 function revisar() {
   clearTimeout(reloj);
   if (!modo.ocultar) return;

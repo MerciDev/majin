@@ -37,3 +37,4 @@
 .pausa .avance.sin-total i { animation: none; }
 @keyframes pasar-bajada { to { translate: 233%; } }
 @media (prefers-reduced-motion: reduce) { #ver-bajadas.girando .anillo, .avance.sin-total i { animation: none; } }
+.oculta #ver-bajadas.a-la-vista { visibility: hidden; opacity: 0; }
