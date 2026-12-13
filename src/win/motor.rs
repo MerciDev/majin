@@ -74,6 +74,9 @@ pub fn para_pagina<'a>(b: WebViewBuilder<'a>, args: &str, _: u32, _: &EventLoopP
     b.with_additional_browser_args(args).with_browser_extensions_enabled(true)
 }
 
+/// En Windows cada pestaña se crea InPrivate (`with_incognito`): no hace falta nada más.
+pub fn ventana_privada() {}
+
 /// Una página oculta puede soltar memoria.
 pub fn descansar(v: &WebView, si: bool) {
     let _ = v.set_memory_usage_level(if si { MemoryUsageLevel::Low } else { MemoryUsageLevel::Normal });
@@ -426,6 +429,8 @@ pub fn atajos(v: &WebView, proxy: &EventLoopProxy<Ev>, barra: bool) {
             (0x51, true) => Atajo::Salir,
             (0x4C, true) => Atajo::Claves,
             (0x4E, true) => Atajo::Ventana,
+            (0x50, true) => Atajo::Privada,
+            (0x48, false) => Atajo::Historial,
             (0x4A, false) => Atajo::Pagina("descargas"),
             (0x50, false) if barra => Atajo::Pagina("imprimir"),
             (0x46, false) if barra => Atajo::Pagina("buscar"),

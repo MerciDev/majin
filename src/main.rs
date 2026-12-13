@@ -72,12 +72,14 @@ const CABECERA: f64 = 48.0;
 /// Página interna que dibuja la propia barra.
 const AJUSTES: &str = "majin:ajustes";
 const PROCESOS: &str = "majin:procesos";
+const HISTORIAL: &str = "majin:historial";
 
 /// Título de una página propia, de las que pinta la barra.
 pub fn interna(url: &str) -> Option<&'static str> {
     match url {
         AJUSTES => Some("Ajustes"),
         PROCESOS => Some("Procesos"),
+        HISTORIAL => Some("Historial"),
         _ => None,
     }
 }
@@ -180,6 +182,8 @@ pub enum Atajo {
     Salir,
     Claves,
     Ventana,
+    Privada,
+    Historial,
     Pagina(&'static str),
     Rotar(bool),
     Cuentagotas,
@@ -325,6 +329,8 @@ struct App {
     paso: Option<paso::Paso>,
     guardar: bool,
     sesion: bool,
+    /// Ventana privada.
+    privada: bool,
     version: actualizar::Version,
     /// Webs recién cerradas, pendientes de olvidar.
     olvidar: Vec<String>,
@@ -521,6 +527,8 @@ impl App {
             .replace("/*CLAVES_CSS*/", include_str!("../ui/claves.css"))
             .replace("/*PROCESOS_CSS*/", include_str!("../ui/procesos.css"))
             .replace("/*PROCESOS_JS*/", include_str!("../ui/procesos.js"))
+            .replace("/*HISTORIAL_CSS*/", include_str!("../ui/historial.css"))
+            .replace("/*HISTORIAL_JS*/", include_str!("../ui/historial.js"))
             .replace("/*CLAVES_JS*/", include_str!("../ui/claves.js"))
             .replace("/*RUTA_JS*/", include_str!("../ui/ruta.js"))
             .replace("/*GLOBO_JS*/", include_str!("../ui/globo.js"))
@@ -558,6 +566,7 @@ impl App {
             .with_bounds(zona)
             .with_focused(!fondo)
             .with_hotkeys_zoom(true)
+            .with_incognito(self.privada)
             .with_initialization_script(VIGIA)
             .with_initialization_script(include_str!("../ui/enlaces.js"))
             .with_initialization_script(medios::GUION)
@@ -1340,7 +1349,7 @@ impl App {
             "ancho": self.cfg.lado(), "visible": self.asomada || self.barra_fija(),
             "derecha": self.cfg.derecha, "ocultar": self.cfg.ocultar, "arriba": self.cfg.arriba,
             "pantallas": self.pantallas, "pantalla": self.cfg.pantalla,
-            "version": self.version(), "cfg": self.cfg.vista(), "inicial": self.inicial, "ritmo": self.cfg.animacion_ms, "rechazar": self.cfg.rechazar, "limpiar": self.cfg.limpiar,
+            "privada": self.privada, "version": self.version(), "cfg": self.cfg.vista(), "inicial": self.inicial, "ritmo": self.cfg.animacion_ms, "rechazar": self.cfg.rechazar, "limpiar": self.cfg.limpiar,
         }).to_string();
         if estado != self.enviado
             && let Some(b) = &self.barra
@@ -1436,6 +1445,12 @@ impl App {
             "ajustes" => self.abrir_interna(AJUSTES),
             "procesos" if m["que"] == "ver" => self.pedir_procesos(),
             "procesos" => self.abrir_interna(PROCESOS),
+            "historial" => match m["que"].as_str().unwrap_or("") {
+                "ver" => self.ver_historial(m["busca"].as_str().unwrap_or(""), m["n"].as_u64().unwrap_or(300).min(5000) as usize),
+                "borrar" => self.borrar_historial(&m),
+                _ => self.abrir_interna(HISTORIAL),
+            },
+            "privada" => self.nueva_ventana(true),
             "liberar" => {
                 for (_, id) in self.dormibles() {
                     self.dormir(id);
@@ -1463,7 +1478,7 @@ impl App {
                 }
             }
             "reabrir" => self.reabrir(),
-            "ventana" => self.nueva_ventana(),
+            "ventana" => self.nueva_ventana(false),
             "version" => self.orden_version(m["que"].as_str().unwrap_or("")),
             "extension" => self.orden_extension(&m),
             "capturar" => self.capturar(),
@@ -1546,7 +1561,9 @@ impl App {
             Atajo::Pagina("descargas") => self.abrir_descargas(),
             Atajo::Pagina(que) => self.accion(que),
             Atajo::Direccion => self.enfocar_direccion(),
-            Atajo::Ventana => self.nueva_ventana(),
+            Atajo::Ventana => self.nueva_ventana(false),
+            Atajo::Privada => self.nueva_ventana(true),
+            Atajo::Historial => self.abrir_interna(HISTORIAL),
             Atajo::Claves => _ = self.mostrar_claves(self.activa, None, None),
             Atajo::Barra => {
                 self.asomada = false;
@@ -1733,6 +1750,9 @@ fn main() {
     inicial["reserva_mb"] = comun["reserva_mb"].clone();
     inicial["vpn"] = json!(bucle_vpn.is_some());
     let args = motor::argumentos(&comun, &op.datos);
+    if op.privada {
+        motor::ventana_privada();
+    }
     let bucle = EventLoopBuilder::<Ev>::with_user_event().build();
     if let Some(p) = bucle_vpn {
         vpn::empezar(escucha.filter(|_| mio == Some(p)), p, op.datos.clone(), bucle.create_proxy());
@@ -1790,6 +1810,7 @@ fn main() {
         paso: None,
         guardar: false,
         sesion: op.urls.is_empty() && !op.temporal,
+        privada: op.privada,
         espera: None,
         olvidar: vec![],
         limpiar: false,

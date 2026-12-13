@@ -56,7 +56,7 @@ impl App {
         if !self.sesion {
             self.espacio = self.id_libre();
             let icono = self.espacios.len() as u64;
-            self.espacios.push(Espacio { id: self.espacio, nombre: "Temporal".into(), icono, tema: self.cfg.tema.clone(), activa: 0, temporal: true });
+            self.espacios.push(Espacio { id: self.espacio, nombre: if self.privada { "Privada" } else { "Temporal" }.into(), icono, tema: self.cfg.tema.clone(), activa: 0, temporal: true });
         }
         // El color apuntado en los ajustes puede ser el de otra ventana.
         if let Some(e) = self.espacios.iter().find(|e| e.id == self.espacio) {

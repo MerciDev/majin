@@ -284,15 +284,17 @@ pub struct Opciones {
     pub sin_limites: bool,
     /// Ventana de usar y tirar: no lee ni guarda la sesión.
     pub temporal: bool,
+    /// Ventana privada: además de temporal, con sus propias cookies y datos, que se borran al cerrarla.
+    pub privada: bool,
     /// En lugar del ajuste guardado.
     pub gpu: Option<bool>,
     pub urls: Vec<String>,
 }
 
 impl Opciones {
-    /// majin [--datos CARPETA] [--sin-limites] [--temporal] [--con-gpu | --sin-gpu] [URL...]
+    /// majin [--datos CARPETA] [--sin-limites] [--temporal | --privada] [--con-gpu | --sin-gpu] [URL...]
     pub fn leer() -> Self {
-        let mut o = Opciones { datos: crate::sistema::carpeta_datos().unwrap_or_else(|| "datos".into()), sin_limites: false, temporal: false, gpu: None, urls: vec![] };
+        let mut o = Opciones { datos: crate::sistema::carpeta_datos().unwrap_or_else(|| "datos".into()), sin_limites: false, temporal: false, privada: false, gpu: None, urls: vec![] };
         let mut args = env::args().skip(1);
         while let Some(a) = args.next() {
             match a.as_str() {
@@ -303,6 +305,7 @@ impl Opciones {
                 }
                 "--sin-limites" => o.sin_limites = true,
                 "--temporal" => o.temporal = true,
+                "--privada" => (o.temporal, o.privada) = (true, true),
                 "--con-gpu" => o.gpu = Some(true),
                 "--sin-gpu" => o.gpu = Some(false),
                 u if u.starts_with("http://") || u.starts_with("https://") => o.urls.push(a),

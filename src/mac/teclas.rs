@@ -100,6 +100,8 @@ enum Orden {
 const ORDENES: &[(&str, &str, Orden)] = &[
     ("Nueva pestaña", "t", Orden::Atajo(Atajo::Nueva)),
     ("Nueva ventana", "n", Orden::Atajo(Atajo::Ventana)),
+    ("Nueva ventana privada", "N", Orden::Atajo(Atajo::Privada)),
+    ("Historial", "y", Orden::Atajo(Atajo::Historial)),
     ("Reabrir pestaña cerrada", "T", Orden::Atajo(Atajo::Reabrir)),
     ("Abrir dirección", "l", Orden::Atajo(Atajo::Direccion)),
     ("Cerrar pestaña", "w", Orden::Atajo(Atajo::Cerrar)),

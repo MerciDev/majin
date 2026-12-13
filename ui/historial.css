@@ -1,0 +1,25 @@
+/* Historial: una lista por días, como el monitor, de ancho completo. */
+#pagina.monitor .busca-historial { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 12px; margin-bottom: 6px; border-radius: 10px; background: var(--velo); box-shadow: var(--canto); }
+.busca-historial:focus-within { box-shadow: inset 0 0 0 1px var(--acento) !important; }
+.busca-historial svg { opacity: .6; }
+.busca-historial input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; color: inherit; font: inherit; }
+.borrar-historial { position: relative; }
+#pagina .borrar-historial > .elegir { gap: 8px; padding: 0 14px 0 11px; }
+.borrar-desde { position: absolute; right: 0; top: calc(100% + 6px); z-index: 2; display: grid; min-width: 220px; padding: 5px; border-radius: 12px; background: var(--menu, rgb(20 21 26)); box-shadow: var(--canto), 0 12px 30px -12px #000a; animation: entrar var(--ritmo) var(--curva); }
+.borrar-desde[hidden] { display: none; }
+#pagina .borrar-desde button { height: 34px; padding: 0 12px; border-radius: 8px; text-align: left; justify-content: flex-start; }
+#pagina .borrar-desde button:last-child { color: #ff8a8d; }
+.visita { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 8px 0 14px; }
+.visita + .visita { border-top: 1px solid rgb(from var(--tinta) r g b / .06); }
+.visita time { flex: none; width: 42px; font-size: 12px; opacity: .55; font-variant-numeric: tabular-nums; }
+#pagina .visita .ir { display: flex; flex: 1; min-width: 0; align-items: center; gap: 12px; height: 46px; padding: 0; text-align: left; background: none; }
+.visita .ir > span { flex: 1; min-width: 0; line-height: 1.4; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.visita .ir small { display: block; font-size: 11px; opacity: .55; overflow: hidden; text-overflow: ellipsis; }
+#pagina .visita .ir:hover > span { color: var(--acento); }
+.visita .ir > :is(img, i) { flex: none; width: 16px; height: 16px; border-radius: 4px; }
+.visita .ir > i { display: grid; place-items: center; font: 600 10px/1 inherit; font-style: normal; background: var(--velo-alto); }
+.visita .botones { display: flex; opacity: 0; }
+.visita:is(:hover, :focus-within) .botones { opacity: 1; }
+#pagina .visita .botones button { width: 28px; height: 28px; }
+.lista-historial .vacio { padding: 40px; text-align: center; opacity: .6; }
+#pagina .mas-historial { display: flex; margin: 18px auto 0; padding: 0 18px; }

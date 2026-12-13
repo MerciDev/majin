@@ -183,6 +183,49 @@ impl App {
         self.historial.escribir(&self.datos);
     }
 
+    /// Para la página de historial: las más recientes primero, las `n` primeras que encajan con lo buscado.
+    pub fn ver_historial(&mut self, texto: &str, n: usize) {
+        self.guardar_historial();
+        let palabras: Vec<String> = plano(texto).split_whitespace().map(Into::into).collect();
+        let mut l: Vec<&Visita> = self.historial.visitas.iter().filter(|v| palabras.is_empty() || encaje(&palabras, &v.url, &v.titulo).is_some()).collect();
+        l.sort_by_key(|v| std::cmp::Reverse(v.ultima));
+        let mas = l.len() > n;
+        l.truncate(n);
+        let mut iconos = Map::new();
+        for s in l.iter().filter_map(|v| sitio(&v.url)) {
+            if let Some(i) = self.historial.iconos.get(&s) {
+                iconos.insert(s, i.clone());
+            }
+        }
+        let filas: Vec<Value> = l.iter().map(|v| json!({"url": v.url, "titulo": v.titulo, "ultima": v.ultima, "sitio": sitio(&v.url)})).collect();
+        if let Some(b) = &self.barra {
+            let _ = b.evaluate_script(&format!("window.historialLlega && historialLlega({})", json!({"filas": filas, "iconos": iconos, "mas": mas})));
+        }
+    }
+
+    /// Borra una página, un sitio entero o lo visitado desde hace `segundos` (0, todo).
+    pub fn borrar_historial(&mut self, m: &Value) {
+        self.historial_al_dia();
+        let h = &mut self.historial;
+        match m["como"].as_str().unwrap_or("") {
+            "url" => h.visitas.retain(|v| Some(v.url.as_str()) != m["url"].as_str()),
+            "sitio" => h.visitas.retain(|v| sitio(&v.url).as_deref() != m["sitio"].as_str()),
+            "desde" => match m["segundos"].as_u64() {
+                Some(0) => h.visitas.clear(),
+                Some(s) => {
+                    let desde = ahora().saturating_sub(s);
+                    h.visitas.retain(|v| v.ultima < desde);
+                }
+                None => return,
+            },
+            _ => return,
+        }
+        h.actual = (0, String::new());
+        h.podar();
+        h.escribir(&self.datos);
+        self.ver_historial(m["busca"].as_str().unwrap_or(""), m["n"].as_u64().unwrap_or(300) as usize);
+    }
+
     /// Pestañas abiertas y páginas visitadas que encajan con lo escrito, de mejor a peor.
     pub fn sugerir(&self, texto: &str, n: u64) {
         let palabras: Vec<String> = plano(texto).split_whitespace().map(Into::into).collect();

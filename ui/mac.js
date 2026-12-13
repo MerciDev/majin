@@ -8,6 +8,10 @@
   const tecla = t => t === 'F11' ? '⌃ ⌘ F' : /Tab/.test(t) ? t.replace('Ctrl', '⌃').replace('Mayús', '⇧') : t.replace('Ctrl', '⌘').replace('Mayús', '⇧');
   for (const k of principal.querySelectorAll('kbd')) k.textContent = tecla(k.textContent).replace('⇧+Q', 'Q').replaceAll('+', ' ');
   principal.querySelector('[data-orden=salir] kbd').textContent = '⌘ Q';
+  // Como en Safari.
+  principal.querySelector('[data-orden=ventana] kbd').textContent = '⌘ N';
+  principal.querySelector('[data-orden=privada] kbd').textContent = '⌘ ⇧ N';
+  principal.querySelector('[data-orden=historial] kbd').textContent = '⌘ Y';
   principal.querySelector('[data-orden=tareas]').remove();
   const quitar = (l, f) => { const i = l.findIndex(f); if (i >= 0) l.splice(i, 1); };
   quitar(SECCIONES, s => s[0] === 'Extensiones');

@@ -51,6 +51,8 @@ thread_local! {
     static DESPIERTAS: RefCell<Vec<Weak<WKWebView>>> = const { RefCell::new(vec![]) };
     static VELA: RefCell<Option<Retained<ProtocolObject<dyn NSObjectProtocol>>>> = const { RefCell::new(None) };
     static CRISTAL: RefCell<Option<Retained<NSVisualEffectView>>> = const { RefCell::new(None) };
+    /// Ventana privada: un almacén en memoria, el mismo para todas sus pestañas.
+    static PRIVADO: RefCell<Option<Retained<WKWebsiteDataStore>>> = const { RefCell::new(None) };
 }
 
 /// Almacén de cookies y datos; el de siempre, si no se ha pedido otra carpeta.
@@ -60,7 +62,15 @@ fn hilo() -> MainThreadMarker {
     MainThreadMarker::new().expect("hilo principal")
 }
 
+/// Desde aquí, las webs de esta ventana no guardan nada en el disco.
+pub fn ventana_privada() {
+    PRIVADO.with_borrow_mut(|p| *p = Some(unsafe { WKWebsiteDataStore::nonPersistentDataStore(hilo()) }));
+}
+
 fn almacen() -> Retained<WKWebsiteDataStore> {
+    if let Some(p) = PRIVADO.with_borrow(|p| p.clone()) {
+        return p;
+    }
     unsafe {
         match ALMACEN.get().copied().flatten() {
             Some(id) => WKWebsiteDataStore::dataStoreForIdentifier(&NSUUID::from_bytes(id), hilo()),

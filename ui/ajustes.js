@@ -351,13 +351,15 @@ function pintarAjustes(e, antes) {
   if (otra && hoja) {
     soltarRecortes();
     cerrarMonitor();
+    cerrarHistorial();
     $('contenido').replaceChildren();
     refrescos = [];
   }
   hoja = cual;
   $('pagina').hidden = !cual;
-  $('pagina').classList.toggle('monitor', cual === 'majin:procesos');
+  $('pagina').classList.toggle('monitor', cual === 'majin:procesos' || cual === 'majin:historial');
   if (otra && cual === 'majin:procesos') abrirMonitor();
+  else if (otra && cual === 'majin:historial') abrirHistorial();
   else if (otra && cual) {
     if (!$('secciones').children.length)
       $('secciones').append(...SECCIONES.map(([t, d], i) => { const b = el('button', {}, dibujo(d), t); b.onclick = () => abrirSeccion(i); return b; }));

@@ -45,10 +45,10 @@ pub fn sitios(datos: &Path) -> Vec<String> {
 }
 
 impl App {
-    /// Abre otra ventana con un espacio temporal.
-    pub fn nueva_ventana(&self) {
+    /// Abre otra ventana con un espacio temporal; la privada, además, con datos de las webs aparte.
+    pub fn nueva_ventana(&self, privada: bool) {
         let (Ok(exe), Ok(datos)) = (std::env::current_exe(), std::path::absolute(&self.datos)) else { return };
-        let _ = std::process::Command::new(exe).arg("--datos").arg(datos).arg("--temporal").spawn();
+        let _ = std::process::Command::new(exe).arg("--datos").arg(datos).arg(if privada { "--privada" } else { "--temporal" }).spawn();
     }
 
     /// Para que la ventana de la sesión no borre las cookies de las webs de esta.
