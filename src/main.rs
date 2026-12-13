@@ -784,10 +784,15 @@ impl App {
         if bloqueo::permitido(&sitio, &self.cfg.sin_bloqueo) {
             self.cfg.sin_bloqueo.retain(|s| !bloqueo::permitido(&sitio, std::slice::from_ref(s)));
         } else {
-            self.cfg.sin_bloqueo.push(sitio);
+            self.cfg.sin_bloqueo.push(sitio.clone());
         }
         self.cfg.guardar(&self.datos);
         self.instalar_bloqueo();
+        // YouTube quita sus anuncios desde la propia página: se le dice y se recarga para que valga ya.
+        let si = bloqueo::permitido(&sitio, &self.cfg.sin_bloqueo);
+        if let Some(v) = self.pos(self.activa).filter(|i| self.pestanas[*i].url.contains("youtube")).and_then(|i| self.pestanas[i].vista.as_ref()) {
+            let _ = v.evaluate_script(&format!("if (/(^|\\.)youtube(-nocookie)?\\.com$/.test(location.hostname)) {{ try {{ localStorage.setItem('majin-anuncios', '{}'); }} catch {{}} location.reload(); }}", if si { 1 } else { 0 }));
+        }
     }
 
     fn pos(&self, id: u32) -> Option<usize> {

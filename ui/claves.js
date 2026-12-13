@@ -229,7 +229,7 @@ function pintarClaves(ya) {
   if (!caja.pin) conMaestra = false;
   pintarHoja();
   pintarLlavero();
-  pintarPanel();
+  pintarPanelClaves();
 }
 
 window.claves = m => {
@@ -241,7 +241,7 @@ window.claves = m => {
   } else if (m.que === 'lista') {
     [cuentas, aqui, accesos] = [m.lista, m.aqui, m.accesos];
     // Sin deshacer lo que se esté editando.
-    if (editando === null) { pintarHoja(); pintarPanel(); }
+    if (editando === null) { pintarHoja(); pintarPanelClaves(); }
     if (!creando) pintarLlavero();
   } else if (m.que === 'generada' || m.que === 'vista') {
     const c = pidiendo;
@@ -254,7 +254,7 @@ window.claves = m => {
   } else if (m.que === 'panel') {
     [origenPanel, editando, buscaPanel] = [m.origen || '', null, ''];
     if (!panelClaves.matches(':popover-open')) panelClaves.showPopover();
-    pintarPanel(true);
+    pintarPanelClaves(true);
   } else if (m.que === 'fuera') llavero.hidePopover();
   else if (m.que === 'bw') formaBw?.contesta(m);
   else if (m.que === 'cerrada') {
@@ -291,10 +291,10 @@ function filaPanel(c) {
   return el('div', { className: 'fila-panel' }, b,
     botonIcono('', 'Copiar usuario', PERSONA, x => { clave('copiar', { uid: c.uid, campo: 'usuario' }); hecho(x, PERSONA); }),
     botonIcono('', 'Copiar contraseña', COPIAR, x => { clave('copiar', { uid: c.uid, campo: 'clave' }); hecho(x, COPIAR); }),
-    botonIcono('', 'Editar', D.lapiz, () => { editando = c.uid; pintarPanel(true); panelClaves.querySelector('input')?.focus(); }));
+    botonIcono('', 'Editar', D.lapiz, () => { editando = c.uid; pintarPanelClaves(true); panelClaves.querySelector('input')?.focus(); }));
 }
 
-function pintarPanel(ya) {
+function pintarPanelClaves(ya) {
   if (!panelClaves.matches(':popover-open')) return;
   // Mientras se edita una cuenta, no se rehace.
   if (!ya && editando !== null) return;
@@ -306,7 +306,7 @@ function pintarPanel(ya) {
   else {
     titulo.append(botonIcono('', 'Bloquear', CERROJO, () => clave('cerrar')));
     const busca = entrada('Buscar', { value: buscaPanel }), lista = el('div', { className: 'lista-cuentas' });
-    const mas = botonIcono('nueva-cuenta', sitio ? 'Añadir para ' + sitio : 'Añadir', D.mas, () => { editando = ''; pintarPanel(true); panelClaves.querySelector('.editor-cuenta input')?.focus(); });
+    const mas = botonIcono('nueva-cuenta', sitio ? 'Añadir para ' + sitio : 'Añadir', D.mas, () => { editando = ''; pintarPanelClaves(true); panelClaves.querySelector('.editor-cuenta input')?.focus(); });
     const ver = () => {
       const t = buscaPanel.trim().toLowerCase();
       const fuente = t ? cuentas.filter(c => [c.nombre, c.usuario, ...c.webs].join(' ').toLowerCase().includes(t)) : aqui || [];
