@@ -84,7 +84,7 @@ function textoCombo(t) {
   const m = MAC ? [['ctrl', '⌃'], ['alt', '⌥'], ['shift', '⇧'], ['meta', '⌘']] : [['ctrl', 'Ctrl'], ['alt', 'Alt'], ['shift', 'Mayús'], ['meta', 'Win']];
   return [...m.filter(([n]) => p.includes(n)).map(([, s]) => s), k].join(' ');
 }
-const OCUPADOS = ['KeyT', 'KeyW', 'KeyL', 'KeyB', 'Comma', 'KeyJ', 'KeyP', 'KeyF', 'KeyQ', 'KeyN', 'KeyC', 'KeyV', 'KeyX', 'KeyA', 'KeyZ', 'KeyY', 'KeyR', 'KeyH', 'KeyM', 'KeyS', 'Digit0', 'Minus', 'Equal']
+const OCUPADOS = ['KeyD', 'KeyO', 'KeyT', 'KeyW', 'KeyL', 'KeyB', 'Comma', 'KeyJ', 'KeyP', 'KeyF', 'KeyQ', 'KeyN', 'KeyC', 'KeyV', 'KeyX', 'KeyA', 'KeyZ', 'KeyY', 'KeyR', 'KeyH', 'KeyM', 'KeyS', 'Digit0', 'Minus', 'Equal']
   .flatMap(k => [k, 'shift+' + k]).map(k => (MAC ? 'meta+' : 'ctrl+') + k);
 function comboDe(e) {
   if (!/^(Key[A-Z]|Digit\d|F\d\d?|Comma|Period|Minus|Equal|Slash|Semicolon|Quote|Bracket(Left|Right)|Backslash|Backquote|Space)$/.test(e.code)) return null;

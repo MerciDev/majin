@@ -102,6 +102,8 @@ const ORDENES: &[(&str, &str, Orden)] = &[
     ("Nueva ventana", "n", Orden::Atajo(Atajo::Ventana)),
     ("Nueva ventana privada", "N", Orden::Atajo(Atajo::Privada)),
     ("Historial", "y", Orden::Atajo(Atajo::Historial)),
+    ("Añadir a marcadores", "d", Orden::Atajo(Atajo::Marcar)),
+    ("Marcadores", "O", Orden::Atajo(Atajo::Marcadores)),
     ("Reabrir pestaña cerrada", "T", Orden::Atajo(Atajo::Reabrir)),
     ("Abrir dirección", "l", Orden::Atajo(Atajo::Direccion)),
     ("Cerrar pestaña", "w", Orden::Atajo(Atajo::Cerrar)),

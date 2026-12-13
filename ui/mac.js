@@ -12,6 +12,7 @@
   principal.querySelector('[data-orden=ventana] kbd').textContent = '⌘ N';
   principal.querySelector('[data-orden=privada] kbd').textContent = '⌘ ⇧ N';
   principal.querySelector('[data-orden=historial] kbd').textContent = '⌘ Y';
+  principal.querySelector('[data-orden=marcadores] kbd').textContent = '⌘ ⇧ O';
   principal.querySelector('[data-orden=tareas]').remove();
   const quitar = (l, f) => { const i = l.findIndex(f); if (i >= 0) l.splice(i, 1); };
   quitar(SECCIONES, s => s[0] === 'Extensiones');

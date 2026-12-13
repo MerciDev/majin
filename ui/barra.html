@@ -183,6 +183,9 @@ footer span { line-height: 28px; white-space: nowrap; }
 /*GOTERO_CSS*/
 /*VPN_CSS*/
 /*MUSICA_CSS*/
+#marcar[hidden] { display: none; }
+#marcar[aria-pressed=true] { color: var(--acento); opacity: 1; }
+#marcar[aria-pressed=true] path { fill: currentColor; }
 #privada-marca { flex: none; display: grid; place-items: center; width: 26px; height: 26px; margin-left: 2px; border-radius: 8px; color: #c9a7ff; background: color-mix(in srgb, #c9a7ff 16%, transparent); }
 #privada-marca[hidden] { display: none; }
 .pdf-barra[hidden] { display: none; }
@@ -195,6 +198,7 @@ footer span { line-height: 28px; white-space: nowrap; }
 /*CLAVES_CSS*/
 /*PROCESOS_CSS*/
 /*HISTORIAL_CSS*/
+/*MARCADORES_CSS*/
 /*SISTEMA_CSS*/
 html::before { content: ""; position: fixed; inset: 0; z-index: -1; background: var(--fondo, var(--tinte)); }
 </style>
@@ -241,6 +245,7 @@ html::before { content: ""; position: fixed; inset: 0; z-index: -1; background: 
   <button id="musica-barra" aria-label="Música" data-globo="Música" hidden></button>
   <button id="vpn-barra" aria-label="VPN" data-globo="VPN" hidden></button>
   <button id="gotero-barra" aria-label="Cuentagotas" data-globo="Cuentagotas" hidden></button>
+  <button id="marcar" aria-label="Añadir a marcadores" data-globo="Añadir a marcadores" hidden><svg viewBox="0 0 24 24"><path d="M7 4h10v16l-5-4-5 4z"/></svg></button>
   <button id="claves-barra" aria-label="Contraseñas" data-globo="Contraseñas"><svg viewBox="0 0 24 24"><path d="M8 11a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM11 12l9-9M16 7l3 3"/></svg></button>
   <button aria-label="Extensiones" id="abrir-sitio" popovertarget="sitio"><svg viewBox="0 0 24 24"><path d="M4 8h8M16 8h4M4 16h4M12 16h8M14 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM10 14a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg></button>
 </div>
@@ -459,7 +464,7 @@ function fila(id) {
 function inicial(f, p) {
   const i = f.firstChild;
   if (!p || i.localName !== 'i') return;
-  const propia = p.url === 'majin:procesos' ? PARTES.nucleo[1] : p.url === 'majin:historial' ? 'M4 12a8 8 0 1 0 2.5-5.8M4 3v5h5M12 8v4l3 2' : p.url === 'majin:ajustes' ? 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4' : /^(http:\/\/majinpdf\.localhost|majinpdf:)/.test(p.url || '') ? 'M6 3h8l4 4v14H6zM14 3v4h4M9 13h6M9 17h4' : !p.url && 'M12 5v14M5 12h14';
+  const propia = p.url === 'majin:procesos' ? PARTES.nucleo[1] : p.url === 'majin:historial' ? 'M4 12a8 8 0 1 0 2.5-5.8M4 3v5h5M12 8v4l3 2' : p.url === 'majin:marcadores' ? 'M7 4h10v16l-5-4-5 4z' : p.url === 'majin:ajustes' ? 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4' : /^(http:\/\/majinpdf\.localhost|majinpdf:)/.test(p.url || '') ? 'M6 3h8l4 4v14H6zM14 3v4h4M9 13h6M9 17h4' : !p.url && 'M12 5v14M5 12h14';
   const marca = propia || (f.dataset.sitio || p.titulo || '?')[0].toUpperCase();
   if (i.dataset.marca === marca) return;
   i.dataset.marca = marca;
@@ -546,6 +551,9 @@ function pintar(e) {
       urlActiva = p.url;
       $('copiar').disabled = !/^(https?|file):/.test(p.url);
       for (const b of document.querySelectorAll('.pdf-barra')) b.hidden = !p.pdf;
+      $('marcar').hidden = !/^(https?|file):/.test(p.url);
+      $('marcar').ariaPressed = !!e.marcada;
+      $('marcar').ariaLabel = $('marcar').dataset.globo = e.marcada ? 'Quitar de marcadores' : 'Añadir a marcadores';
       $('bloqueo').hidden = p.bloqueo === null;
       $('oscuro').hidden = p.oscura === null;
       $('oscuro').ariaPressed = !!p.oscura;
@@ -594,11 +602,13 @@ function pintar(e) {
 /*CLAVES_JS*/
 /*PROCESOS_JS*/
 /*HISTORIAL_JS*/
+/*MARCADORES_JS*/
 /*DESCARGAS_JS*/
 /*GOTERO_JS*/
 /*VPN_JS*/
 $('pdf-imprimir').onclick = () => enviar('imprimir');
 $('pdf-editar').onclick = () => enviar('pdf_editar');
+$('marcar').onclick = () => enviar('marcadores', { que: 'alternar' });
 /*MUSICA_JS*/
 /*VERSION_JS*/
 /*GLOBO_JS*/

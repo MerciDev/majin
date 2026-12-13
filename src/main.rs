@@ -23,6 +23,7 @@ mod gotero;
 mod extensiones;
 mod historial;
 mod llavero;
+mod marcadores;
 mod medios;
 #[cfg_attr(windows, path = "win/motor.rs")]
 #[cfg_attr(target_os = "macos", path = "mac/motor.rs")]
@@ -73,6 +74,7 @@ const CABECERA: f64 = 48.0;
 const AJUSTES: &str = "majin:ajustes";
 const PROCESOS: &str = "majin:procesos";
 const HISTORIAL: &str = "majin:historial";
+const MARCADORES: &str = "majin:marcadores";
 
 /// Título de una página propia, de las que pinta la barra.
 pub fn interna(url: &str) -> Option<&'static str> {
@@ -80,6 +82,7 @@ pub fn interna(url: &str) -> Option<&'static str> {
         AJUSTES => Some("Ajustes"),
         PROCESOS => Some("Procesos"),
         HISTORIAL => Some("Historial"),
+        MARCADORES => Some("Marcadores"),
         _ => None,
     }
 }
@@ -184,6 +187,8 @@ pub enum Atajo {
     Ventana,
     Privada,
     Historial,
+    Marcar,
+    Marcadores,
     Pagina(&'static str),
     Rotar(bool),
     Cuentagotas,
@@ -304,6 +309,7 @@ struct App {
     espacio_fijo: u32,
     carpetas: Vec<espacios::Carpeta>,
     historial: historial::Historial,
+    marcadores: marcadores::Marcadores,
     extensiones: Vec<extensiones::Extension>,
     /// Extensiones tal como las ve la barra, y la instalación en curso.
     fichas: Vec<Value>,
@@ -529,6 +535,8 @@ impl App {
             .replace("/*PROCESOS_JS*/", include_str!("../ui/procesos.js"))
             .replace("/*HISTORIAL_CSS*/", include_str!("../ui/historial.css"))
             .replace("/*HISTORIAL_JS*/", include_str!("../ui/historial.js"))
+            .replace("/*MARCADORES_CSS*/", include_str!("../ui/marcadores.css"))
+            .replace("/*MARCADORES_JS*/", include_str!("../ui/marcadores.js"))
             .replace("/*CLAVES_JS*/", include_str!("../ui/claves.js"))
             .replace("/*RUTA_JS*/", include_str!("../ui/ruta.js"))
             .replace("/*GLOBO_JS*/", include_str!("../ui/globo.js"))
@@ -1349,7 +1357,7 @@ impl App {
             "ancho": self.cfg.lado(), "visible": self.asomada || self.barra_fija(),
             "derecha": self.cfg.derecha, "ocultar": self.cfg.ocultar, "arriba": self.cfg.arriba,
             "pantallas": self.pantallas, "pantalla": self.cfg.pantalla,
-            "privada": self.privada, "version": self.version(), "cfg": self.cfg.vista(), "inicial": self.inicial, "ritmo": self.cfg.animacion_ms, "rechazar": self.cfg.rechazar, "limpiar": self.cfg.limpiar,
+            "privada": self.privada, "marcada": self.pos(self.activa).is_some_and(|i| self.marcadores.tiene(&self.pestanas[i].url)), "version": self.version(), "cfg": self.cfg.vista(), "inicial": self.inicial, "ritmo": self.cfg.animacion_ms, "rechazar": self.cfg.rechazar, "limpiar": self.cfg.limpiar,
         }).to_string();
         if estado != self.enviado
             && let Some(b) = &self.barra
@@ -1451,6 +1459,8 @@ impl App {
                 _ => self.abrir_interna(HISTORIAL),
             },
             "privada" => self.nueva_ventana(true),
+            "marcadores" if m["que"].is_string() => self.orden_marcadores(&m),
+            "marcadores" => self.abrir_interna(MARCADORES),
             "liberar" => {
                 for (_, id) in self.dormibles() {
                     self.dormir(id);
@@ -1564,6 +1574,8 @@ impl App {
             Atajo::Ventana => self.nueva_ventana(false),
             Atajo::Privada => self.nueva_ventana(true),
             Atajo::Historial => self.abrir_interna(HISTORIAL),
+            Atajo::Marcar => self.alternar_marcador(),
+            Atajo::Marcadores => self.abrir_interna(MARCADORES),
             Atajo::Claves => _ = self.mostrar_claves(self.activa, None, None),
             Atajo::Barra => {
                 self.asomada = false;
@@ -1793,6 +1805,7 @@ fn main() {
         espacio_fijo: 1,
         carpetas: vec![],
         historial: historial::Historial::leer(&op.datos),
+        marcadores: marcadores::Marcadores::leer(&op.datos),
         extensiones: vec![],
         fichas: vec![],
         instalando: Value::Null,

@@ -1,0 +1,21 @@
+/* Marcadores: como el historial, con carpetas y arrastrar. */
+.lista-marcadores .vacio { padding: 40px; text-align: center; opacity: .6; }
+.lista-marcadores h2 { display: flex; align-items: center; gap: 8px; min-height: 30px; border-radius: 8px; }
+.lista-marcadores h2 svg { width: 15px; height: 15px; color: var(--acento); }
+.lista-marcadores h2 small { padding: 1px 7px; border-radius: 99px; font-size: 11px; background: var(--velo); }
+#pagina .lista-marcadores h2 .renombrar { width: 26px; height: 26px; margin-left: auto; opacity: 0; }
+.lista-marcadores h2:hover .renombrar, .lista-marcadores h2 .renombrar:focus-visible { opacity: .7; }
+.lista-marcadores h2.encima { box-shadow: inset 0 0 0 1px var(--acento); }
+.marcador[draggable=true] { cursor: grab; }
+.marcador.arrastrando { opacity: .4; }
+.marcador.encima { box-shadow: inset 0 2px 0 var(--acento); }
+.editor-marcador { display: grid; gap: 8px; padding: 12px 14px; }
+.editor-marcador + .visita, .visita + .editor-marcador { border-top: 1px solid rgb(from var(--tinta) r g b / .06); }
+.editor-marcador input, .renombrar-carpeta input { height: 34px; padding: 0 10px; border: 0; border-radius: 9px; outline: 0; color: inherit; font: inherit; background: var(--velo); box-shadow: var(--canto); }
+.editor-marcador input:focus, .renombrar-carpeta input:focus { box-shadow: inset 0 0 0 1px var(--acento); }
+.editor-marcador input.mal { box-shadow: inset 0 0 0 1px #e5484d; }
+.editor-marcador > div { display: flex; justify-content: flex-end; gap: 8px; }
+#pagina .editor-marcador button { height: 32px; padding: 0 14px; border-radius: 9px; background: var(--velo); }
+#pagina .editor-marcador .si { color: #14151a; background: var(--acento); }
+.renombrar-carpeta { flex: 1; }
+.renombrar-carpeta input { width: 100%; font-weight: 600; }

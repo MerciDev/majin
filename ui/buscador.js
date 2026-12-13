@@ -51,6 +51,8 @@ function sugerencias(n, lista, busca) {
         enviar('activar', { id: s.id });
         if (v) enviar('eliminar', { id: v.id });
       }, el('em', {}, 'Ir a la pestaña', trazo(D.mover)));
+    } else if (s.marcador) {
+      hacer(icono, partes, () => irA(s.url), el('em', {}, trazo('M7 4h10v16l-5-4-5 4z')));
     } else {
       hacer(icono, partes, () => irA(s.url), botonIcono('', 'Quitar del historial', P.cerrar[1], () => { enviar('olvidar_visita', { url: s.url }); sugerir(); consulta.focus(); }));
       filas.at(-1).querySelector('button').addEventListener('click', e => e.stopPropagation());

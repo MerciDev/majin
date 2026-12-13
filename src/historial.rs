@@ -226,6 +226,10 @@ impl App {
         self.ver_historial(m["busca"].as_str().unwrap_or(""), m["n"].as_u64().unwrap_or(300) as usize);
     }
 
+    pub fn icono_sitio(&self, s: &str) -> Option<Value> {
+        self.historial.iconos.get(s).cloned()
+    }
+
     /// Pestañas abiertas y páginas visitadas que encajan con lo escrito, de mejor a peor.
     pub fn sugerir(&self, texto: &str, n: u64) {
         let palabras: Vec<String> = plano(texto).split_whitespace().map(Into::into).collect();
@@ -240,6 +244,12 @@ impl App {
             }
         }
         let abierta = self.pos(self.activa).map(|i| clave(&self.pestanas[i].url)).unwrap_or_default();
+        // Los marcadores cuentan como muy visitados.
+        for m in self.marcadores.lista.iter().filter(|m| m.url != abierta) {
+            if let Some(e) = encaje(&palabras, &m.url, &m.titulo).filter(|_| !lista.iter().any(|l| l.1 == m.url)) {
+                lista.push((e + 4.0, m.url.clone(), json!({"url": m.url, "titulo": m.titulo, "marcador": true})));
+            }
+        }
         for v in self.historial.visitas.iter().filter(|v| v.url != abierta) {
             if let Some(e) = encaje(&palabras, &v.url, &v.titulo).filter(|_| !lista.iter().any(|l| l.1 == v.url)) {
                 lista.push((e + uso(v), v.url.clone(), json!({"url": v.url, "titulo": v.titulo})));
