@@ -67,6 +67,26 @@ const SECCIONES = [
     ],
     'Pestañas fijadas': [['op', 'cierre_fijadas', 'Al cerrar', { opciones: { restablecer: 'Descargar y restablecer', descargar: 'Solo descargar', cerrar: 'Eliminar' } }]],
   }],
+  ['Descargas', 'M12 4v11M7 10l5 5 5-5M5 19h14', {
+    'Ubicación': [
+      ['carpeta', 'bajadas_carpeta', 'Carpeta'],
+      ['si', 'bajadas_preguntar', 'Preguntar dónde guardar cada archivo'],
+      ['si', 'bajadas_tipos', 'Una carpeta por tipo de archivo'],
+    ],
+    'Al descargar': [
+      ['si', 'bajadas_asomar', 'Mostrar la lista al empezar'],
+      ['si', 'bajadas_abrir', 'Abrir al terminar'],
+      ['op', 'bajadas_simultaneas', 'Descargas a la vez', { opciones: { 0: 'Sin límite', 1: '1', 2: '2', 3: '3', 4: '4', 5: '5' } }],
+    ],
+    'Lista de descargas': [
+      ['si', 'bajadas_url', 'Guardar la dirección de descarga'],
+      ['si', 'bajadas_pagina', 'Guardar la página de origen'],
+      ['op', 'bajadas_dias', 'Conservar', { opciones: { 0: 'Siempre', 1: '1 día', 7: '7 días', 30: '30 días', 90: '90 días', 365: '1 año' } }],
+      ['op', 'bajadas_max', 'Máximo guardadas', { opciones: { 50: '50', 200: '200', 1000: '1.000', 5000: '5.000' } }],
+      ['si', 'bajadas_salir', 'Borrar al cerrar'],
+      ['ver_bajadas', '', 'Todas las descargas'],
+    ],
+  }],
   ['Buscar', 'M11 5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM15.5 15.5L20 20', {
     'Buscador predeterminado': [['op', 'buscador', 'Buscador', { opciones: BUSCADORES }], ['txt', 'buscador', 'Dirección de búsqueda']],
   }],
@@ -205,10 +225,22 @@ const CONTROLES = {
       const o = el('button', { role: 'menuitemradio' }, n, dibujo('M5 12l5 5 9-10'));
       o.onclick = () => { poner({ [clave]: v }); m.hidePopover(); };
       m.append(o);
-      alCambiar(c => { o.ariaChecked = c[clave] === v; });
+      alCambiar(c => { o.ariaChecked = String(c[clave]) === v; });
     }
     alCambiar(c => { t.textContent = opciones[c[clave]] || 'Personalizado'; });
     return el('div', {}, b, m);
+  },
+  carpeta(clave) {
+    const t = el('span', { className: 'ruta-carpeta' }), defecto = el('button', { className: 'caja elegir' }, 'Predeterminada'), cambiar = el('button', { className: 'caja elegir' }, 'Cambiar');
+    defecto.onclick = () => enviar('bajada', { que: 'carpeta_defecto' });
+    cambiar.onclick = () => enviar('bajada', { que: 'carpeta_elegir' });
+    alCambiar(c => { t.textContent = c[clave] || 'Descargas'; t.dataset.globo = c[clave]; defecto.hidden = !c[clave]; });
+    return el('span', { className: 'controles-carpeta' }, t, defecto, cambiar);
+  },
+  ver_bajadas() {
+    const b = el('button', { className: 'caja elegir' }, 'Ver');
+    b.onclick = () => enviar('bajada', { que: 'todas' });
+    return b;
   },
   txt(clave, nombre) {
     const i = el('input', { spellcheck: false, ariaLabel: nombre }), caja = el('label', { className: 'caja' }, i);
@@ -352,15 +384,17 @@ function pintarAjustes(e, antes) {
     soltarRecortes();
     cerrarMonitor();
     cerrarHistorial();
+    cerrarPaginaDescargas();
     cerrarMarcadores();
     $('contenido').replaceChildren();
     refrescos = [];
   }
   hoja = cual;
   $('pagina').hidden = !cual;
-  $('pagina').classList.toggle('monitor', ['majin:procesos', 'majin:historial', 'majin:marcadores'].includes(cual));
+  $('pagina').classList.toggle('monitor', ['majin:procesos', 'majin:historial', 'majin:marcadores', 'majin:descargas'].includes(cual));
   if (otra && cual === 'majin:procesos') abrirMonitor();
   else if (otra && cual === 'majin:historial') abrirHistorial();
+  else if (otra && cual === 'majin:descargas') abrirPaginaDescargas();
   else if (otra && cual === 'majin:marcadores') abrirMarcadores();
   else if (otra && cual) {
     if (!$('secciones').children.length)

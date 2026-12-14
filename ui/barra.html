@@ -198,6 +198,7 @@ footer span { line-height: 28px; white-space: nowrap; }
 /*CLAVES_CSS*/
 /*PROCESOS_CSS*/
 /*HISTORIAL_CSS*/
+/*DESCARGAS_PAGINA_CSS*/
 /*MARCADORES_CSS*/
 /*SISTEMA_CSS*/
 html::before { content: ""; position: fixed; inset: 0; z-index: -1; background: var(--fondo, var(--tinte)); }
@@ -227,7 +228,7 @@ html::before { content: ""; position: fixed; inset: 0; z-index: -1; background: 
 <div id="gotero" class="flotante" popover></div>
 <div id="vpn" class="flotante" role="menu" popover></div>
 <div id="novedades" class="flotante" role="dialog" aria-label="Actualización" popover></div>
-<div id="bajadas" class="flotante" popover><h3>Descargas<button id="limpiar-bajadas" hidden>Limpiar</button></h3><div id="lista-bajadas"><p>Sin descargas</p></div></div>
+<div id="bajadas" class="flotante" popover><h3>Descargas<span class="acciones-bajadas"><button id="limpiar-bajadas" hidden>Limpiar</button><button id="pack-pagina" title="Descargar enlaces de esta página">Enlaces</button><button id="todas-bajadas">Ver todas</button></span></h3><div id="lista-bajadas"><p>Sin descargas</p></div></div>
 <div id="panel">
 <header>
   <nav>
@@ -464,7 +465,7 @@ function fila(id) {
 function inicial(f, p) {
   const i = f.firstChild;
   if (!p || i.localName !== 'i') return;
-  const propia = p.url === 'majin:procesos' ? PARTES.nucleo[1] : p.url === 'majin:historial' ? 'M4 12a8 8 0 1 0 2.5-5.8M4 3v5h5M12 8v4l3 2' : p.url === 'majin:marcadores' ? 'M7 4h10v16l-5-4-5 4z' : p.url === 'majin:ajustes' ? 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4' : /^(http:\/\/majinpdf\.localhost|majinpdf:)/.test(p.url || '') ? 'M6 3h8l4 4v14H6zM14 3v4h4M9 13h6M9 17h4' : !p.url && 'M12 5v14M5 12h14';
+  const propia = p.url === 'majin:procesos' ? PARTES.nucleo[1] : p.url === 'majin:historial' ? 'M4 12a8 8 0 1 0 2.5-5.8M4 3v5h5M12 8v4l3 2' : p.url === 'majin:marcadores' ? 'M7 4h10v16l-5-4-5 4z' : p.url === 'majin:descargas' ? 'M12 4v11M7 10l5 5 5-5M5 19h14' : p.url === 'majin:ajustes' ? 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4' : /^(http:\/\/majinpdf\.localhost|majinpdf:)/.test(p.url || '') ? 'M6 3h8l4 4v14H6zM14 3v4h4M9 13h6M9 17h4' : !p.url && 'M12 5v14M5 12h14';
   const marca = propia || (f.dataset.sitio || p.titulo || '?')[0].toUpperCase();
   if (i.dataset.marca === marca) return;
   i.dataset.marca = marca;
@@ -604,6 +605,7 @@ function pintar(e) {
 /*HISTORIAL_JS*/
 /*MARCADORES_JS*/
 /*DESCARGAS_JS*/
+/*DESCARGAS_PAGINA_JS*/
 /*GOTERO_JS*/
 /*VPN_JS*/
 $('pdf-imprimir').onclick = () => enviar('imprimir');

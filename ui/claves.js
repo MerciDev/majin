@@ -89,7 +89,8 @@ function pintarLlavero() {
   }
   llavero.replaceChildren(titulo, ...cuerpo);
   // Para desbloquear va pegado a la dirección, donde una web no puede dibujar.
-  const d = $('campo').getBoundingClientRect(), [x, y, , h] = caja.abierta && campoClaves || [d.x, d.y, 0, d.height + 2], alto = llavero.offsetHeight;
+  // Bloqueado sale a la derecha, debajo del botón de contraseñas, como su panel.
+  const d = $('campo').getBoundingClientRect(), [x, y, , h] = caja.abierta && campoClaves || [d.right - 280, d.y, 0, d.height + 2], alto = llavero.offsetHeight;
   llavero.style.left = Math.max(8, Math.min(x, innerWidth - 288)) + 'px';
   llavero.style.top = Math.max(8, y + h + 4 + alto > innerHeight - 8 && y - alto - 4 > 8 ? y - alto - 4 : Math.min(y + h + 4, innerHeight - alto - 8)) + 'px';
   abrirHueco(llavero);
@@ -309,11 +310,15 @@ function pintarPanelClaves(ya) {
     const mas = botonIcono('nueva-cuenta', sitio ? 'Añadir para ' + sitio : 'Añadir', D.mas, () => { editando = ''; pintarPanelClaves(true); panelClaves.querySelector('.editor-cuenta input')?.focus(); });
     const ver = () => {
       const t = buscaPanel.trim().toLowerCase();
-      const fuente = t ? cuentas.filter(c => [c.nombre, c.usuario, ...c.webs].join(' ').toLowerCase().includes(t)) : aqui || [];
+      // Primero las de esta web; después todas las demás.
+      const propias = new Set((aqui || []).map(c => c.uid)), coincide = c => !t || [c.nombre, c.usuario, ...c.webs].join(' ').toLowerCase().includes(t);
+      const deAqui = (aqui || []).filter(coincide), resto = cuentas.filter(c => !propias.has(c.uid) && coincide(c)), fila = c => editando === c.uid ? editorCuenta(c) : filaPanel(c);
       lista.replaceChildren(
         editando === '' ? editorCuenta({ webs: origenPanel ? [origenPanel] : [] }) : '',
-        ...fuente.map(c => editando === c.uid ? editorCuenta(c) : filaPanel(c)),
-        fuente.length || editando === '' ? '' : el('p', {}, t ? 'Sin resultados' : sitio ? 'Sin cuentas en esta web' : 'Sin cuentas'));
+        ...deAqui.map(fila),
+        deAqui.length && resto.length ? el('hr') : '',
+        ...resto.map(fila),
+        deAqui.length + resto.length || editando === '' ? '' : el('p', {}, t ? 'Sin resultados' : 'Sin cuentas'));
     };
     busca.campo.addEventListener('input', () => { buscaPanel = busca.campo.value; ver(); });
     ver();

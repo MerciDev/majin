@@ -95,3 +95,7 @@ section:has(> .tarjeta > .pantallas[hidden]) { display: none; }
 .ajuste > .version { display: flex; align-items: center; gap: 12px; }
 .version > span { opacity: .6; }
 .version > [hidden] { display: none; }
+.controles-carpeta { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.controles-carpeta .ruta-carpeta { max-width: 260px; font-size: 12px; opacity: .6; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; direction: rtl; }
+.controles-carpeta [hidden] { display: none; }
+#pagina .controles-carpeta .elegir { flex: none; width: auto; padding: 0 12px; }

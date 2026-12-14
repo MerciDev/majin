@@ -299,7 +299,7 @@ fn descargas() -> Option<PathBuf> {
 
 /// Dónde dejar una descarga sin pisar otra.
 pub fn libre(nombre: &str) -> Option<PathBuf> {
-    let dir = descargas()?;
+    let dir = crate::descargas::carpeta(descargas()?, nombre);
     let nombre = Path::new(nombre).file_name()?.to_str()?;
     let (base, resto) = match nombre.split_once('.') {
         Some((b, r)) if !b.is_empty() => (b, format!(".{r}")),

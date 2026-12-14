@@ -30,6 +30,7 @@ mod medios;
 mod motor;
 mod pantallas;
 mod pdf;
+mod packs;
 mod paso;
 mod procesos;
 #[cfg_attr(windows, path = "win/red.rs")]
@@ -75,6 +76,7 @@ const AJUSTES: &str = "majin:ajustes";
 const PROCESOS: &str = "majin:procesos";
 const HISTORIAL: &str = "majin:historial";
 const MARCADORES: &str = "majin:marcadores";
+const DESCARGAS: &str = "majin:descargas";
 
 /// Título de una página propia, de las que pinta la barra.
 pub fn interna(url: &str) -> Option<&'static str> {
@@ -83,6 +85,7 @@ pub fn interna(url: &str) -> Option<&'static str> {
         PROCESOS => Some("Procesos"),
         HISTORIAL => Some("Historial"),
         MARCADORES => Some("Marcadores"),
+        DESCARGAS => Some("Descargas"),
         _ => None,
     }
 }
@@ -107,6 +110,9 @@ const VIGIA: &str = r#"(() => {
 
 pub enum Ev {
     Ui(String),
+    /// Descarga que espera a que se elija dónde guardarla.
+    #[cfg(windows)]
+    PreguntarBajada(u64),
     /// Color cogido con el cuentagotas del sistema, o nada si se canceló.
     Color(Option<String>),
     /// Cómo va la VPN: conectando, lista, fallo o apagada.
@@ -165,6 +171,10 @@ pub enum Ev {
     VersionAvance(f64),
     VersionPuesta(bool),
     EsPdf(u32, bool),
+    /// Archivos leídos de un pack de enlaces.
+    Pack(serde_json::Value),
+    /// Enlace de verdad sacado de la página de un archivo.
+    PackDirecto(String),
     PdfTraido(Option<(String, Vec<u8>)>),
     /// Ya hace rato que se copió una contraseña.
     Copiada(u32),
@@ -282,6 +292,7 @@ struct App {
     // Las vistas deben destruirse antes que el contexto y la ventana.
     pestanas: Vec<Pestana>,
     descargas: descargas::Descargas,
+    packs: packs::Packs,
     ventanita: Option<extensiones::Ventanita>,
     emergentes: Vec<emergentes::Emergente>,
     /// La pestaña de la música y si se está viendo.
@@ -534,7 +545,9 @@ impl App {
             .replace("/*PROCESOS_CSS*/", include_str!("../ui/procesos.css"))
             .replace("/*PROCESOS_JS*/", include_str!("../ui/procesos.js"))
             .replace("/*HISTORIAL_CSS*/", include_str!("../ui/historial.css"))
+            .replace("/*DESCARGAS_PAGINA_CSS*/", include_str!("../ui/descargas-pagina.css"))
             .replace("/*HISTORIAL_JS*/", include_str!("../ui/historial.js"))
+            .replace("/*DESCARGAS_PAGINA_JS*/", include_str!("../ui/descargas-pagina.js"))
             .replace("/*MARCADORES_CSS*/", include_str!("../ui/marcadores.css"))
             .replace("/*MARCADORES_JS*/", include_str!("../ui/marcadores.js"))
             .replace("/*CLAVES_JS*/", include_str!("../ui/claves.js"))
@@ -1002,6 +1015,7 @@ impl App {
         let nueva = self.cfg.con(valores, pantalla);
         let antes = std::mem::replace(&mut self.cfg, nueva);
         self.cfg.guardar(&self.datos);
+        descargas::fijar_reglas(&self.cfg);
         if antes.tema != self.cfg.tema
             && let Some(e) = self.espacios.iter_mut().find(|e| e.id == self.espacio)
         {
@@ -1304,6 +1318,9 @@ impl App {
         self.actualizar_si_toca();
         self.leer_pantallas();
         self.contar_ventanas();
+        if self.hay_pack() {
+            self.seguir_pack();
+        }
         for i in 0..self.pestanas.len() {
             self.leer_estado(i);
             // WebKit no avisa de cuándo suena una página.
@@ -1465,6 +1482,12 @@ impl App {
                 for (_, id) in self.dormibles() {
                     self.dormir(id);
                 }
+                // Las que no se pueden dormir (suenan, están protegidas…) gastan lo mínimo hasta que se vuelvan a ver.
+                for p in self.pestanas.iter().filter(|p| p.id != self.activa) {
+                    if let Some(v) = &p.vista {
+                        motor::descansar(v, true);
+                    }
+                }
             }
             "hueco" => {
                 let abre = m["alto"].is_number();
@@ -1503,6 +1526,7 @@ impl App {
             }
             "descargas" => self.abrir_descargas(),
             "bajada" => self.orden_descarga(&m),
+            "pack" => self.orden_pack(&m),
             "flotar" => {
                 if let Some(v) = self.vista_activa() {
                     motor::mandar_medio(v, json!("flotar"));
@@ -1613,6 +1637,8 @@ impl App {
             Ev::Version(r) => self.llega_version(r),
             Ev::VersionAvance(p) => self.avanza_version(p),
             Ev::VersionPuesta(bien) => self.version_puesta(bien),
+            Ev::Pack(l) => self.llega_pack(l),
+            Ev::PackDirecto(u) => self.llega_directo(u),
             Ev::EsPdf(id, si) => {
                 if let Some(i) = self.pos(id).filter(|i| self.pestanas[*i].pdf != si) {
                     self.pestanas[i].pdf = si;
@@ -1685,7 +1711,13 @@ impl App {
                 }
             }
             Ev::Borde(si) => self.ensenar_salida(si && self.completa),
-            Ev::Sonido(id) => self.cambia_sonido(id),
+            Ev::Sonido(id) => {
+                #[cfg(windows)]
+                if let Some(v) = self.vista_de(id).filter(|v| motor::suena(v)) {
+                    motor::nombrar_audio(v);
+                }
+                self.cambia_sonido(id);
+            }
             Ev::Medio(id, t) => {
                 self.estado_medio(id, &t);
                 self.cambia_sonido(id);
@@ -1696,6 +1728,8 @@ impl App {
                 }
             }
             Ev::Baja(n, b) => self.llega_descarga(n, b),
+            #[cfg(windows)]
+            Ev::PreguntarBajada(n) => bajada::preguntar(n, &self.proxy),
             Ev::Cargando(id, viaje, url) => {
                 // Un correo o una llamada abren otra aplicación y la página se queda.
                 if let Some(i) = self.pos(id).filter(|_| url.starts_with("http") || url.starts_with("file:")) {
@@ -1752,6 +1786,7 @@ fn main() {
     if op.sin_limites {
         (cfg.max_vivas, cfg.ram_mb, cfg.minutos) = (usize::MAX, 1 << 40, 1 << 30);
     }
+    descargas::fijar_reglas(&cfg);
     // El puerto de la VPN es del motor: en Windows, todas las ventanas usan el de la primera.
     let escucha = cfg.vpn.then(|| std::net::TcpListener::bind("127.0.0.1:0").ok()).flatten();
     let mio = escucha.as_ref().and_then(|l| l.local_addr().ok()).map(|a| a.port());
@@ -1782,6 +1817,7 @@ fn main() {
         llavero: Default::default(),
         version: Default::default(),
         descargas: Default::default(),
+        packs: Default::default(),
         pestanas: vec![],
         ventanita: None,
         emergentes: vec![],
@@ -1873,6 +1909,11 @@ fn main() {
             Event::UserEvent(Ev::Salir) => {
                 app.despedir();
                 app.volver_a_abrir();
+                app.ventana.set_visible(false);
+                // Al reiniciar, la nueva tiene que arrancar el motor otra vez.
+                if !app.version.reabrir {
+                    sistema::esperar_otras_ventanas();
+                }
                 *flujo = ControlFlow::Exit;
                 return;
             }
@@ -1888,6 +1929,8 @@ fn main() {
             }
             Event::WindowEvent { event: WindowEvent::CloseRequested, window_id, .. } if window_id == app.ventana.id() => {
                 app.despedir();
+                app.ventana.set_visible(false);
+                sistema::esperar_otras_ventanas();
                 *flujo = ControlFlow::Exit;
                 return;
             }

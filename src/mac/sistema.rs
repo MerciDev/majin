@@ -176,3 +176,29 @@ mod tests {
         assert!(super::cuenta(&mala, false).is_none());
     }
 }
+
+/// AppleScript con sus argumentos; lo que escriba, sin el salto final.
+fn applescript(guion: &str, args: &[&str]) -> Option<String> {
+    let s = orden("osascript")?.arg("-e").arg(guion).args(args).stderr(Stdio::null()).output().ok()?;
+    s.status.success().then(|| String::from_utf8_lossy(&s.stdout).trim_end().to_string())
+}
+
+/// Carpeta elegida en el cuadro de macOS, empezando en `desde`.
+pub fn elegir_carpeta(desde: Option<&Path>) -> Option<PathBuf> {
+    let d = desde.filter(|d| d.is_dir()).map(|d| d.to_string_lossy().to_string()).unwrap_or_default();
+    let g = "on run a\nif item 1 of a is \"\" then\nreturn POSIX path of (choose folder)\nend if\nreturn POSIX path of (choose folder default location (POSIX file (item 1 of a)))\nend run";
+    applescript(g, &[&d]).filter(|r| !r.is_empty()).map(PathBuf::from)
+}
+
+/// A la papelera, para poder recuperarlo.
+pub fn a_la_papelera(ruta: &Path) -> bool {
+    let g = "on run a\ntell application \"Finder\" to delete (POSIX file (item 1 of a))\nend run";
+    applescript(g, &[&ruta.to_string_lossy()]).is_some()
+}
+
+/// En macOS los procesos de WebKit ya salen con el nombre de la aplicación.
+pub fn orden_de(_: u32) -> Option<String> {
+    None
+}
+
+pub fn esperar_otras_ventanas() {}

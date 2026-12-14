@@ -1,0 +1,53 @@
+/* Página de descargas: como el historial, con filtros y el origen de cada archivo. */
+.botones-bajadas { display: flex; align-items: center; gap: 8px; }
+#pagina .botones-bajadas > .elegir { width: auto; gap: 8px; padding: 0 14px 0 11px; }
+#pagina .botones-bajadas > .elegir.peligro { color: #ff8a8d; }
+#pagina .botones-bajadas > button:not(.elegir) { width: 34px; height: 34px; }
+.filtros-bajadas { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 6px; }
+.pastillas { display: flex; flex-wrap: wrap; gap: 4px; padding: 3px; border-radius: 10px; background: var(--velo); }
+#pagina .pastillas button { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 8px; font-size: 12px; opacity: .7; }
+#pagina .pastillas button[aria-pressed=true] { background: var(--velo-alto); opacity: 1; }
+#pagina .pastillas .ico svg { width: 14px; height: 14px; }
+.bajada-pagina { position: relative; min-height: 58px; }
+#pagina .bajada-pagina .ir { flex: 1 1 auto; height: 56px; }
+#pagina .bajada-pagina .ir:disabled { opacity: 1; cursor: default; }
+#pagina .bajada-pagina .ir:disabled:hover > span { color: inherit; }
+.bajada-pagina .ir > .cara { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 9px; color: var(--acento); background: color-mix(in srgb, var(--acento) 12%, transparent); }
+.bajada-pagina .ir > .cara svg { width: 17px; height: 17px; }
+.bajada-pagina b { display: block; font-weight: 500; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.bajada-pagina .estado { font-variant-numeric: tabular-nums; }
+.bajada-pagina.falta b, .bajada-pagina.cancelada b { opacity: .55; text-decoration: line-through; }
+.bajada-pagina:is(.fallo, .bloqueada) .estado { color: #ff9b8f; opacity: 1; }
+.bajada-pagina .origen { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex: 0 1 34%; min-width: 0; }
+#pagina .bajada-pagina .sitio { max-width: 100%; height: 22px; padding: 0 8px; border-radius: 6px; font-size: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; background: var(--velo); opacity: .85; }
+#pagina .bajada-pagina .sitio:hover { color: var(--acento); opacity: 1; }
+.bajada-pagina .url { max-width: 100%; font-size: 11px; opacity: .45; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; direction: rtl; text-align: right; }
+.bajada-pagina .avance { inset: auto 14px 3px 66px; }
+
+#menu-bajada { position: fixed; inset: auto; margin: 0; width: 230px; }
+#menu-bajada button.peligro { color: #ff8a8d; }
+#bajadas .acciones-bajadas { display: flex; gap: 2px; }
+
+/* Packs de enlaces. */
+.pack { display: flex; flex-direction: column; gap: 10px; padding: 12px; margin-bottom: 10px; }
+.pega-pack { display: flex; gap: 8px; align-items: flex-start; }
+#contenido .pega-pack textarea { flex: 1; width: auto; height: 64px; min-height: 40px; resize: vertical; padding: 9px 11px; border-radius: 10px; font-family: inherit; font-size: 13px; line-height: 1.5; background: var(--velo); }
+#contenido .pega-pack textarea:focus { box-shadow: inset 0 0 0 1.5px var(--acento); }
+#pagina .pack .elegir { flex: none; width: auto; gap: 8px; padding: 0 14px 0 11px; }
+#pagina .pack .elegir.principal { color: var(--acento); }
+.cabeza-pack { display: flex; align-items: center; gap: 10px; padding: 0 4px; }
+.cabeza-pack .busca-historial { flex: 1; margin: 0; }
+.filas-pack { display: flex; flex-direction: column; max-height: 46vh; overflow: auto; }
+.fila-pack { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 4px; border-radius: 8px; cursor: pointer; }
+.fila-pack:hover { background: var(--velo); }
+.fila-pack .cara { display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: 7px; color: var(--acento); background: color-mix(in srgb, var(--acento) 12%, transparent); }
+.fila-pack .cara svg { width: 15px; height: 15px; }
+.fila-pack b { flex: 1 1 auto; min-width: 0; font-weight: 500; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.fila-pack i, .fila-pack small { flex: none; max-width: 22%; font-size: 12px; font-style: normal; opacity: .5; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.fila-pack output { flex: none; width: 74px; text-align: right; font-size: 12px; font-variant-numeric: tabular-nums; opacity: .75; }
+.pack input[type=checkbox] { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--acento); }
+.pie-pack { display: flex; align-items: center; gap: 12px; min-height: 34px; font-size: 13px; }
+.pie-pack:empty { display: none; }
+.pie-pack > span:first-child { flex: 1; opacity: .7; }
+.cola-pack { display: flex; align-items: center; gap: 8px; opacity: .85; }
+.vacio-pack { margin: 4px; opacity: .6; font-size: 13px; }

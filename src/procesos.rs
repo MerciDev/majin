@@ -17,6 +17,29 @@ pub struct Proceso {
     pub extension: bool,
 }
 
+/// Qué servicio es un proceso auxiliar, según con qué se arrancó; se apunta porque no cambia.
+fn servicio(pid: u32) -> &'static str {
+    static VISTOS: std::sync::Mutex<Vec<(u32, &'static str)>> = std::sync::Mutex::new(Vec::new());
+    let mut l = VISTOS.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(v) = l.iter().find(|v| v.0 == pid) {
+        return v.1;
+    }
+    let orden = crate::sistema::orden_de(pid).unwrap_or_default();
+    let sub = orden.split("--utility-sub-type=").nth(1).unwrap_or("").split_whitespace().next().unwrap_or("");
+    let que = match sub.split('.').next().unwrap_or("") {
+        "network" => "red",
+        "audio" => "audio",
+        "storage" => "almacenamiento",
+        "video_capture" => "camara",
+        _ => "servicios",
+    };
+    if l.len() > 200 {
+        l.clear();
+    }
+    l.push((pid, que));
+    que
+}
+
 impl App {
     pub fn pedir_procesos(&self) {
         if let Some(b) = &self.barra {
@@ -41,7 +64,9 @@ impl App {
             let compartido = propias.is_empty() && todas.len() > 1;
             let suyas = if compartido { vec![] } else if propias.is_empty() { todas } else { propias };
             let tipo = match p.tipo {
-                -1 | 0 => "nucleo",
+                -1 => "nucleo",
+                0 => "motor",
+                2 => servicio(p.pid),
                 4 => "graficos",
                 1 if compartido => "marcos",
                 1 if !suyas.is_empty() => "pestana",

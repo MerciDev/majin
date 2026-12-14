@@ -59,5 +59,6 @@
 #panel-claves .fila { display: flex; flex: 1; min-width: 0; align-items: center; gap: 12px; height: auto; min-height: 40px; padding: 6px 8px; font: inherit; opacity: 1; background: none; }
 #panel-claves .fila:disabled { cursor: default; }
 #panel-claves p { padding: 16px; text-align: center; opacity: .6; }
+#panel-claves hr { flex: none; width: calc(100% - 16px); height: 1px; margin: 4px 8px; border: 0; background: rgb(from var(--tinta) r g b / .08); }
 #claves-barra.activo { background: var(--velo-alto); opacity: 1; }
 #panel-claves .nueva-cuenta svg, #panel-claves .fila-panel > button:not(.fila) svg, #panel-claves h3 button svg { width: 16px; height: 16px; }

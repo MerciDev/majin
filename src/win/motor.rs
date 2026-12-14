@@ -743,3 +743,45 @@ mod tests {
         }
     }
 }
+
+/// El sonido de las páginas sale en el mezclador de Windows como Majin, con su icono, y no como WebView2.
+pub fn nombrar_audio(v: &WebView) {
+    let pids = || -> windows::core::Result<Vec<u32>> {
+        unsafe {
+            let l = v.environment().cast::<ICoreWebView2Environment8>()?.GetProcessInfos()?;
+            let (mut n, mut r) = (0, vec![]);
+            l.Count(&mut n)?;
+            for i in 0..n {
+                let mut pid = 0;
+                l.GetValueAtIndex(i)?.ProcessId(&mut pid)?;
+                r.push(pid as u32);
+            }
+            Ok(r)
+        }
+    };
+    let Some(pids) = pids().ok().filter(|p| !p.is_empty()) else { return };
+    std::thread::spawn(move || unsafe {
+        use windows::Win32::{Media::Audio::*, System::Com::*};
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let icono = std::env::current_exe().map(|e| windows::core::HSTRING::from(format!("{},0", e.display()))).unwrap_or_default();
+        let nombre = windows::core::HSTRING::from("Majin");
+        // La sesión de audio aparece un poco después de empezar a sonar.
+        for espera in [300, 1500] {
+            std::thread::sleep(std::time::Duration::from_millis(espera));
+            let Ok(e) = CoCreateInstance::<_, IMMDeviceEnumerator>(&MMDeviceEnumerator, None, CLSCTX_ALL) else { break };
+            let Ok(salidas) = e.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE) else { break };
+            for i in 0..salidas.GetCount().unwrap_or(0) {
+                let Ok(m) = salidas.Item(i).and_then(|d| d.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None)) else { continue };
+                let Ok(sesiones) = m.GetSessionEnumerator() else { continue };
+                for j in 0..sesiones.GetCount().unwrap_or(0) {
+                    let Ok(s) = sesiones.GetSession(j) else { continue };
+                    if s.cast::<IAudioSessionControl2>().and_then(|s| s.GetProcessId()).is_ok_and(|p| pids.contains(&p)) {
+                        let _ = s.SetDisplayName(&nombre, std::ptr::null());
+                        let _ = s.SetIconPath(&icono, std::ptr::null());
+                    }
+                }
+            }
+        }
+        CoUninitialize();
+    });
+}

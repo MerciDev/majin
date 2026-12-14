@@ -62,6 +62,20 @@ pub struct Config {
     pub bw_guardar: bool,
     /// Al cerrar una fijada: restablecer (se descarga y vuelve a su página), descargar o cerrar.
     pub cierre_fijadas: String,
+    /// Descargas: carpeta («» la del sistema), preguntar dónde, una carpeta por tipo, enseñar la lista al empezar y abrir al acabar.
+    pub bajadas_carpeta: String,
+    pub bajadas_preguntar: bool,
+    pub bajadas_tipos: bool,
+    pub bajadas_asomar: bool,
+    pub bajadas_abrir: bool,
+    /// Cuántas a la vez (0, sin límite); las demás esperan en pausa.
+    pub bajadas_simultaneas: u64,
+    /// Lista guardada: días que se conserva (0, siempre), cuántas, qué se apunta y si se borra al salir.
+    pub bajadas_dias: u64,
+    pub bajadas_max: u64,
+    pub bajadas_url: bool,
+    pub bajadas_pagina: bool,
+    pub bajadas_salir: bool,
     pub bloqueo: bool,
     /// Sitios donde no se bloquea nada.
     pub sin_bloqueo: Vec<String>,
@@ -147,6 +161,17 @@ impl Config {
             vpn_barra: v["vpn_barra"] == true,
             musica_sin_anuncios: v["musica_sin_anuncios"] != false,
             musica_barra: v["musica_barra"] == true,
+            bajadas_carpeta: v["bajadas_carpeta"].as_str().unwrap_or("").trim().into(),
+            bajadas_preguntar: v["bajadas_preguntar"] == true,
+            bajadas_tipos: v["bajadas_tipos"] == true,
+            bajadas_asomar: v["bajadas_asomar"] != false,
+            bajadas_abrir: v["bajadas_abrir"] == true,
+            bajadas_simultaneas: numero(&v["bajadas_simultaneas"]).unwrap_or(0).min(10),
+            bajadas_dias: numero(&v["bajadas_dias"]).unwrap_or(0).min(3650),
+            bajadas_max: numero(&v["bajadas_max"]).unwrap_or(200).clamp(10, 5000),
+            bajadas_url: v["bajadas_url"] != false,
+            bajadas_pagina: v["bajadas_pagina"] != false,
+            bajadas_salir: v["bajadas_salir"] == true,
             musica_ancho: if v["musica_ancho"] == "amplio" { "amplio" } else { "movil" }.into(),
             musica: v["musica"].as_str().filter(|t| t.len() < 20).unwrap_or("spotify").into(),
             vpn_salida: v["vpn_salida"].as_str().filter(|t| t.len() < 20).unwrap_or("").into(),
@@ -266,6 +291,9 @@ impl Config {
             "reciente": self.reciente, "saltar_dormidas": self.saltar_dormidas, "nueva_abajo": self.nueva_abajo, "ver_ruta": self.ver_ruta,
             "claves_min": self.claves_min, "claves_icono": self.claves_icono, "cuentagotas_barra": self.cuentagotas_barra, "vpn": self.vpn, "vpn_barra": self.vpn_barra, "musica": self.musica, "musica_sin_anuncios": self.musica_sin_anuncios, "musica_barra": self.musica_barra, "musica_ancho": self.musica_ancho, "vpn_salida": self.vpn_salida, "cuentagotas_atajo": self.cuentagotas_atajo, "colores": self.colores, "clave_largo": self.clave_largo, "clave_simbolos": self.clave_simbolos, "bw_guardar": self.bw_guardar,
             "cierre_fijadas": self.cierre_fijadas,
+            "bajadas_carpeta": self.bajadas_carpeta, "bajadas_preguntar": self.bajadas_preguntar, "bajadas_tipos": self.bajadas_tipos, "bajadas_asomar": self.bajadas_asomar,
+            "bajadas_abrir": self.bajadas_abrir, "bajadas_simultaneas": self.bajadas_simultaneas, "bajadas_dias": self.bajadas_dias, "bajadas_max": self.bajadas_max,
+            "bajadas_url": self.bajadas_url, "bajadas_pagina": self.bajadas_pagina, "bajadas_salir": self.bajadas_salir,
         })
     }
 
@@ -335,6 +363,11 @@ pub fn tema(v: &Value) -> Value {
 
 fn es_color(c: &str) -> bool {
     c.len() == 7 && c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// Número escrito como número o como texto (las listas de opciones lo dan así).
+fn numero(v: &Value) -> Option<u64> {
+    v.as_u64().or_else(|| v.as_str()?.parse().ok())
 }
 
 pub fn leer_json(ruta: &Path) -> Value {

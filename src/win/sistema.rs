@@ -2,7 +2,7 @@
 use crate::pantallas::Monitor;
 use std::{
     fs::{self, File, OpenOptions},
-    os::windows::{fs::OpenOptionsExt, process::CommandExt},
+    os::windows::{ffi::OsStrExt, fs::OpenOptionsExt, process::CommandExt},
     path::{Path, PathBuf},
     process::Command,
 };
@@ -220,5 +220,163 @@ mod tests {
         let r = r"\\?\DISPLAY#GSM5B7F#5&2a1&0&UID4353#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}";
         assert_eq!(super::identificar(r, r"\\.\DISPLAY1"), "GSM5B7F#5&2a1&0&UID4353");
         assert_eq!(super::identificar("", r"\\.\DISPLAY1"), r"\\.\DISPLAY1");
+    }
+}
+
+/// Carpeta elegida en el cuadro de Windows, empezando en `desde`.
+pub fn elegir_carpeta(desde: Option<&Path>) -> Option<PathBuf> {
+    use windows::Win32::UI::Shell::{FOS_PICKFOLDERS, FileOpenDialog, IFileOpenDialog};
+    unsafe {
+        let d: IFileOpenDialog = windows::Win32::System::Com::CoCreateInstance(&FileOpenDialog, None, windows::Win32::System::Com::CLSCTX_INPROC_SERVER).ok()?;
+        d.SetOptions(d.GetOptions().ok()? | FOS_PICKFOLDERS).ok()?;
+        empezar_en(&d, desde);
+        d.Show(Some(dueno())).ok()?;
+        ruta_de(&d.GetResult().ok()?)
+    }
+}
+
+/// Dónde guardar un archivo, propuesto en `ruta`.
+pub fn elegir_destino(ruta: &Path) -> Option<PathBuf> {
+    use windows::Win32::UI::Shell::{FOS_OVERWRITEPROMPT, FileSaveDialog, IFileSaveDialog};
+    unsafe {
+        let d: IFileSaveDialog = windows::Win32::System::Com::CoCreateInstance(&FileSaveDialog, None, windows::Win32::System::Com::CLSCTX_INPROC_SERVER).ok()?;
+        d.SetOptions(d.GetOptions().ok()? | FOS_OVERWRITEPROMPT).ok()?;
+        empezar_en(&d, ruta.parent());
+        if let Some(n) = ruta.file_name() {
+            d.SetFileName(&HSTRING::from(n)).ok()?;
+        }
+        d.Show(Some(dueno())).ok()?;
+        ruta_de(&d.GetResult().ok()?)
+    }
+}
+
+fn dueno() -> windows::Win32::Foundation::HWND {
+    unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetActiveWindow() }
+}
+
+unsafe fn empezar_en(d: &windows::Win32::UI::Shell::IFileDialog, desde: Option<&Path>) {
+    use windows::Win32::UI::Shell::{IShellItem, SHCreateItemFromParsingName};
+    if let Some(c) = desde.filter(|c| c.is_dir())
+        && let Ok(i) = unsafe { SHCreateItemFromParsingName::<_, _, IShellItem>(&HSTRING::from(c), None) }
+    {
+        let _ = unsafe { d.SetFolder(&i) };
+    }
+}
+
+unsafe fn ruta_de(i: &windows::Win32::UI::Shell::IShellItem) -> Option<PathBuf> {
+    let p = unsafe { i.GetDisplayName(windows::Win32::UI::Shell::SIGDN_FILESYSPATH) }.ok()?;
+    let r = unsafe { p.to_string() }.ok().map(PathBuf::from);
+    unsafe { windows::Win32::System::Com::CoTaskMemFree(Some(p.0 as _)) };
+    r
+}
+
+/// A la papelera, para poder recuperarlo.
+pub fn a_la_papelera(ruta: &Path) -> bool {
+    use windows::Win32::UI::Shell::{FO_DELETE, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, SHFILEOPSTRUCTW, SHFileOperationW};
+    let mut desde: Vec<u16> = ruta.as_os_str().encode_wide().collect();
+    desde.extend([0, 0]);
+    let mut op = SHFILEOPSTRUCTW {
+        wFunc: FO_DELETE,
+        pFrom: windows::core::PCWSTR(desde.as_ptr()),
+        fFlags: (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI).0 as u16,
+        ..Default::default()
+    };
+    unsafe { SHFileOperationW(&mut op) == 0 && !op.fAnyOperationsAborted.as_bool() }
+}
+
+#[link(name = "ntdll")]
+unsafe extern "system" {
+    fn NtQueryInformationProcess(proceso: windows::Win32::Foundation::HANDLE, clase: u32, datos: *mut std::ffi::c_void, largo: u32, devuelto: *mut u32) -> i32;
+}
+
+/// Con qué se arrancó un proceso del mismo usuario.
+pub fn orden_de(pid: u32) -> Option<String> {
+    use windows::Win32::{Foundation::CloseHandle, System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION}};
+    // ProcessCommandLineInformation: un UNICODE_STRING que apunta dentro del mismo búfer.
+    #[repr(C)]
+    struct Texto {
+        largo: u16,
+        _maximo: u16,
+        datos: *const u16,
+    }
+    unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let mut buf = vec![0u64; 8192];
+        let mut n = 0;
+        let r = NtQueryInformationProcess(h, 60, buf.as_mut_ptr().cast(), (buf.len() * 8) as u32, &mut n);
+        let _ = CloseHandle(h);
+        if r < 0 {
+            return None;
+        }
+        let t = &*(buf.as_ptr() as *const Texto);
+        (!t.datos.is_null()).then(|| String::from_utf16_lossy(std::slice::from_raw_parts(t.datos, t.largo as usize / 2)))
+    }
+}
+
+/// Ruta completa del ejecutable de un proceso, en minúsculas.
+fn ejecutable_de(pid: u32) -> Option<String> {
+    use windows::Win32::{
+        Foundation::CloseHandle,
+        System::Threading::{OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW},
+    };
+    unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let mut buf = [0u16; 1024];
+        let mut n = buf.len() as u32;
+        let r = QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, windows::core::PWSTR(buf.as_mut_ptr()), &mut n);
+        let _ = CloseHandle(h);
+        r.ok()?;
+        Some(String::from_utf16_lossy(&buf[..n as usize]).to_lowercase())
+    }
+}
+
+/// Todos los procesos: número, padre y ejecutable.
+fn procesos() -> Vec<(u32, u32, String)> {
+    use windows::Win32::{
+        Foundation::CloseHandle,
+        System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS},
+    };
+    let mut l = vec![];
+    unsafe {
+        let Ok(foto) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else { return l };
+        let mut e = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        let mut hay = Process32FirstW(foto, &mut e).is_ok();
+        while hay {
+            let n = e.szExeFile.iter().position(|c| *c == 0).unwrap_or(e.szExeFile.len());
+            l.push((e.th32ProcessID, e.th32ParentProcessID, String::from_utf16_lossy(&e.szExeFile[..n])));
+            hay = Process32NextW(foto, &mut e).is_ok();
+        }
+        let _ = CloseHandle(foto);
+    }
+    l
+}
+
+/// Si esta ventana es la madre del motor y queda otra abierta que lo usa, sigue viva escondida hasta que se cierre:
+/// así los procesos de WebView2 nunca se quedan sin un Majin del que colgar en el Administrador de tareas.
+pub fn esperar_otras_ventanas() {
+    let yo = std::process::id();
+    let Some(mio) = ejecutable_de(yo) else { return };
+    let nombre = mio.rsplit('\\').next().unwrap_or("").to_string();
+    loop {
+        let l = procesos();
+        let madre = l.iter().any(|p| p.1 == yo && p.2.eq_ignore_ascii_case("msedgewebview2.exe"));
+        // Solo cuentan las del mismo programa: puede haber otro Majin instalado aparte.
+        let otras = l.iter().any(|p| p.0 != yo && p.2.to_lowercase() == nombre && ejecutable_de(p.0).as_ref() == Some(&mio));
+        if !madre || !otras {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_secs(1));
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    #[test]
+    fn lee_la_orden_y_los_procesos() {
+        let yo = std::process::id();
+        let o = super::orden_de(yo).unwrap();
+        assert!(o.to_lowercase().contains(".exe"), "{o}");
+        assert!(super::procesos().iter().any(|p| p.0 == yo));
+        assert!(super::ejecutable_de(yo).unwrap().ends_with(".exe"));
     }
 }

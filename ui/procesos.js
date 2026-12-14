@@ -3,11 +3,35 @@ const PARTES = {
   nucleo: ['Majin', 'M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4'],
   interfaz: ['Interfaz', 'M4 5h16v14H4zM9 5v14M4 10h5M4 14h5'],
   graficos: ['Gráficos', 'M4 5h16v11H4zM9 20h6M12 16v4'],
-  servicios: ['Red y servicios', ICONOS[9]],
+  motor: ['Motor del navegador', 'M4 12h3l2-6 4 12 2-6h5'],
+  red: ['Red', ICONOS[9]],
+  audio: ['Audio', 'M4 10v4h4l5 4V6L8 10zM16 9a4 4 0 0 1 0 6'],
+  almacenamiento: ['Almacenamiento', 'M5 6c0-1.7 3-3 7-3s7 1.3 7 3v12c0 1.7-3 3-7 3s-7-1.3-7-3zM5 6c0 1.7 3 3 7 3s7-1.3 7-3M5 12c0 1.7 3 3 7 3s7-1.3 7-3'],
+  camara: ['Cámara y micrófono', 'M4 7h11v10H4zM15 10l5-3v10l-5-3'],
+  servicios: ['Otros servicios', 'M4 6h16M4 12h16M4 18h16'],
   extensiones: ['Extensiones', SECCIONES.find(s => s[0] === 'Extensiones')[1]],
   marcos: ['Marcos compartidos', 'M3 4h18v16H3zM8 9h8v6H8z'],
   ventanas: ['Otras ventanas', 'M4 8h12v11H4zM8 8V5h12v11h-4'],
   fondo: ['Segundo plano', P.dormir[1]],
+};
+// Lo que se puede hacer para que cada parte gaste menos.
+const irAjustes = nombre => { seccion = SECCIONES.findIndex(s => s[0] === nombre); enviar('ajustes'); };
+const DORMIR_TODAS = () => [['Dormir pestañas', P.dormir[1], () => { enviar('liberar'); enviar('procesos', { que: 'ver' }); }]];
+const REDUCIR = {
+  graficos: () => [
+    ['Aceleración gráfica', PARTES.graficos[1], () => poner({ gpu: !modo.cfg.gpu }), { marca: modo.cfg.gpu }],
+    ['Reserva de vídeo', 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4', () => irAjustes('General')],
+  ],
+  interfaz: () => [
+    ['Efecto cristal', 'M4 5h16v14H4zM8 15l8-8', () => poner({ cristal: !modo.cfg.cristal }), { marca: modo.cfg.cristal }],
+    ['Animaciones', 'M5 12h4l3-6 3 12 3-6h1', () => poner({ animacion_ms: modo.cfg.animacion_ms ? 0 : 220 }), { marca: modo.cfg.animacion_ms > 0 }],
+  ],
+  nucleo: () => modo.cfg.vpn ? [['VPN', 'M12 3l7 3v6c0 4-3 7.5-7 9-4-1.5-7-5-7-9V6z', () => poner({ vpn: false }), { marca: true }]] : DORMIR_TODAS(),
+  motor: DORMIR_TODAS,
+  fondo: DORMIR_TODAS,
+  ventanas: DORMIR_TODAS,
+  marcos: DORMIR_TODAS,
+  extensiones: () => [['Extensiones', PARTES.extensiones[1], () => irAjustes('Extensiones')]],
 };
 const COLUMNAS = { nombre: 'Nombre', cpu: 'Procesador', ram: 'Memoria' };
 let ordenProcesos = 'ram', ultimos = [], relojProcesos, monitor = null;
@@ -62,6 +86,9 @@ function filaProceso(g) {
     nombre.onclick = () => enviar('activar', { id: g.suyas[0].id });
     const todas = op => () => { for (const s of g.suyas) enviar(op, { id: s.id }); enviar('procesos', { que: 'ver' }); };
     botones.append(botonIcono('', 'Dormir', P.dormir[1], todas('dormir')), botonIcono('', 'Cerrar', P.cerrar[1], todas('cerrar')));
+  } else if (REDUCIR[g.clave]) {
+    const b = botonIcono('', 'Reducir', 'M4 14a8 8 0 1 1 16 0M12 14l4-4M8 18h8', () => { const r = b.getBoundingClientRect(); raton = [r.left, r.bottom + 4]; rellenar(REDUCIR[g.clave]()); });
+    botones.append(b);
   }
   return { cara, nombre, cpu, ram, i, n: el('div', { className: 'proceso' }, el('div', { className: 'nombre' }, cara, nombre, botones), cpu, el('div', {}, ram, el('div', { className: 'medida' }, i))) };
 }
