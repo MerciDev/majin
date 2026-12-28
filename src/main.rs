@@ -1405,6 +1405,7 @@ impl App {
             "activar" => self.activar(id),
             "cerrar" => self.cerrar_o_descargar(id),
             "eliminar" => self.cerrar(id),
+            "soltar_fuera" => self.sacar_pestana(id),
             "dormir" => self.dormir(id),
             "nueva" => self.abrir_buscador(),
             "abrir" => {
@@ -1804,14 +1805,16 @@ fn main() {
     if let Some(p) = bucle_vpn {
         vpn::empezar(escucha.filter(|_| mio == Some(p)), p, op.datos.clone(), bucle.create_proxy());
     }
-    let ventana = motor::para_ventana(WindowBuilder::new())
+    let mut constructor = motor::para_ventana(WindowBuilder::new())
         .with_title("Majin")
         .with_inner_size(LogicalSize::new(1280.0, 800.0))
         .with_min_inner_size(LogicalSize::new(480.0, 320.0))
         .with_transparent(cfg.cristal)
-        .with_background_color((24, 24, 27, if cfg.cristal { 0 } else { 255 }))
-        .build(&bucle)
-        .expect("ventana");
+        .with_background_color((24, 24, 27, if cfg.cristal { 0 } else { 255 }));
+    if let Some(en) = op.en {
+        constructor = constructor.with_position(ventanas::punto(en));
+    }
+    let ventana = constructor.build(&bucle).expect("ventana");
     motor::vestir(&ventana, cfg.cristal);
     let mut app = App {
         llavero: Default::default(),

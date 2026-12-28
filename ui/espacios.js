@@ -203,7 +203,11 @@ $('panel').addEventListener('drop', e => {
   const d = arrastrada !== undefined && destino(e);
   if (d) { e.preventDefault(); enviar('mover_pestana', { id: arrastrada, ...d[2] }); }
 });
-addEventListener('dragend', () => { limpiarArrastre(); filas.get(arrastrada)?.classList.remove('arrastrada'); arrastrada = undefined; });
+addEventListener('dragend', e => {
+  // Sin sitio donde caer puede haberse soltado fuera de la ventana: Majin mira dónde está el ratón y, si salió, la abre en otra.
+  if (arrastrada !== undefined && e.dataTransfer?.dropEffect === 'none') enviar('soltar_fuera', { id: arrastrada });
+  limpiarArrastre(); filas.get(arrastrada)?.classList.remove('arrastrada'); arrastrada = undefined;
+});
 
 const cabeceras = new Map(), corte = el('hr', { id: 'corte' });
 function cabecera(c) {

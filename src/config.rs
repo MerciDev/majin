@@ -317,12 +317,14 @@ pub struct Opciones {
     /// En lugar del ajuste guardado.
     pub gpu: Option<bool>,
     pub urls: Vec<String>,
+    /// Dónde abrir la ventana: la de una pestaña arrastrada fuera de otra.
+    pub en: Option<(f64, f64)>,
 }
 
 impl Opciones {
-    /// majin [--datos CARPETA] [--sin-limites] [--temporal | --privada] [--con-gpu | --sin-gpu] [URL...]
+    /// majin [--datos CARPETA] [--sin-limites] [--temporal | --privada] [--con-gpu | --sin-gpu] [--en X,Y] [URL...]
     pub fn leer() -> Self {
-        let mut o = Opciones { datos: crate::sistema::carpeta_datos().unwrap_or_else(|| "datos".into()), sin_limites: false, temporal: false, privada: false, gpu: None, urls: vec![] };
+        let mut o = Opciones { datos: crate::sistema::carpeta_datos().unwrap_or_else(|| "datos".into()), sin_limites: false, temporal: false, privada: false, gpu: None, urls: vec![], en: None };
         let mut args = env::args().skip(1);
         while let Some(a) = args.next() {
             match a.as_str() {
@@ -336,6 +338,7 @@ impl Opciones {
                 "--privada" => (o.temporal, o.privada) = (true, true),
                 "--con-gpu" => o.gpu = Some(true),
                 "--sin-gpu" => o.gpu = Some(false),
+                "--en" => o.en = args.next().as_deref().and_then(leer_punto),
                 u if u.starts_with("http://") || u.starts_with("https://") => o.urls.push(a),
                 _ => {}
             }
@@ -343,6 +346,13 @@ impl Opciones {
         let _ = fs::create_dir_all(&o.datos);
         o
     }
+}
+
+/// «X,Y», con números normales.
+fn leer_punto(t: &str) -> Option<(f64, f64)> {
+    let (x, y) = t.split_once(',')?;
+    let (x, y) = (x.trim().parse::<f64>().ok()?, y.trim().parse::<f64>().ok()?);
+    (x.is_finite() && y.is_finite()).then_some((x, y))
 }
 
 fn ancho(v: &Value) -> f64 {
@@ -432,7 +442,7 @@ pub fn codificar(t: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Config, destino};
+    use super::{Config, destino, leer_punto};
     use serde_json::{Value, json};
 
     #[test]
@@ -470,5 +480,13 @@ mod tests {
         assert_eq!(d("año & más"), "b?q=a%C3%B1o%20%26%20m%C3%A1s");
         assert_eq!(d("javascript:alert(1)"), "b?q=javascript%3Aalert%281%29");
         assert_eq!(d("  "), "");
+    }
+
+    #[test]
+    fn punto_de_la_ventana() {
+        assert_eq!(leer_punto("120,-40.5"), Some((120.0, -40.5)));
+        for malo in ["", "1", "1,", "a,2", "NaN,1", "1,inf"] {
+            assert_eq!(leer_punto(malo), None, "{malo}");
+        }
     }
 }
