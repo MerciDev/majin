@@ -1345,6 +1345,8 @@ impl App {
         }
         cuentagotas::poner(&self.cfg.cuentagotas_atajo);
         vpn::elegir(&self.cfg.vpn_salida);
+        let sin_bloqueo = self.pestanas.iter().filter(|p| bloqueo::sitio(&p.url).is_some_and(|s| bloqueo::permitido(&s, &self.cfg.sin_bloqueo))).map(|p| p.id).collect();
+        bloqueo::poner_freno(self.cfg.bloqueo, sin_bloqueo);
         let lista: Vec<Value> = self
             .pestanas
             .iter()

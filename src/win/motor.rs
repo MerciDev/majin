@@ -463,10 +463,16 @@ pub fn vigilar(v: &WebView, id: u32, proxy: &EventLoopProxy<Ev>) {
     let p4 = proxy.clone();
     let empieza = NavigationStartingEventHandler::create(Box::new(move |_, args| unsafe {
         let Some(args) = args else { return Ok(()) };
-        let (mut viaje, mut url) = (0, PWSTR::null());
+        let (mut viaje, mut url, mut pulsado) = (0, PWSTR::null(), BOOL::default());
         args.NavigationId(&mut viaje)?;
         args.Uri(&mut url)?;
-        let _ = p4.send_event(Ev::Cargando(id, viaje, take_pwstr(url)));
+        args.IsUserInitiated(&mut pulsado)?;
+        let url = take_pwstr(url);
+        // La propia página se va a un anuncio sin que nadie lo pulse.
+        if !pulsado.as_bool() && crate::bloqueo::frenar_salto(id, &url) {
+            return args.SetCancel(true);
+        }
+        let _ = p4.send_event(Ev::Cargando(id, viaje, url));
         Ok(())
     }));
     let p6 = proxy.clone();

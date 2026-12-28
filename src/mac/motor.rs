@@ -41,7 +41,7 @@ struct Bloqueo {
     activo: bool,
     permitidos: Vec<String>,
     listas: Vec<Retained<WKContentRuleList>>,
-    dominios: Option<reglas::Dominios>,
+    dominios: Option<bloqueo::Dominios>,
 }
 
 thread_local! {
@@ -220,7 +220,7 @@ pub fn instalar(_: &WebView, _: &Path, permitidos: &[String], proxy: &EventLoopP
         return proxy.send_event(Ev::Bloqueo(true)).is_ok();
     }
     let Some(almacen) = (unsafe { WKContentRuleListStore::defaultStore(hilo()) }) else { return false };
-    BLOQUEO.with_borrow_mut(|b| b.dominios = Some(reglas::Dominios::leer(bloqueo::REGLAS)));
+    BLOQUEO.with_borrow_mut(|b| b.dominios = Some(bloqueo::Dominios::leer(bloqueo::REGLAS)));
     // Compilarlas tarda, pero solo la primera vez: WebKit las guarda.
     let nombres: [String; 3] = std::array::from_fn(|n| format!("majin-{n}-{}", marca_reglas()));
     let a2 = almacen.clone();

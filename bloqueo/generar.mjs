@@ -1,4 +1,5 @@
-// Convierte las listas EasyList y HaGeZi en reglas declarativeNetRequest y en CSS que oculta los huecos.
+// Convierte las listas EasyList y HaGeZi en reglas declarativeNetRequest, en CSS que oculta los huecos
+// y en la lista de sitios de anuncios que se abren en otra ventana, que mira Majin porque las reglas no tocan las pestañas.
 // Uso: node bloqueo/generar.mjs, y volver a compilar.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -15,7 +16,7 @@ const TIPOS = {
 };
 const DOMINIO = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/;
 
-const dominios = { todo: new Set(), terceros: new Set() };
+const dominios = { todo: new Set(), terceros: new Set(), emergentes: new Set() };
 const reglas = new Map();
 // Selectores válidos en cualquier web; se descartan los que alguna lista exceptúa por dar problemas.
 const ocultar = new Set(), excepciones = new Set();
@@ -29,6 +30,12 @@ function convertir(linea) {
   if (i > 0 && /^[\w~,=.|*-]+$/.test(filtro.slice(i + 1))) {
     opciones = filtro.slice(i + 1).split(',');
     filtro = filtro.slice(0, i);
+  }
+  // De las de ventanas emergentes valen las de un sitio entero, en cualquier web.
+  if (opciones.includes('popup')) {
+    const d = /^\|\|([a-z0-9.-]+)\^?$/.exec(filtro)?.[1];
+    if (permitir || !d || !DOMINIO.test(d) || opciones.some(o => o !== 'popup' && o !== 'third-party')) return false;
+    return dominios.emergentes.add(d);
   }
   if (/^\/.*\/$/.test(filtro) || /[^\x21-\x7e]/.test(filtro) || filtro.startsWith('||*')) return false;
   const c = {}, si = [], no = [];
@@ -84,6 +91,7 @@ const cubierto = (d, s) => { for (let i = d.indexOf('.'); i > 0; i = d.indexOf('
 const todo = [...dominios.todo].filter(d => !cubierto(d, dominios.todo));
 const terceros = [...dominios.terceros].filter(d => !dominios.todo.has(d) && !cubierto(d, dominios.todo) && !cubierto(d, dominios.terceros));
 const huecos = [...ocultar].filter(s => !excepciones.has(s));
+const emergentes = [...dominios.emergentes].filter(d => !cubierto(d, dominios.todo) && !dominios.todo.has(d) && !cubierto(d, dominios.emergentes)).sort();
 const salida = [
   { priority: 1, action: { type: 'block' }, condition: { requestDomains: todo } },
   { priority: 1, action: { type: 'block' }, condition: { requestDomains: terceros, domainType: 'thirdParty' } },
@@ -92,5 +100,6 @@ const salida = [
 const json = JSON.stringify(salida);
 fs.writeFileSync(new URL('reglas.json', import.meta.url), json);
 fs.writeFileSync(new URL('ocultar.css', import.meta.url), huecos.join(',') + '{display:none!important}');
+fs.writeFileSync(new URL('emergentes.txt', import.meta.url), emergentes.join('\n') + '\n');
 fs.writeFileSync(new URL('version.txt', import.meta.url), new Date().toISOString().slice(0, 19));
-console.log({ dominios: todo.length + terceros.length, huecos: huecos.length, reglas: salida.length, omitidas, MB: +(json.length / 1e6).toFixed(1) });
+console.log({ dominios: todo.length + terceros.length, emergentes: emergentes.length, huecos: huecos.length, reglas: salida.length, omitidas, MB: +(json.length / 1e6).toFixed(1) });

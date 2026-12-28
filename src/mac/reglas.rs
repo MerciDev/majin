@@ -1,6 +1,6 @@
 //! Pasa las reglas del bloqueador al formato de WebKit.
 use serde_json::{Value, json};
-use std::hash::{DefaultHasher, Hash, Hasher};
+use crate::bloqueo::grandes;
 
 /// WebKit admite 150.000 reglas por lista.
 const TOPE: usize = 120_000;
@@ -84,12 +84,6 @@ fn regla(r: &Value) -> Vec<Value> {
     salen
 }
 
-/// Dominios de la primera regla, la de la lista grande, sin leer lo demás.
-fn grandes(reglas: &str) -> impl Iterator<Item = &str> {
-    let lista = reglas.split_once("\"requestDomains\":[").map_or("", |t| t.1);
-    lista.split_once(']').map_or("", |t| t.0).split(',').map(|d| d.trim_matches('"')).filter(|d| !d.is_empty())
-}
-
 /// Filtros, permisos y cajas que se ocultan; y, por separado, las listas de dominios.
 pub fn convertir(reglas: &str, ocultar: &str) -> (String, Vec<String>) {
     let todas: Vec<Value> = serde_json::from_str(reglas).unwrap_or_default();
@@ -111,34 +105,6 @@ pub fn convertir(reglas: &str, ocultar: &str) -> (String, Vec<String>) {
         })
         .collect();
     (Value::from(filtros).to_string(), listas)
-}
-
-fn huella(d: &str) -> u64 {
-    let mut h = DefaultHasher::new();
-    d.hash(&mut h);
-    h.finish()
-}
-
-/// Los mismos dominios, para los marcos: ahí los mira Majin.
-pub struct Dominios(Vec<u64>);
-
-impl Dominios {
-    pub fn leer(reglas: &str) -> Self {
-        let mut l: Vec<u64> = grandes(reglas).map(huella).collect();
-        l.sort_unstable();
-        Self(l)
-    }
-
-    pub fn contiene(&self, host: &str) -> bool {
-        let mut d = Some(host);
-        while let Some(h) = d {
-            if self.0.binary_search(&huella(h)).is_ok() {
-                return true;
-            }
-            d = h.split_once('.').map(|t| t.1);
-        }
-        false
-    }
 }
 
 #[cfg(test)]
@@ -163,7 +129,5 @@ mod tests {
         assert!(l.len() > 20_000 && l.len() < TOPE && filtros.is_ascii(), "{}", l.len());
         assert!(l.iter().all(|r| r["trigger"]["url-filter"].as_str().is_some_and(|u| !u.is_empty())));
         assert!(dominios.len() == 2 && dominios.iter().all(|d| d.is_ascii()));
-        let d = Dominios::leer(REGLAS);
-        assert!(d.0.len() > 100_000 && d.contiene("x.y.000491b06a.com") && !d.contiene("example.com") && !d.contiene("net"));
     }
 }

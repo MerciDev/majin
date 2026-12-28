@@ -418,6 +418,9 @@ impl Delegado {
 
     fn emergente(&self, c: &WKWebViewConfiguration, a: &WKNavigationAction, f: &WKWindowFeatures) -> Option<Retained<WKWebView>> {
         let d = self.ivars();
+        if d.id != 0 && crate::bloqueo::frenar_emergente(d.id, &texto(unsafe { a.request() }.URL())) {
+            return None;
+        }
         // Las ventanas con tamaño suelen ser inicios de sesión y necesitan a su página de origen.
         let Some((ancho, alto)) = (unsafe { f.width().zip(f.height()) }) else {
             let u = texto(unsafe { a.request() }.URL());
@@ -497,6 +500,10 @@ impl Delegado {
         }
         let Some(marco) = (unsafe { a.targetFrame() }) else { return P::Allow };
         if unsafe { marco.isMainFrame() } {
+            // La propia página se va a un anuncio sin que nadie lo pulse.
+            if !pulsado && d.id != 0 && crate::bloqueo::frenar_salto(d.id, &url) {
+                return P::Cancel;
+            }
             self.poner_listas(v, &url);
         } else if d.listas.get() > 0 && BLOQUEO.with_borrow(|b| bloqueo::sitio(&url).is_some_and(|h| b.dominios.as_ref().is_some_and(|l| l.contiene(&h)))) {
             return P::Cancel;

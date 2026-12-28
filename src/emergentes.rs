@@ -57,6 +57,9 @@ pub fn preparar(f: Fabrica) {
 
 /// Lo que responde una página cuando pide otra ventana.
 pub fn pedida(u: String, f: NewWindowFeatures, de: u32, proxy: &EventLoopProxy<Ev>) -> NewWindowResponse {
+    if crate::bloqueo::frenar_emergente(de, &u) {
+        return NewWindowResponse::Deny;
+    }
     // Las que piden tamaño suelen ser inicios de sesión y necesitan a su página de origen.
     #[cfg(windows)]
     if f.size.is_some() {
