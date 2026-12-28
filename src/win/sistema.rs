@@ -67,6 +67,13 @@ pub fn firmar_p256(partes: &[u8; 96], resumen: &[u8]) -> Option<[u8; 64]> {
     bien.then_some(firma)
 }
 
+/// Si hay un botón del ratón apretado ahora mismo.
+pub fn boton_pulsado() -> bool {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
+    // Con los botones cambiados, el principal es el derecho.
+    unsafe { GetAsyncKeyState(VK_LBUTTON.0 as i32) < 0 || GetAsyncKeyState(VK_RBUTTON.0 as i32) < 0 }
+}
+
 #[cfg(test)]
 pub fn verificar_p256(publica: &[u8], resumen: &[u8], firma: &[u8]) -> bool {
     use windows::Win32::Security::Cryptography::{BCRYPT_ECCPUBLIC_BLOB, BCRYPT_ECDSA_PUBLIC_P256_MAGIC, BCryptVerifySignature};

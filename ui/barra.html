@@ -409,7 +409,7 @@ const sujeta = () => modo.visible && [...document.querySelectorAll(':is(.menu, .
 function revisar() {
   clearTimeout(reloj);
   if (!modo.ocultar) return;
-  const si = dentro || sujeta() || (!modo.arriba && document.hasFocus() && document.activeElement === $('dir')) || !!document.querySelector('.renombrar, .arrastrada');
+  const si = dentro || sujeta() || (!modo.arriba && document.hasFocus() && document.activeElement === $('dir')) || !!document.querySelector('.renombrar, .arrastrada') || visita !== undefined;
   if (si !== modo.visible) reloj = setTimeout(() => enviar('asomar', { si }), si ? 60 : 280);
 }
 addEventListener('mousemove', e => {

@@ -101,6 +101,13 @@ const VIGIA: &str = r#"(() => {
   }).observe({ type: 'paint', buffered: true });
   const avisar = () => window.ipc && window.ipc.postMessage('proteger');
   addEventListener('input', e => { if (e.isTrusted) avisar(); }, { capture: true });
+  // Una pestaña de otra ventana de Majin pasa por encima: se avisa para que salga el lateral.
+  let arrastre = 0;
+  addEventListener('dragover', e => {
+    if (!e.isTrusted || e.timeStamp - arrastre < 200 || !e.dataTransfer || !e.dataTransfer.types.includes('application/x-majin-pestana')) return;
+    arrastre = e.timeStamp;
+    window.ipc && window.ipc.postMessage('arrastre');
+  }, { capture: true, passive: true });
   const m = navigator.mediaDevices;
   if (m && m.getUserMedia) {
     const original = m.getUserMedia.bind(m);
@@ -133,6 +140,10 @@ pub enum Ev {
     Pintada(u32),
     /// Una página que vuelve ya se ha redibujado.
     Fotograma(u32),
+    /// Hay una pestaña arrastrándose por encima de una página.
+    Arrastre,
+    /// Otra ventana se ha quedado con esta pestaña.
+    Entregada(u32),
     /// Una navegación (por su número) lleva un rato sin pintar nada.
     Vacia(u32, u32),
     /// Cambia el recorrido de una pestaña.
@@ -212,6 +223,7 @@ pub fn aviso_web(id: u32, url: &str, t: &str) -> Option<Ev> {
         "fondo" => Ev::Fondo,
         "pintada" => Ev::Pintada(id),
         "fotograma" => Ev::Fotograma(id),
+        "arrastre" => Ev::Arrastre,
         _ => {
             if let Some(t) = t.strip_prefix("clave:") {
                 let n: Vec<f64> = t.split(',').filter_map(|n| n.parse().ok()).filter(|n: &f64| n.is_finite()).collect();
@@ -662,6 +674,7 @@ impl App {
         }
         let mut quedan = self.sitios_abiertos();
         quedan.extend(ventanas::sitios(&self.datos));
+        quedan.extend(self.sitios_prestados());
         quedan.extend(self.cfg.conservar.iter().cloned());
         for url in cerradas {
             if let Some(b) = &self.barra
@@ -1407,7 +1420,9 @@ impl App {
             "activar" => self.activar(id),
             "cerrar" => self.cerrar_o_descargar(id),
             "eliminar" => self.cerrar(id),
-            "soltar_fuera" => self.sacar_pestana(id),
+            "ofrecer_pestana" => self.ofrecer_pestana(id, m["pase"].as_str().unwrap_or("")),
+            "soltar_pestana" => self.soltar_pestana(id, m["como"].as_str().unwrap_or("")),
+            "recibir_pestana" => self.recibir_pestana(&m),
             "dormir" => self.dormir(id),
             "nueva" => self.abrir_buscador(),
             "abrir" => {
@@ -1706,6 +1721,12 @@ impl App {
                     if let Some(v) = &self.pestanas[i].vista {
                         motor::leer_ruta(v, id, &self.proxy);
                     }
+                }
+            }
+            Ev::Entregada(id) => self.pestana_entregada(id),
+            Ev::Arrastre => {
+                if let Some(b) = &self.barra {
+                    let _ = b.evaluate_script("window.llegaVisita && llegaVisita()");
                 }
             }
             Ev::FueraLateral => {

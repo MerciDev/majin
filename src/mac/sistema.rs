@@ -202,3 +202,8 @@ pub fn orden_de(_: u32) -> Option<String> {
 }
 
 pub fn esperar_otras_ventanas() {}
+
+/// Sin mirar: en el Mac, cancelar un arrastre fuera de la ventana cuenta como soltarlo.
+pub fn boton_pulsado() -> bool {
+    false
+}

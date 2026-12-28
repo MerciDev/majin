@@ -171,7 +171,19 @@ const nombrarEspacio = () => { const id = modo.espacio; $('espacio').hidden = fa
 $('espacio').ondblclick = nombrarEspacio;
 
 // Arrastrar pestañas para ordenarlas o llevarlas a una carpeta o a un espacio.
-let arrastrada;
+// Al empezar se ofrece también a las demás ventanas de Majin, con un número que solo sirve para recogerla.
+const PASE = 'application/x-majin-pestana';
+let arrastrada, caida = false, visita;
+const deFuera = e => arrastrada === undefined && !modo.privada && !!e.dataTransfer?.types.includes(PASE);
+// Llega una pestaña de otra ventana: el lateral sale y se queda mientras siga encima.
+window.llegaVisita = () => {
+  if (arrastrada !== undefined || modo.privada) return;
+  const nueva = visita === undefined;
+  clearTimeout(visita);
+  visita = setTimeout(() => { visita = undefined; limpiarArrastre(); revisar(); }, 800);
+  if (nueva) revisar();
+};
+addEventListener('dragover', e => { if (deFuera(e)) llegaVisita(); });
 const limpiarArrastre = () => { for (const n of document.querySelectorAll('.sobre, .sobre-antes, .sobre-despues')) n.classList.remove('sobre', 'sobre-antes', 'sobre-despues'); };
 function destino(e) {
   const n = e.target.closest?.('.p, .c, #espacios button[data-id], #lista, #nueva');
@@ -188,24 +200,38 @@ $('panel').addEventListener('dragstart', e => {
   const f = e.target.closest?.('.p');
   if (!f) return e.preventDefault();
   arrastrada = +f.dataset.id;
+  caida = false;
   e.dataTransfer.effectAllowed = 'move';
+  if (!modo.privada) {
+    const pase = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
+    e.dataTransfer.setData(PASE, pase);
+    enviar('ofrecer_pestana', { id: arrastrada, pase });
+  }
   f.classList.add('arrastrada');
 });
+// Se acepta ya al entrar: si se suelta enseguida, no llega a haber un dragover.
+$('panel').addEventListener('dragenter', e => { if (deFuera(e)) { e.preventDefault(); llegaVisita(); } });
 $('panel').addEventListener('dragover', e => {
-  if (arrastrada === undefined) return;
+  const ajena = deFuera(e);
+  if (arrastrada === undefined && !ajena) return;
   limpiarArrastre();
-  const d = destino(e);
+  const d = destino(e) || (ajena && [$('panel'), '', { fija: false }]);
   if (!d) return;
   e.preventDefault();
   if (d[1]) d[0].classList.add(d[1]);
 });
 $('panel').addEventListener('drop', e => {
+  if (deFuera(e)) {
+    e.preventDefault();
+    limpiarArrastre();
+    return enviar('recibir_pestana', { pase: e.dataTransfer.getData(PASE), ...(destino(e)?.[2] ?? { fija: false }) });
+  }
   const d = arrastrada !== undefined && destino(e);
-  if (d) { e.preventDefault(); enviar('mover_pestana', { id: arrastrada, ...d[2] }); }
+  if (d) { e.preventDefault(); caida = true; enviar('mover_pestana', { id: arrastrada, ...d[2] }); }
 });
 addEventListener('dragend', e => {
-  // Sin sitio donde caer puede haberse soltado fuera de la ventana: Majin mira dónde está el ratón y, si salió, la abre en otra.
-  if (arrastrada !== undefined && e.dataTransfer?.dropEffect === 'none') enviar('soltar_fuera', { id: arrastrada });
+  // Si la recoge otra ventana, se va de esta. Sin sitio donde caer puede haberse soltado fuera: Majin mira dónde está el ratón y, si salió, la abre en otra.
+  if (arrastrada !== undefined) enviar('soltar_pestana', { id: arrastrada, como: caida ? 'dentro' : e.dataTransfer?.dropEffect === 'none' ? 'nada' : 'otra' });
   limpiarArrastre(); filas.get(arrastrada)?.classList.remove('arrastrada'); arrastrada = undefined;
 });
 
