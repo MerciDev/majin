@@ -211,6 +211,7 @@ html::before { content: ""; position: fixed; inset: 0; z-index: -1; background: 
 <div id="salida" class="flotante" popover="manual"><button data-op="salir_completa"><svg viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>Salir de pantalla completa<kbd>Esc</kbd></button></div>
 <div id="principal" class="flotante" role="menu" popover></div>
 <div id="buscador" class="flotante" popover><label><svg viewBox="0 0 24 24"><path d="M11 5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM15.5 15.5L20 20"/></svg><input id="consulta" role="combobox" aria-label="Buscar" aria-controls="hallazgos" aria-expanded="true" spellcheck="false" autocomplete="off"></label><div id="hallazgos" role="listbox"></div></div>
+<div id="sugeridas" class="flotante" role="listbox" aria-label="Sugerencias" popover="manual"></div>
 <div id="sitio" class="flotante" popover>
   <div id="acciones" class="acciones"></div>
   <div id="instalar" class="instalar"></div>
@@ -326,10 +327,6 @@ addEventListener('mousedown', e => {
   if (document.querySelector(':popover-open:not([popover=manual])')) return;
   enviar(e.detail === 2 ? 'maximizar' : 'mover');
 });
-$('dir').onkeydown = e => {
-  if (e.key === 'Enter') { enviar('ir', { texto: e.target.value }); e.target.blur(); }
-  if (e.key === 'Escape') { e.target.value = urlActiva; e.target.blur(); }
-};
 $('dir').onfocus = e => e.target.select();
 
 // Límite de memoria: valores habituales y uno a medida en GB.
@@ -408,7 +405,7 @@ $('todas').onclick = () => {
 let modo = {}, dentro = false, reloj;
 const menuAbierto = () => !!document.querySelector(':is(.menu, .flotante:not(#buscador, #salida)):popover-open');
 // Un menú sujeta el panel si ya se veía, pero no lo saca; los de la dirección van aparte si está arriba.
-const sujeta = () => modo.visible && [...document.querySelectorAll(':is(.menu, .flotante:not(#buscador, #salida)):popover-open')].some(m => !modo.arriba || !m.matches('#principal, #sitio, #recorrido, #llavero, #panel-claves'));
+const sujeta = () => modo.visible && [...document.querySelectorAll(':is(.menu, .flotante:not(#buscador, #salida)):popover-open')].some(m => !modo.arriba || !m.matches('#principal, #sitio, #recorrido, #llavero, #panel-claves, #sugeridas'));
 function revisar() {
   clearTimeout(reloj);
   if (!modo.ocultar) return;

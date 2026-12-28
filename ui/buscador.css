@@ -12,3 +12,7 @@
 .h em { display: flex; align-items: center; gap: 8px; padding: 0 8px; font-style: normal; font-size: 12px; opacity: .7; }
 .h button { visibility: hidden; }
 .h[aria-selected=true] button { visibility: visible; }
+/* Las mismas sugerencias bajo la dirección, mientras se escribe en ella. */
+#sugeridas { position: fixed; inset: auto; margin: 0; max-height: min(480px, 70vh); padding: 6px; overflow-y: auto; }
+#sugeridas .h { height: 38px; gap: 12px; padding-left: 10px; }
+.h .nueva { flex: none; }
