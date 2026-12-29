@@ -152,7 +152,7 @@ impl App {
                 None => self.nueva(String::new()),
             }
         }
-        self.dormir(id);
+        self.dormir_ya(id);
         self.colocar();
         if self.cfg.cierre_fijadas == "restablecer"
             && let Some(i) = self.pos(id).filter(|i| self.pestanas[*i].vista.is_none())

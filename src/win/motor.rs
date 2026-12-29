@@ -193,6 +193,13 @@ pub fn imagenes() -> Option<PathBuf> {
     unsafe { SHGetKnownFolderPath(&FOLDERID_Pictures, KF_FLAG_DEFAULT, None) }.ok().map(|p| take_pwstr(p).into())
 }
 
+/// Foto en base64 de una página oculta. Solo se dibuja si se enseña, así que se enseña fuera de la ventana.
+pub fn retratar(v: &WebView, fin: impl FnOnce(String) + 'static) {
+    mover(v, -20_000, 0);
+    let _ = v.set_visible(true);
+    pedir(&v.webview(), "Page.captureScreenshot", serde_json::json!({"format": "jpeg", "quality": 60}), move |r| fin(r["data"].as_str().unwrap_or("").into()));
+}
+
 /// Guarda en la carpeta una imagen de la parte visible de la página.
 pub fn capturar(v: &WebView, dir: PathBuf) {
     pedir(&v.webview(), "Page.captureScreenshot", serde_json::json!({"format": "png"}), move |r| {

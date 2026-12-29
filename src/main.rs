@@ -15,6 +15,7 @@ mod claves;
 mod config;
 mod cookies;
 mod cuentagotas;
+mod dormir;
 mod emergentes;
 mod musica;
 mod nube;
@@ -193,6 +194,11 @@ pub enum Ev {
     #[cfg_attr(target_os = "macos", allow(dead_code))]
     Aviso(u32, u32, String, [String; 2]),
     AvisoPulsado(u32),
+    /// De la página que se va a dormir: por dónde iba y su foto.
+    Sitio(u64, f64),
+    Foto(u64, String),
+    /// Una página despierta ya está donde se dejó.
+    Colocada(u32),
     /// Lo leído de un perfil de otro navegador.
     Importado(String, Box<importar::Traido>),
     #[cfg_attr(target_os = "macos", allow(dead_code))]
@@ -264,6 +270,7 @@ pub fn aviso_web(id: u32, url: &str, t: &str) -> Option<Ev> {
         "fotograma" => Ev::Fotograma(id),
         "arrastre" => Ev::Arrastre,
         "aviso" => Ev::AvisoPulsado(id),
+        "colocada" => Ev::Colocada(id),
         _ => {
             if let Some(t) = t.strip_prefix("clave:") {
                 let n: Vec<f64> = t.split(',').filter_map(|n| n.parse().ok()).filter(|n: &f64| n.is_finite()).collect();
@@ -325,6 +332,11 @@ struct Pestana {
     lista: bool,
     /// Empezar el vídeo al terminar de cargar.
     empezar: bool,
+    /// Foto y sitio con los que se durmió.
+    recuerdo: Option<dormir::Recuerdo>,
+    /// Hasta dónde tiene que volver al pintarse, y si está en ello.
+    vuelve: Option<f64>,
+    volviendo: bool,
     /// Zoom con el que se durmió.
     zoom: f64,
     /// Enseña un PDF.
@@ -403,6 +415,7 @@ struct App {
     parejas: Vec<dividir::Pareja>,
     permisos: permisos::Permisos,
     importando: bool,
+    sueno: dormir::Dormir,
     /// Se está arrastrando una pestaña hacia un lado de la página.
     soltando: bool,
     guardar: bool,
@@ -950,6 +963,9 @@ impl App {
             oscura: false,
             sonido: Default::default(),
             empezar: false,
+            recuerdo: None,
+            vuelve: None,
+            volviendo: false,
             zoom: 1.0,
             pdf: false,
             madre: None,
@@ -964,6 +980,7 @@ impl App {
             return self.ensenar_musica(true);
         }
         let Some(i) = self.pos(id) else { return };
+        self.desvelar(id);
         self.musica_abierta = false;
         if self.activa != id
             && let Some(a) = self.pos(self.activa)
@@ -1016,6 +1033,7 @@ impl App {
         let (id, url, quieto) = (p.id, p.url.clone(), !std::mem::take(&mut p.empezar));
         (p.cargando, p.pintada, p.lista, p.tapada, p.viaje) = (true, false, false, None, 0);
         p.ruta.rehacer();
+        self.recordar(i);
         // Crear la página tarda: la barra responde antes.
         self.pintar();
         self.pestanas[i].vista = self.crear_vista(id, &url, quieto, fondo);
@@ -1255,25 +1273,6 @@ impl App {
         self.pantalla_completa(false, false);
     }
 
-    fn dormir(&mut self, id: u32) {
-        if self.a_la_vista(id) || self.bajando(id) {
-            return;
-        }
-        if let Some(i) = self.pos(id) {
-            self.leer_estado(i);
-            let p = &mut self.pestanas[i];
-            p.zoom = p.vista.as_ref().map_or(p.zoom, motor::zoom);
-            let habia = p.vista.take().is_some();
-            p.cargando = false;
-            p.protegida = false;
-            p.avance = None;
-            p.sonido.olvidar();
-            if habia {
-                self.vaciar_luego();
-            }
-        }
-    }
-
     /// «listo» para empezar, «1:90:ID» en marcha o «0:90:ID» en pausa.
     fn estado_video(&mut self, id: u32, texto: &str) {
         let Some(i) = self.pos(id) else { return };
@@ -1382,7 +1381,7 @@ impl App {
         let mut candidatas: Vec<(Instant, u32)> = self
             .pestanas
             .iter()
-            .filter(|p| !self.a_la_vista(p.id) && !self.es_musica(p.id) && !p.despierta && !p.protegida && !self.bajando(p.id) && !p.reproduce())
+            .filter(|p| !self.a_la_vista(p.id) && !self.durmiendo(p.id) && !self.es_musica(p.id) && !p.despierta && !p.protegida && !self.bajando(p.id) && !p.reproduce())
             .filter(|p| p.vista.as_ref().is_some_and(|v| !motor::suena(v)))
             .map(|p| (p.uso, p.id))
             .collect();
@@ -1401,7 +1400,7 @@ impl App {
             _ => limite,
         };
         let limites: Vec<Duration> = candidatas.iter().map(|c| limite_de(c.1)).collect();
-        let vivas = self.pestanas.iter().filter(|p| p.vista.is_some()).count();
+        let vivas = self.pestanas.iter().filter(|p| p.vista.is_some() && !self.durmiendo(p.id)).count();
         let mut sobran = vivas.saturating_sub(self.cfg.max_vivas);
         if sobran == 0 && self.ram > self.cfg.ram_mb {
             sobran = 1;
@@ -1817,6 +1816,9 @@ impl App {
             Ev::Permisos(l) => self.llegan_permisos(l),
             Ev::PermisosCambian => self.ver_permisos(),
             Ev::Aviso(n, id, origen, t) => self.llega_aviso(n, id, origen, t),
+            Ev::Sitio(n, y) => self.llega_sitio(n, y),
+            Ev::Foto(n, f) => self.llega_foto(n, f),
+            Ev::Colocada(id) => self.colocada(id),
             Ev::Importado(id, t) => self.llega_importado(id, *t),
             Ev::AvisoPulsado(id) => self.pulsa_aviso(id),
             Ev::AbrirFondo(u) => self.abrir_fondo(u),
@@ -2018,6 +2020,7 @@ fn main() {
         parejas: vec![],
         permisos: Default::default(),
         importando: false,
+        sueno: Default::default(),
         soltando: false,
         guardar: false,
         sesion: op.urls.is_empty() && !op.temporal,

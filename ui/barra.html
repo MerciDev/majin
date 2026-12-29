@@ -60,6 +60,8 @@ input::placeholder { color: color-mix(in srgb, var(--texto) 60%, transparent); }
 #espera.ver { opacity: 1; visibility: visible; transition: none; }
 /* La M de Majin se llena de magia: el líquido sube cada vez más despacio y le saltan chispas de los cuernos. */
 #espera svg { width: 132px; height: 132px; overflow: visible; stroke: none; filter: drop-shadow(0 0 18px color-mix(in srgb, var(--tema-2, var(--acento)) 45%, transparent)); }
+#espera.foto { background-size: 100% auto; background-repeat: no-repeat; }
+#espera.foto svg { display: none; }
 #espera .vaso { fill: var(--velo-alto); stroke: none; }
 #espera .ola { fill: #fff; stroke: none; }
 #espera .tinta { fill: url(#tintes); }
@@ -519,11 +521,17 @@ function transicion(e) {
   };
 }
 
+// Una dormida enseña su foto mientras vuelve a cargar.
+let fotoDe = 0;
+window.fotoLlega = (id, datos) => { fotoDe = datos ? id : 0; $('espera').style.backgroundImage = datos ? `url(data:image/jpeg;base64,${datos})` : ''; };
 // Ocupa el sitio de la página hasta que tiene algo que enseñar.
 function pintarEspera(e) {
   const p = e.pestanas.find(p => p.activa), si = !!p?.url && !esPropia(p.url) && !p.lista, caja = $('espera');
   caja.classList.toggle('suelta', e.ocultar);
   caja.classList.toggle('ver', si);
+  const foto = si && fotoDe === p.id;
+  caja.classList.toggle('foto', foto);
+  if (!foto && fotoDe) { fotoDe = 0; caja.style.backgroundImage = ''; }
 }
 
 function pintar(e) {

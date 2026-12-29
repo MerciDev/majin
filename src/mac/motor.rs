@@ -336,6 +336,11 @@ fn png(i: &NSImage, lado: Option<f64>) -> Option<Vec<u8>> {
     unsafe { r.representationUsingType_properties(NSBitmapImageFileType::PNG, &NSDictionary::new()) }.map(|d| d.to_vec())
 }
 
+/// En macOS, de momento, sin foto.
+pub fn retratar(_: &WebView, fin: impl FnOnce(String) + 'static) {
+    fin(String::new());
+}
+
 /// Guarda en la carpeta una imagen de la parte visible de la página.
 pub fn capturar(v: &WebView, dir: PathBuf) {
     let fin = RcBlock::new(move |i: *mut NSImage, _: *mut NSError| {

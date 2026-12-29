@@ -36,6 +36,9 @@ impl App {
     /// La página tiene algo que enseñar; si hay un paso en marcha, sale al acabar.
     pub fn pintada(&mut self, id: u32) {
         let Some(i) = self.pos(id) else { return };
+        if self.vuelve_a_su_sitio(i) {
+            return;
+        }
         let p = &mut self.pestanas[i];
         p.pintada = true;
         if let Some(t) = p.tapada.filter(|_| !p.lista) {
