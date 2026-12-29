@@ -298,6 +298,8 @@ pub fn cambiar_extension(_: &WebView, _: &str, activa: Option<bool>) {
 
 pub fn al_recibir_foco(_: &WebView, _: &EventLoopProxy<Ev>) {}
 
+pub fn al_pulsar(_: &WebView, _: u32, _: &EventLoopProxy<Ev>) {}
+
 pub fn imagenes() -> Option<PathBuf> {
     std::env::home_dir().map(|d| d.join("Pictures"))
 }

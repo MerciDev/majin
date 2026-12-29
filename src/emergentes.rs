@@ -189,7 +189,7 @@ impl App {
 
     /// Ocupa el sitio de la página; las demás quedan escondidas hasta que vuelva su pestaña.
     pub fn colocar_emergentes(&self) {
-        let zona = self.zonas().1;
+        let zona = self.trozo(self.activa);
         let frente = self.delante().map(|e| e.id);
         for e in &self.emergentes {
             if Some(e.id) == frente {

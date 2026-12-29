@@ -65,7 +65,9 @@ impl App {
         let (sale, entra) = (&self.pestanas[a], &self.pestanas[i]);
         let visible = sale.vista.is_some() || !entra.url.is_empty();
         if self.completa || !visible {
-            return self.esconder(a);
+            let otra = self.companera_de(sale.id).and_then(|c| self.pos(c));
+            otra.into_iter().chain([a]).for_each(|i| self.esconder(i));
+            return;
         }
         let orden = |id: u32| self.espacios.iter().position(|e| e.id == id);
         let espacio = sale.espacio != entra.espacio;
@@ -102,7 +104,7 @@ impl App {
         }
     }
 
-    fn esconder(&self, i: usize) {
+    pub fn esconder(&self, i: usize) {
         if let Some(v) = &self.pestanas[i].vista {
             let _ = v.set_visible(false);
             motor::descansar(v, true);
@@ -110,10 +112,12 @@ impl App {
     }
 
     pub fn terminar_paso(&mut self) {
-        if let Some(p) = self.paso.take()
-            && let Some(i) = self.pos(p.sale).filter(|_| p.sale != self.activa)
-        {
-            self.esconder(i);
+        if let Some(p) = self.paso.take() {
+            for id in [Some(p.sale), self.companera_de(p.sale)].into_iter().flatten().filter(|id| !self.a_la_vista(*id)) {
+                if let Some(i) = self.pos(id) {
+                    self.esconder(i);
+                }
+            }
         }
     }
 

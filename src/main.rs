@@ -16,6 +16,7 @@ mod emergentes;
 mod musica;
 mod nube;
 mod descargas;
+mod dividir;
 mod espacios;
 #[cfg(windows)]
 #[path = "win/gotero.rs"]
@@ -177,6 +178,9 @@ pub enum Ev {
     Bajada(String, PathBuf, bool),
     Instalada(Option<String>, PathBuf, bool),
     Ventanita(String),
+    /// Se ha pulsado dentro de una página.
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    Pulsada(u32),
     Icono(u32, String),
     Cookies(Vec<cookies::Cookie>),
     /// Resultado de abrir la caja fuerte, y qué se pidió.
@@ -376,6 +380,9 @@ struct App {
     /// Vigía del ratón mientras el lateral está asomado.
     lateral: Option<Arc<AtomicBool>>,
     paso: Option<paso::Paso>,
+    parejas: Vec<dividir::Pareja>,
+    /// Se está arrastrando una pestaña hacia un lado de la página.
+    soltando: bool,
     guardar: bool,
     sesion: bool,
     /// Ventana privada.
@@ -429,7 +436,7 @@ impl App {
     }
 
     fn colocar(&self) {
-        let (b, w) = self.zonas();
+        let b = self.zonas().0;
         if let Some(v) = &self.barra {
             let _ = v.set_bounds(b);
         }
@@ -438,7 +445,15 @@ impl App {
             if self.vista_de(self.activa).is_none() {
                 motor::tapar(v);
             }
-            motor::colocar(v, w);
+            motor::colocar(v, self.trozo(self.activa));
+        }
+        if let Some(id) = self.companera_de(self.activa)
+            && let Some(v) = self.pos(id).and_then(|i| self.pestanas[i].vista.as_ref())
+        {
+            if self.completa || self.vista_de(id).is_none() {
+                motor::tapar(v);
+            }
+            motor::colocar(v, self.trozo(id));
         }
         self.colocar_musica();
         self.colocar_emergentes();
@@ -480,35 +495,42 @@ impl App {
             poner(v, r, aire, lejos);
         }
         if let Some(v) = emergente {
-            poner(v, self.zonas().1, 0.0, 0);
+            // Con la pantalla dividida, solo lo que el lateral le pise a su lado.
+            let w = self.trozo(self.activa);
+            let c = self.cortes(w, if self.cfg.derecha { (0.0, corte) } else { (corte, 0.0) });
+            let propio = if self.cfg.derecha { c.1 } else { c.0 } as f64 / escala;
+            poner(v, w, corte - propio, 0);
         }
     }
 
     fn recortar_pagina(&self) {
         let w = self.zonas().1;
-        let saliente = self.paso.as_ref().and_then(|p| self.vista_de(p.sale));
-        if let Some(v) = self.vista_de(self.activa).or(saliente) {
+        let sale = self.paso.as_ref().map(|p| p.sale);
+        // Cada una con la que tenga al lado.
+        let grupo = |id: u32| [self.companera_de(id).filter(|_| !self.completa), Some(id)].into_iter().flatten().filter_map(|id| self.vista_de(id).map(|v| (v, self.trozo(id))));
+        if grupo(self.activa).chain(sale.into_iter().flat_map(grupo)).next().is_some() {
             let escala = self.ventana.scale_factor();
             let radio = if self.completa { 0.0 } else { self.cfg.radio * escala };
             // Al asomarse, la barra tapa la página: se recorta ese trozo en vez de recolocar la web.
             let tapa = !self.completa && !(self.barra_fija() && self.apertura >= 1.0);
-            let corte = if tapa { (self.apertura * (self.cfg.lado() - MARGEN) * escala) as i32 } else { 0 };
-            let cortes = if self.cfg.derecha { (0, corte) } else { (corte, 0) };
-            let origen = w.position.to_logical::<f64>(escala);
+            let corte = if tapa { self.apertura * (self.cfg.lado() - MARGEN) } else { 0.0 };
+            let lados = if self.cfg.derecha { (0.0, corte) } else { (corte, 0.0) };
             let [x, y, ancho, alto] = self.menu;
-            let hueco = (self.menu_apertura > 0.0)
-                .then(|| [x - origen.x, y - origen.y, ancho, alto * self.menu_apertura, 12.0].map(|n| (n * escala).round() as i32));
             self.colocar_ventanita();
+            let recortar = |v: &WebView, w: Rect, d: (i32, i32)| {
+                let origen = w.position.to_logical::<f64>(escala);
+                let hueco = (self.menu_apertura > 0.0)
+                    .then(|| [x - origen.x, y - origen.y, ancho, alto * self.menu_apertura, 12.0].map(|n| (n * escala).round() as i32));
+                motor::recortar(v, w.size.to_physical(escala), radio as i32, self.cortes(w, lados), hueco, d);
+            };
             let talla = w.size.to_physical::<i32>(escala);
             let Some((sale, d1, d2)) = self.desplazadas(talla.width as f64, talla.height as f64, escala) else {
-                return motor::recortar(v, talla, radio as i32, cortes, hueco, (0, 0));
+                return grupo(self.activa).for_each(|(v, w)| recortar(v, w, (0, 0)));
             };
-            let o = w.position.to_physical::<i32>(escala);
-            for (v, d) in [(self.vista_de(sale), d1), (self.vista_de(self.activa), d2)] {
-                if let Some(v) = v {
-                    motor::recortar(v, talla, radio as i32, cortes, hueco, d);
-                    paso::poner(v, (o.x, o.y), d);
-                }
+            for ((v, w), d) in grupo(sale).map(|x| (x, d1)).chain(grupo(self.activa).map(|x| (x, d2))) {
+                recortar(v, w, d);
+                let o = w.position.to_physical::<i32>(escala);
+                paso::poner(v, (o.x, o.y), d);
             }
         }
     }
@@ -565,6 +587,8 @@ impl App {
             .replace("/*VERSION_CSS*/", include_str!("../ui/version.css"))
             .replace("/*VERSION_JS*/", include_str!("../ui/version.js"))
             .replace("/*NUBE_JS*/", include_str!("../ui/nube.js"))
+            .replace("/*DIVIDIR_CSS*/", include_str!("../ui/dividir.css"))
+            .replace("/*DIVIDIR_JS*/", include_str!("../ui/dividir.js"))
             .replace("/*GOTERO_CSS*/", include_str!("../ui/gotero.css"))
             .replace("/*GOTERO_JS*/", include_str!("../ui/gotero.js"))
             .replace("/*COLOR_CSS*/", include_str!("../ui/color.css"))
@@ -612,7 +636,7 @@ impl App {
 
     fn crear_vista(&mut self, id: u32, url: &str, quieto: bool, fondo: bool) -> Option<WebView> {
         let con_llave = self.con_llave();
-        let mut zona = self.zonas().1;
+        let mut zona = self.trozo(id);
         // Se crea fuera: no se enseña hasta que tenga algo pintado.
         zona.position = LogicalPosition::new(-20_000.0, 0.0).into();
         let (p1, p2, p3, p4) = (self.proxy.clone(), self.proxy.clone(), self.proxy.clone(), self.proxy.clone());
@@ -650,6 +674,7 @@ impl App {
         let v = b.with_url(url).build_as_child(&self.ventana).ok()?;
         motor::atajos(&v, &self.proxy, false);
         motor::al_recibir_foco(&v, &self.proxy);
+        motor::al_pulsar(&v, id, &self.proxy);
         motor::vigilar(&v, id, &self.proxy);
         if self.pos(id).is_some_and(|i| self.pestanas[i].despierta) {
             motor::mantener(&v, true);
@@ -776,6 +801,7 @@ impl App {
                 }
             }
             self.ordenar();
+            self.leer_parejas(&v);
             self.partir_de(v);
             if urls.is_empty() {
                 self.nueva(String::new());
@@ -798,6 +824,7 @@ impl App {
             }
         }
         self.ordenar();
+        self.leer_parejas(&v);
         self.partir_de(v);
         match activa {
             Some(id) => self.activar(id),
@@ -915,7 +942,10 @@ impl App {
             && let Some(a) = self.pos(self.activa)
         {
             self.pestanas[a].uso = Instant::now();
-            self.empezar_paso(a, i);
+            // Entre las dos de una pantalla dividida solo cambia cuál manda.
+            if !self.a_la_vista(id) {
+                self.empezar_paso(a, i);
+            }
         }
         self.activa = id;
         let espacio = self.pestanas[i].espacio;
@@ -949,6 +979,7 @@ impl App {
                 }
             }
         }
+        self.acompanar();
         self.colocar();
         self.guardar = true;
     }
@@ -1086,7 +1117,7 @@ impl App {
 
     fn cerrar(&mut self, id: u32) {
         let Some(i) = self.pos(id) else { return };
-        let relevo = self.relevo(id);
+        let relevo = self.separar(id).or_else(|| self.relevo(id));
         let mut cerrada = self.pestanas.remove(i);
         if cerrada.vista.is_some() {
             self.vaciar_luego();
@@ -1107,6 +1138,7 @@ impl App {
                 None => self.nueva(String::new()),
             }
         }
+        self.colocar();
     }
 
     fn vista_activa(&self) -> Option<&WebView> {
@@ -1197,7 +1229,7 @@ impl App {
     }
 
     fn dormir(&mut self, id: u32) {
-        if id == self.activa || self.bajando(id) {
+        if self.a_la_vista(id) || self.bajando(id) {
             return;
         }
         if let Some(i) = self.pos(id) {
@@ -1323,7 +1355,7 @@ impl App {
         let mut candidatas: Vec<(Instant, u32)> = self
             .pestanas
             .iter()
-            .filter(|p| p.id != self.activa && !self.es_musica(p.id) && !p.despierta && !p.protegida && !self.bajando(p.id) && !p.reproduce())
+            .filter(|p| !self.a_la_vista(p.id) && !self.es_musica(p.id) && !p.despierta && !p.protegida && !self.bajando(p.id) && !p.reproduce())
             .filter(|p| p.vista.as_ref().is_some_and(|v| !motor::suena(v)))
             .map(|p| (p.uso, p.id))
             .collect();
@@ -1384,6 +1416,7 @@ impl App {
     fn pintar(&mut self) {
         self.decir_sitios();
         self.podar_emergentes();
+        self.podar_parejas();
         if let Ok(h) = wry::raw_window_handle::HasWindowHandle::window_handle(&self.ventana) {
             emergentes::preparar(emergentes::Fabrica { proxy: self.proxy.clone(), padre: h.as_raw(), con_llave: self.con_llave() });
         }
@@ -1420,7 +1453,7 @@ impl App {
             "ancho": self.cfg.lado(), "visible": self.asomada || self.barra_fija(),
             "derecha": self.cfg.derecha, "ocultar": self.cfg.ocultar, "arriba": self.cfg.arriba,
             "pantallas": self.pantallas, "pantalla": self.cfg.pantalla,
-            "privada": self.privada, "marcada": self.pos(self.activa).is_some_and(|i| self.marcadores.tiene(&self.pestanas[i].url)), "version": self.version(), "nube": self.json_nube(), "cfg": self.cfg.vista(), "inicial": self.inicial, "ritmo": self.cfg.animacion_ms, "rechazar": self.cfg.rechazar, "limpiar": self.cfg.limpiar,
+            "privada": self.privada, "marcada": self.pos(self.activa).is_some_and(|i| self.marcadores.tiene(&self.pestanas[i].url)), "version": self.version(), "nube": self.json_nube(), "dividida": self.json_dividir(), "cfg": self.cfg.vista(), "inicial": self.inicial, "ritmo": self.cfg.animacion_ms, "rechazar": self.cfg.rechazar, "limpiar": self.cfg.limpiar,
         }).to_string();
         if estado != self.enviado
             && let Some(b) = &self.barra
@@ -1518,6 +1551,7 @@ impl App {
             "ajuste" => self.ajustar(&m["valores"], m["pantalla"].as_str()),
             "ajustes" => self.abrir_interna(AJUSTES),
             "nube" => self.orden_nube(&m),
+            "dividir" => self.orden_dividir(&m, id),
             "procesos" if m["que"] == "ver" => self.pedir_procesos(),
             "procesos" => self.abrir_interna(PROCESOS),
             "historial" => match m["que"].as_str().unwrap_or("") {
@@ -1533,7 +1567,7 @@ impl App {
                     self.dormir(id);
                 }
                 // Las que no se pueden dormir (suenan, están protegidas…) gastan lo mínimo hasta que se vuelvan a ver.
-                for p in self.pestanas.iter().filter(|p| p.id != self.activa) {
+                for p in self.pestanas.iter().filter(|p| !self.a_la_vista(p.id)) {
                     if let Some(v) = &p.vista {
                         motor::descansar(v, true);
                     }
@@ -1748,6 +1782,11 @@ impl App {
             Ev::Bajada(id, dir, bien) => self.bajada(id, dir, bien),
             Ev::Instalada(id, dir, tienda) => self.instalada(id, dir, tienda),
             Ev::Ventanita(t) => self.aviso_ventanita(&t),
+            Ev::Pulsada(id) => {
+                if self.companera_de(self.activa) == Some(id) {
+                    self.activar(id);
+                }
+            }
             Ev::Completa(id, si) => {
                 if id == self.activa {
                     let youtube = self.pos(id).and_then(|i| bloqueo::sitio(&self.pestanas[i].url)).is_some_and(|s| bloqueo::permitido(&s, &["youtube.com".into()]));
@@ -1937,6 +1976,8 @@ fn main() {
         completa: false,
         borde: None,
         paso: None,
+        parejas: vec![],
+        soltando: false,
         guardar: false,
         sesion: op.urls.is_empty() && !op.temporal,
         privada: op.privada,

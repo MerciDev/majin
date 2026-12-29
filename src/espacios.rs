@@ -145,13 +145,15 @@ impl App {
         if !self.pestanas[i].fija || self.cfg.cierre_fijadas == "cerrar" {
             return self.cerrar(id);
         }
+        let companera = self.separar(id);
         if id == self.activa {
-            match self.relevo(id) {
+            match companera.or_else(|| self.relevo(id)) {
                 Some(otra) => self.activar(otra),
                 None => self.nueva(String::new()),
             }
         }
         self.dormir(id);
+        self.colocar();
         if self.cfg.cierre_fijadas == "restablecer"
             && let Some(i) = self.pos(id).filter(|i| self.pestanas[*i].vista.is_none())
         {

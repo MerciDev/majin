@@ -190,6 +190,7 @@ footer span { line-height: 28px; white-space: nowrap; }
 #privada-marca[hidden] { display: none; }
 .pdf-barra[hidden] { display: none; }
 /*VERSION_CSS*/
+/*DIVIDIR_CSS*/
 /*COLOR_CSS*/
 /*ESPACIOS_CSS*/
 /*BUSCADOR_CSS*/
@@ -586,6 +587,7 @@ function pintar(e) {
   pintarClaves();
   pintarNube();
   pintarEspera(e);
+  pintarDividida(e);
   pintarBuscador();
   pintarPanel();
   pintarMedio(e.medio);
@@ -614,6 +616,7 @@ $('marcar').onclick = () => enviar('marcadores', { que: 'alternar' });
 /*MUSICA_JS*/
 /*VERSION_JS*/
 /*NUBE_JS*/
+/*DIVIDIR_JS*/
 /*GLOBO_JS*/
 function ensenarSalida(si) {
   const s = $('salida'), abierta = s.matches(':popover-open');

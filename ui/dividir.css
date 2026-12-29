@@ -1,0 +1,17 @@
+#dos, #lados { position: fixed; inset: 8px 8px 8px var(--ancho, 240px); display: flex; pointer-events: none; }
+.derecha :is(#dos, #lados) { inset: 8px var(--ancho, 240px) 8px 8px; }
+.arriba :is(#dos, #lados) { top: 48px; }
+:is(#dos, #lados).suelta { left: 8px; right: 8px; }
+:is(#dos, #lados)[hidden] { display: none; }
+#dos > div { border-radius: 12px; background: var(--velo); }
+#dos > div.manda { box-shadow: 0 0 0 2px color-mix(in srgb, var(--acento) 70%, transparent); }
+#dos > :first-child { width: calc((100% - 8px) * var(--parte)); }
+#dos > :last-child { flex: 1; }
+#dos > button { position: relative; z-index: 1; flex: none; width: 8px; height: auto; padding: 0; border-radius: 4px; cursor: col-resize; pointer-events: auto; opacity: 1; background: none; }
+#dos > button::before { content: ''; position: absolute; inset: calc(50% - 18px) 2px; border-radius: 2px; background: var(--texto); opacity: .35; transition: opacity .12s; }
+#dos > button:is(:hover, :focus-visible, .tirando)::before { opacity: .9; }
+#lados { justify-content: space-between; }
+#lados > div { display: grid; place-items: center; width: 114px; border-radius: 12px; background: var(--velo); box-shadow: var(--canto); pointer-events: auto; }
+#lados > div.encima { background: var(--velo-alto); box-shadow: inset 0 0 0 2px var(--acento); }
+#lados svg { width: 26px; height: 26px; pointer-events: none; }
+.p.al-lado:not(.activa) { background: var(--velo); box-shadow: var(--canto); }

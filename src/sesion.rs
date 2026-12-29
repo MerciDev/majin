@@ -182,6 +182,9 @@ impl App {
             if self.sesion {
                 (v["activa"], v["ultima"]) = (json!(p.id == activa), json!(self.espacios.iter().any(|e| e.activa == p.id)));
             }
+            if let Some(x) = self.json_pareja(p.id) {
+                v["par"] = x;
+            }
             if self.cfg.historial {
                 v["ruta"] = p.ruta.guardar();
             }
@@ -310,6 +313,7 @@ impl App {
         for id in fuera {
             self.cerrar(id);
         }
+        self.leer_parejas(v);
         self.colocar();
     }
 }

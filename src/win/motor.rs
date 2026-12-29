@@ -162,6 +162,19 @@ pub fn al_recibir_foco(v: &WebView, proxy: &EventLoopProxy<Ev>) {
     let _ = unsafe { v.controller().add_GotFocus(&h, &mut 0) };
 }
 
+/// Avisa con `Ev::Pulsada` si el teclado llega a la página por un clic, y no porque ella lo pida.
+pub fn al_pulsar(v: &WebView, id: u32, proxy: &EventLoopProxy<Ev>) {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON};
+    let proxy = proxy.clone();
+    let h = FocusChangedEventHandler::create(Box::new(move |_, _| {
+        if [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON].iter().any(|b| unsafe { GetAsyncKeyState(b.0 as i32) } != 0) {
+            let _ = proxy.send_event(Ev::Pulsada(id));
+        }
+        Ok(())
+    }));
+    let _ = unsafe { v.controller().add_GotFocus(&h, &mut 0) };
+}
+
 pub fn sha256(d: &[u8]) -> Option<[u8; 32]> {
     let mut h = [0; 32];
     unsafe { BCryptHash(BCRYPT_SHA256_ALG_HANDLE, None, d, &mut h) }.is_ok().then_some(h)
