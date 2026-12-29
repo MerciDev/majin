@@ -102,6 +102,12 @@ const VIGIA: &str = r#"(() => {
   }).observe({ type: 'paint', buffered: true });
   const avisar = () => window.ipc && window.ipc.postMessage('proteger');
   addEventListener('input', e => { if (e.isTrusted) avisar(); }, { capture: true });
+  const toque = e => {
+    if (!e.isTrusted) return;
+    for (const t of ['pointerdown', 'keydown']) removeEventListener(t, toque, true);
+    window.ipc && window.ipc.postMessage('tocada');
+  };
+  for (const t of ['pointerdown', 'keydown']) addEventListener(t, toque, { capture: true, passive: true });
   // Una pestaña de otra ventana de Majin pasa por encima: se avisa para que salga el lateral.
   let arrastre = 0;
   addEventListener('dragover', e => {
@@ -133,6 +139,8 @@ pub enum Ev {
     Carga(u32, bool, String),
     /// Empieza a ir a otra página.
     Cargando(u32, u64, String),
+    /// Primer clic o tecla en la página.
+    Tocada(u32),
     /// Ha terminado ese viaje, bien o mal.
     Cargada(u32, u64),
     /// La animación de carga ya se ha visto lo suficiente.
@@ -189,7 +197,7 @@ pub enum Ev {
     Pack(serde_json::Value),
     /// Enlace de verdad sacado de la página de un archivo.
     PackDirecto(String),
-    PdfTraido(Option<(String, Vec<u8>)>),
+    PdfTraido(u32, Option<(String, Vec<u8>)>),
     /// Ya hace rato que se copió una contraseña.
     Copiada(u32),
     Atajo(Atajo),
@@ -215,6 +223,8 @@ pub enum Atajo {
     Marcadores,
     Pagina(&'static str),
     Rotar(bool),
+    /// Atrás (`false`) o adelante cuando el motor ya no puede.
+    Paso(bool),
     Cuentagotas,
 }
 
@@ -223,6 +233,7 @@ pub fn aviso_web(id: u32, url: &str, t: &str) -> Option<Ev> {
     let resto = |p: &str| t.strip_prefix(p).map(String::from);
     Some(match t {
         "proteger" => Ev::Proteger(id),
+        "tocada" => Ev::Tocada(id),
         "fondo" => Ev::Fondo,
         "pintada" => Ev::Pintada(id),
         "fotograma" => Ev::Fotograma(id),
@@ -292,6 +303,8 @@ struct Pestana {
     zoom: f64,
     /// Enseña un PDF.
     pdf: bool,
+    /// De qué pestaña salió, para volver a ella con «Atrás».
+    madre: Option<u32>,
     vista: Option<WebView>,
 }
 
@@ -881,6 +894,7 @@ impl App {
             empezar: false,
             zoom: 1.0,
             pdf: false,
+            madre: None,
             vista: None,
         });
         self.guardar = true;
@@ -981,9 +995,9 @@ impl App {
     /// El PDF de la pestaña, en la herramienta: se vuelve a leer, porque el motor no da el suyo.
     fn editar_pdf(&mut self) {
         let Some(url) = self.pos(self.activa).map(|i| self.pestanas[i].url.clone()).filter(|u| !pdf::es_pdf(u)) else { return };
-        let proxy = self.proxy.clone();
+        let (de, proxy) = (self.activa, self.proxy.clone());
         std::thread::spawn(move || {
-            let _ = proxy.send_event(Ev::PdfTraido(pdf::traer(&url)));
+            let _ = proxy.send_event(Ev::PdfTraido(de, pdf::traer(&url)));
         });
     }
 
@@ -1241,7 +1255,7 @@ impl App {
         let Some(i) = self.pos(self.activa) else { return };
         self.pestanas[i].url = url.clone();
         self.pestanas[i].empezar = true;
-        self.pestanas[i].empezar = true;
+        self.pestanas[i].ruta.cortar();
         if let Some(titulo) = interna(&url) {
             self.pestanas[i].vista = None;
             self.pestanas[i].titulo = titulo.into();
@@ -1578,8 +1592,8 @@ impl App {
             "minimizar" => self.ventana.set_minimized(true),
             "maximizar" => self.ventana.set_maximized(!self.ventana.is_maximized()),
             "salir" => self.salir(),
-            "atras" => guion("history.back()"),
-            "adelante" => guion("history.forward()"),
+            "atras" => self.dar_paso(false),
+            "adelante" => self.dar_paso(true),
             "recargar" => guion("location.reload()"),
             _ => {}
         }
@@ -1622,6 +1636,7 @@ impl App {
             },
             Atajo::Ajustes => self.abrir_interna(AJUSTES),
             Atajo::Reabrir => self.reabrir(),
+            Atajo::Paso(adelante) => self.dar_paso(adelante),
             Atajo::Completa => self.pantalla_completa(self.ventana.fullscreen().is_none(), true),
             Atajo::Escape => self.salir_completa(),
             Atajo::Salir => self.salir(),
@@ -1678,7 +1693,12 @@ impl App {
                     self.pintar();
                 }
             }
-            Ev::PdfTraido(t) => self.nueva(t.map_or(pdf::URL.into(), |(n, b)| pdf::dejar(n, b))),
+            Ev::PdfTraido(de, t) => {
+                self.nueva(t.map_or(pdf::URL.into(), |(n, b)| pdf::dejar(n, b)));
+                if let Some(i) = self.pos(self.activa) {
+                    self.pestanas[i].madre = Some(de);
+                }
+            }
             Ev::Bw(b) => self.llega_bw(b),
             Ev::Copiada(t) => self.olvidar_copia(Some(t)),
             Ev::Video(id, t) => self.estado_video(id, &t),
@@ -1771,6 +1791,10 @@ impl App {
             #[cfg(windows)]
             Ev::PreguntarBajada(n) => bajada::preguntar(n, &self.proxy),
             Ev::Cargando(id, viaje, url) => {
+                // En un PDF los clics no se ven.
+                if let Some(i) = self.pos(id).filter(|i| !self.pestanas[*i].pdf) {
+                    self.pestanas[i].ruta.sale();
+                }
                 // Un correo o una llamada abren otra aplicación y la página se queda.
                 if let Some(i) = self.pos(id).filter(|_| url.starts_with("http") || url.starts_with("file:")) {
                     self.vigilar_vacia(i, viaje, &url);
@@ -1787,6 +1811,11 @@ impl App {
             Ev::Destapar(id, visita) => self.destapar(id, visita),
             Ev::Vacia(id, visita) => self.tapar_vacia(id, visita),
             Ev::Ruta(id, v) => self.cambia_ruta(id, &v),
+            Ev::Tocada(id) => {
+                if let Some(i) = self.pos(id) {
+                    self.pestanas[i].ruta.tocar();
+                }
+            }
             Ev::Pintada(id) => {
                 if self.pos(id).is_some_and(|i| self.pestanas[i].llegada) {
                     self.pintada(id);

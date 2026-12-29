@@ -618,6 +618,17 @@ fn ruta_de(w: &WKWebView, id: u32, proxy: &EventLoopProxy<Ev>) {
     let _ = proxy.send_event(Ev::Ruta(id, json!({"currentIndex": actual, "entries": entradas})));
 }
 
+pub fn volver(v: &WebView, adelante: bool) -> bool {
+    let w = vista(v);
+    unsafe {
+        let puede = if adelante { w.canGoForward() } else { w.canGoBack() };
+        if puede {
+            let _ = if adelante { w.goForward() } else { w.goBack() };
+        }
+        puede
+    }
+}
+
 pub fn ir_a_entrada(v: &WebView, entrada: i64) {
     let w = vista(v);
     if let Some(e) = recorrido(&w).0.get(entrada as usize) {

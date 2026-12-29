@@ -389,6 +389,7 @@ pub fn zoom(v: &WebView) -> f64 {
 /// En las páginas, buscar e imprimir se dejan al motor: muchas webs tienen los suyos.
 pub fn atajos(v: &WebView, proxy: &EventLoopProxy<Ev>, barra: bool) {
     let proxy = proxy.clone();
+    let w = v.webview();
     let h = AcceleratorKeyPressedEventHandler::create(Box::new(move |_, args| unsafe {
         let Some(args) = args else { return Ok(()) };
         let (mut tipo, mut tecla) = (COREWEBVIEW2_KEY_EVENT_KIND::default(), 0u32);
@@ -413,6 +414,16 @@ pub fn atajos(v: &WebView, proxy: &EventLoopProxy<Ev>, barra: bool) {
                 let _ = proxy.send_event(Ev::Atajo(Atajo::Cuentagotas));
                 return Ok(());
             }
+        }
+        // Alt y las flechas las lleva el motor mientras tenga recorrido.
+        if tipo == COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN && !barra && !pulsada(VK_CONTROL.0) && (tecla == 0x25 || tecla == 0x27) {
+            let (adelante, mut puede) = (tecla == 0x27, BOOL(0));
+            let _ = if adelante { w.CanGoForward(&mut puede) } else { w.CanGoBack(&mut puede) };
+            if !puede.as_bool() {
+                args.SetHandled(true)?;
+                let _ = proxy.send_event(Ev::Atajo(Atajo::Paso(adelante)));
+            }
+            return Ok(());
         }
         // Alt Gr llega como Ctrl+Alt.
         if tipo != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN || !pulsada(VK_CONTROL.0) || pulsada(VK_MENU.0) {
@@ -643,6 +654,15 @@ fn ruta_de(w: &ICoreWebView2, id: u32, proxy: &EventLoopProxy<Ev>) {
     pedir(w, "Page.getNavigationHistory", serde_json::json!({}), move |v| {
         let _ = proxy.send_event(Ev::Ruta(id, v));
     });
+}
+
+/// Atrás o adelante, si el motor tiene a dónde.
+pub fn volver(v: &WebView, adelante: bool) -> bool {
+    let (w, mut puede) = (v.webview(), BOOL(0));
+    unsafe {
+        let _ = if adelante { w.CanGoForward(&mut puede) } else { w.CanGoBack(&mut puede) };
+        puede.as_bool() && if adelante { w.GoForward() } else { w.GoBack() }.is_ok()
+    }
 }
 
 pub fn ir_a_entrada(v: &WebView, entrada: i64) {
