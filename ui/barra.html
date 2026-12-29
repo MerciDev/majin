@@ -320,6 +320,8 @@ const esPropia = url => url.startsWith('majin:');
 for (const b of document.querySelectorAll('[data-op]')) b.onclick = () => enviar(b.dataset.op);
 // Solo la barra superior mueve la ventana.
 addEventListener('mousedown', e => {
+  // Con la rueda se cierran pestañas: que no empiece el desplazamiento rápido.
+  if (e.button === 1 && e.target.closest('#lista, #espacios')) e.preventDefault();
   if (e.button) return;
   if (e.target.id === 'borde') return enviar('estirar');
   if (!e.target.closest('header') || e.target.closest('button, label, input, #campo')) return;
