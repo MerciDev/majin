@@ -15,7 +15,7 @@
   principal.querySelector('[data-orden=marcadores] kbd').textContent = '⌘ ⇧ O';
   principal.querySelector('[data-orden=tareas]').remove();
   const quitar = (l, f) => { const i = l.findIndex(f); if (i >= 0) l.splice(i, 1); };
-  quitar(SECCIONES, s => s[0] === 'Extensiones');
+  for (const n of ['Extensiones', 'Control por IA']) quitar(SECCIONES, s => s[0] === n);
   for (const c of ['modo_juego', 'reserva_mb', 'gpu']) quitar(SECCIONES[0][2].Rendimiento, f => f[1] === c);
   for (const [, , grupos] of SECCIONES) for (const l of Object.values(grupos)) for (const f of l) {
     if (f[0] === 'tecla') f[2] = f[1] === 'Salir' ? '⌘ Q' : f[1] === 'Nueva ventana' ? '⌘ N' : tecla(f[2]);

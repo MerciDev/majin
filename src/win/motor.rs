@@ -604,6 +604,22 @@ fn pedir(w: &ICoreWebView2, metodo: &str, params: serde_json::Value, fin: impl F
     let _ = unsafe { w.CallDevToolsProtocolMethod(&metodo, &params, &fin) };
 }
 
+/// Una orden de Chromium. Si falla, `fin` se tira sin llamarlo.
+pub fn pedir_a(v: &WebView, metodo: &str, params: serde_json::Value, fin: impl FnOnce(serde_json::Value) + 'static) {
+    pedir(&v.webview(), metodo, params, fin);
+}
+
+/// Ejecuta algo en la página sin que ella lo vea ni pueda cambiarlo.
+pub fn guion_aparte(v: &WebView, guion: String, fin: impl FnOnce(serde_json::Value) + 'static) {
+    let w = v.webview();
+    let (w2, w3) = (w.clone(), w.clone());
+    pedir(&w, "Page.getFrameTree", serde_json::json!({}), move |r| {
+        pedir(&w2, "Page.createIsolatedWorld", serde_json::json!({"frameId": r["frameTree"]["frame"]["id"], "worldName": "majin-ia"}), move |r| {
+            pedir(&w3, "Runtime.evaluate", serde_json::json!({"expression": guion, "contextId": r["executionContextId"], "returnByValue": true, "silent": true}), fin);
+        });
+    });
+}
+
 /// Escribe una cuenta en los campos de la página, sin que la web pueda meterse por medio.
 pub fn rellenar(v: &WebView, origen: String, datos: serde_json::Value) {
     let w = v.webview();

@@ -13,7 +13,7 @@ use std::{
 use zeroize::Zeroizing;
 
 /// Ajustes propios de cada equipo.
-const DE_AQUI: [&str; 17] = ["webs", "actualizar", "vpn_salida", "derecha", "ocultar", "arriba", "contraida", "ancho", "pantallas", "gpu", "ram_mb", "max_vivas", "minutos", "reserva_mb", "tema", "vpn", "bajadas_carpeta"];
+const DE_AQUI: [&str; 18] = ["webs", "ia", "actualizar", "vpn_salida", "derecha", "ocultar", "arriba", "contraida", "ancho", "pantallas", "gpu", "ram_mb", "max_vivas", "minutos", "reserva_mb", "tema", "vpn", "bajadas_carpeta"];
 const CADA: Duration = Duration::from_secs(5);
 /// Las pestañas abiertas cambian a cada rato: se cuentan con más calma.
 const CADA_ABIERTAS: Duration = Duration::from_secs(60);

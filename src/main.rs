@@ -20,6 +20,8 @@ mod dormir;
 mod emergentes;
 mod musica;
 mod notas;
+#[cfg(windows)]
+mod ia;
 mod nube;
 mod servidor;
 mod descargas;
@@ -244,6 +246,8 @@ pub enum Ev {
     /// Archivos leídos de un pack de enlaces.
     Pack(serde_json::Value),
     Nube(nube::Recado),
+    #[cfg(windows)]
+    Ia(ia::Pide, ia::Fin),
     /// Enlace de verdad sacado de la página de un archivo.
     PackDirecto(String),
     PdfTraido(u32, Option<(String, Vec<u8>)>),
@@ -392,6 +396,8 @@ struct App {
     reposo: reposo::Reposo,
     juego: juego::Juego,
     nube: nube::Nube,
+    #[cfg(windows)]
+    ia: ia::Ia,
     ventanita: Option<extensiones::Ventanita>,
     emergentes: Vec<emergentes::Emergente>,
     /// La pestaña de la música y si se está viendo.
@@ -657,6 +663,7 @@ impl App {
             .replace("/*VERSION_CSS*/", include_str!("../ui/version.css"))
             .replace("/*VERSION_JS*/", include_str!("../ui/version.js"))
             .replace("/*NUBE_JS*/", include_str!("../ui/nube.js"))
+            .replace("/*IA_JS*/", include_str!("../ui/ia.js"))
             .replace("/*PERMISOS_CSS*/", include_str!("../ui/permisos.css"))
             .replace("/*NOTAS_CSS*/", include_str!("../ui/notas.css"))
             .replace("/*NOTAS_JS*/", include_str!("../ui/notas.js"))
@@ -1203,6 +1210,8 @@ impl App {
             }
         }
         self.colocar();
+        #[cfg(windows)]
+        self.mirar_ia();
     }
 
     fn cerrar(&mut self, id: u32) {
@@ -1486,6 +1495,8 @@ impl App {
         self.reposar();
         self.mirar_ejecutable();
         self.mirar_nube();
+        #[cfg(windows)]
+        self.mirar_ia();
     }
 
     fn pintar(&mut self) {
@@ -1516,6 +1527,10 @@ impl App {
             })
             .collect();
         let (espacios, carpetas) = self.json_espacios();
+        #[cfg(windows)]
+        let ia = self.json_ia();
+        #[cfg(not(windows))]
+        let ia = "";
         let medio = self.json_medio();
         let estado = json!({
             "medio": medio,
@@ -1529,7 +1544,7 @@ impl App {
             "ancho": self.cfg.lado(), "visible": self.asomada || self.barra_fija(),
             "derecha": self.cfg.derecha, "ocultar": self.cfg.ocultar, "arriba": self.cfg.arriba,
             "pantallas": self.pantallas, "pantalla": self.cfg.pantalla,
-            "privada": self.privada, "marcada": self.pos(self.activa).is_some_and(|i| self.marcadores.tiene(&self.pestanas[i].url)), "version": self.version(), "nube": self.json_nube(), "dividida": self.json_dividir(), "permiso": self.json_permiso(), "web": self.json_web(), "cfg": self.cfg.vista(), "inicial": self.inicial, "ritmo": self.cfg.animacion_ms, "rechazar": self.cfg.rechazar, "limpiar": self.cfg.limpiar,
+            "privada": self.privada, "marcada": self.pos(self.activa).is_some_and(|i| self.marcadores.tiene(&self.pestanas[i].url)), "version": self.version(), "nube": self.json_nube(), "ia": ia, "dividida": self.json_dividir(), "permiso": self.json_permiso(), "web": self.json_web(), "cfg": self.cfg.vista(), "inicial": self.inicial, "ritmo": self.cfg.animacion_ms, "rechazar": self.cfg.rechazar, "limpiar": self.cfg.limpiar,
         }).to_string();
         if estado != self.enviado
             && let Some(b) = &self.barra
@@ -1629,6 +1644,8 @@ impl App {
             "ajuste" => self.ajustar(&m["valores"], m["pantalla"].as_str()),
             "ajustes" => self.abrir_interna(AJUSTES),
             "nube" => self.orden_nube(&m),
+            #[cfg(windows)]
+            "ia" => self.orden_ia(&m),
             "dividir" => self.orden_dividir(&m, id),
             "permiso" => self.orden_permiso(&m),
             "importar" => self.orden_importar(&m),
@@ -1815,6 +1832,8 @@ impl App {
             Ev::VersionPuesta(bien) => self.version_puesta(bien),
             Ev::Pack(l) => self.llega_pack(l),
             Ev::Nube(r) => self.llega_nube(r),
+            #[cfg(windows)]
+            Ev::Ia(p, fin) => self.atender_ia(p, fin),
             Ev::PackDirecto(u) => self.llega_directo(u),
             Ev::EsPdf(id, si) => {
                 if let Some(i) = self.pos(id).filter(|i| self.pestanas[*i].pdf != si) {
@@ -2042,6 +2061,8 @@ fn main() {
         reposo: Default::default(),
         juego: Default::default(),
         nube: Default::default(),
+        #[cfg(windows)]
+        ia: Default::default(),
         pestanas: vec![],
         ventanita: None,
         emergentes: vec![],
@@ -2119,6 +2140,8 @@ fn main() {
     app.leer_extensiones();
     app.mirar_caja();
     app.abrir_nube();
+    #[cfg(windows)]
+    app.mirar_ia();
     if let Some(b) = &app.barra {
         motor::cambiar_extension(b, bloqueo::NOMBRE, Some(app.cfg.bloqueo));
     }

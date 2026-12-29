@@ -16,6 +16,8 @@ pub struct Config {
     pub animacion_ms: u64,
     /// Buscar y poner las versiones nuevas sin preguntar.
     pub actualizar: bool,
+    /// Que una IA de este equipo pueda manejar el navegador.
+    pub ia: bool,
     pub rechazar: bool,
     pub limpiar: bool,
     /// Sitios cuyas cookies no se borran al cerrar.
@@ -141,6 +143,7 @@ impl Config {
             cristal: v["cristal"] != false,
             animacion_ms: v["animacion_ms"].as_u64().unwrap_or(220).min(5000),
             actualizar: v["actualizar"] != false,
+            ia: v["ia"] == true,
             rechazar: v["rechazar"] != false,
             limpiar: v["limpiar"] != false,
             conservar: match v["conservar"].as_array() {
@@ -294,7 +297,7 @@ impl Config {
             "max_vivas": self.max_vivas, "minutos": self.minutos, "ram_mb": self.ram_mb,
             "ancho": self.comun["ancho"], "pantallas": self.pantallas, "buscador": self.buscador, "gpu": self.gpu,
             "derecha": self.comun["derecha"], "ocultar": self.comun["ocultar"], "arriba": self.comun["arriba"],
-            "actualizar": self.actualizar, "rechazar": self.rechazar, "limpiar": self.limpiar, "conservar": self.conservar,
+            "actualizar": self.actualizar, "ia": self.ia, "rechazar": self.rechazar, "limpiar": self.limpiar, "conservar": self.conservar,
             "animacion_ms": self.animacion_ms, "cristal": self.cristal, "bloqueo": self.bloqueo, "sin_bloqueo": self.sin_bloqueo, "radio": self.radio,
             "modo_juego": self.modo_juego, "yt_ligero": self.yt_ligero, "yt_ventana": self.yt_ventana, "yt_sin_anuncios": self.yt_sin_anuncios, "yt_audio": self.yt_audio, "yt_luz": self.yt_luz, "yt_luz_fuerza": self.yt_luz_fuerza, "yt_luz_blur": self.yt_luz_blur,
             "webs_oscuras": self.webs_oscuras, "webs": self.webs, "lectura": self.lectura, "sin_oscuro": self.sin_oscuro, "yt_descripcion": self.yt_descripcion,
