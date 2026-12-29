@@ -237,6 +237,11 @@ impl App {
     }
 
     /// Cerrar la página cortaría lo que está bajando: se queda escondida y en blanco hasta que acabe.
+    /// Alguna en marcha, en pausa o con su página aún abierta.
+    pub fn hay_descargas(&self) -> bool {
+        !self.descargas.sueltas.is_empty() || self.descargas.lista.iter().any(|d| d.viva())
+    }
+
     pub fn soltar_pagina(&mut self, p: &mut Pestana) {
         if self.bajando(p.id)
             && let Some(v) = p.vista.take()

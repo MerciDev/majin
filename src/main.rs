@@ -39,6 +39,7 @@ mod red;
 #[cfg(any(test, target_os = "macos"))]
 #[path = "mac/reglas.rs"]
 mod reglas;
+mod reposo;
 mod ruta;
 mod sesion;
 #[cfg_attr(windows, path = "win/sistema.rs")]
@@ -142,6 +143,8 @@ pub enum Ev {
     Fotograma(u32),
     /// Hay una pestaña arrastrándose por encima de una página.
     Arrastre,
+    /// Si una página dibuja por su cuenta.
+    Lienzo(u32, bool),
     /// Otra ventana se ha quedado con esta pestaña.
     Entregada(u32),
     /// Una navegación (por su número) lleva un rato sin pintar nada.
@@ -305,6 +308,7 @@ struct App {
     pestanas: Vec<Pestana>,
     descargas: descargas::Descargas,
     packs: packs::Packs,
+    reposo: reposo::Reposo,
     ventanita: Option<extensiones::Ventanita>,
     emergentes: Vec<emergentes::Emergente>,
     /// La pestaña de la música y si se está viendo.
@@ -1066,6 +1070,9 @@ impl App {
         let Some(i) = self.pos(id) else { return };
         let relevo = self.relevo(id);
         let mut cerrada = self.pestanas.remove(i);
+        if cerrada.vista.is_some() {
+            self.vaciar_luego();
+        }
         self.soltar_pagina(&mut cerrada);
         if !cerrada.url.is_empty() && interna(&cerrada.url).is_none() {
             self.cerradas.push(cerrada.url.clone());
@@ -1179,11 +1186,14 @@ impl App {
             self.leer_estado(i);
             let p = &mut self.pestanas[i];
             p.zoom = p.vista.as_ref().map_or(p.zoom, motor::zoom);
-            p.vista = None;
+            let habia = p.vista.take().is_some();
             p.cargando = false;
             p.protegida = false;
             p.avance = None;
             p.sonido.olvidar();
+            if habia {
+                self.vaciar_luego();
+            }
         }
     }
 
@@ -1348,6 +1358,8 @@ impl App {
         // Antes de borrar cookies, que se sepa qué ha dejado abierto otra ventana.
         self.guardar_sesion(false);
         self.limpiar_cookies();
+        self.reposar();
+        self.mirar_ejecutable();
     }
 
     fn pintar(&mut self) {
@@ -1506,6 +1518,7 @@ impl App {
                         motor::descansar(v, true);
                     }
                 }
+                self.liberar_motor();
             }
             "hueco" => {
                 let abre = m["alto"].is_number();
@@ -1593,6 +1606,8 @@ impl App {
         self.pestanas.clear();
         self.ventanita = None;
         self.barra = None;
+        // Puede quedarse escondida mientras otra use su motor.
+        sistema::decir_calma(&self.ventana, true);
     }
 
     fn atajo(&mut self, a: Atajo) {
@@ -1723,6 +1738,7 @@ impl App {
                     }
                 }
             }
+            Ev::Lienzo(id, hay) => self.llega_lienzo(id, hay),
             Ev::Entregada(id) => self.pestana_entregada(id),
             Ev::Arrastre => {
                 if let Some(b) = &self.barra {
@@ -1844,6 +1860,7 @@ fn main() {
         version: Default::default(),
         descargas: Default::default(),
         packs: Default::default(),
+        reposo: Default::default(),
         pestanas: vec![],
         ventanita: None,
         emergentes: vec![],

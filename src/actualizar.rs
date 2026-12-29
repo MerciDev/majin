@@ -6,7 +6,7 @@ use sha2::{Digest, Sha256};
 use std::{
     fs,
     path::Path,
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime},
 };
 
 pub const ACTUAL: &str = env!("CARGO_PKG_VERSION");
@@ -32,12 +32,17 @@ pub struct Version {
     pub progreso: f64,
     proxima: Instant,
     pub reabrir: bool,
+    /// Páginas que abrir otra vez en una ventana sin sesión, que no las guarda.
+    urls: Vec<String>,
+    /// El programa tal como estaba en el disco al arrancar esta ventana, y cuándo fue.
+    programa: Option<SystemTime>,
+    arranque: SystemTime,
 }
 
 impl Default for Version {
     fn default() -> Self {
         // Después de arrancar, para no estorbar.
-        Version { estado: "", nueva: None, progreso: 0.0, proxima: Instant::now() + Duration::from_secs(20), reabrir: false }
+        Version { estado: "", nueva: None, progreso: 0.0, proxima: Instant::now() + Duration::from_secs(20), reabrir: false, urls: vec![], programa: fecha_programa(), arranque: SystemTime::now() }
     }
 }
 
@@ -142,6 +147,13 @@ fn a_solas<T>(datos: &Path, f: impl FnOnce(&Path) -> Result<T, ()>) -> Result<T,
     r
 }
 
+/// Su fecha dice a las demás ventanas que toca abrirse con la versión nueva.
+const REABRIR: &str = "reabrir";
+
+fn fecha_programa() -> Option<SystemTime> {
+    crate::config::fecha(&std::env::current_exe().ok()?)
+}
+
 impl App {
     pub fn version(&self) -> Value {
         let n = self.version.nueva.as_ref();
@@ -225,10 +237,41 @@ impl App {
             "instalar" => self.instalar_version(),
             "bajar" => self.nueva(format!("{SITIO}/latest")),
             "reiniciar" if self.version.estado == "lista" => {
-                self.version.reabrir = true;
-                self.salir();
+                // Las demás ventanas también siguen con la versión vieja.
+                let _ = fs::write(self.datos.join(REABRIR), "");
+                self.reabrirse();
             }
             _ => {}
+        }
+    }
+
+    fn reabrirse(&mut self) {
+        // Las de una ventana privada no se escriben en ningún sitio.
+        if !self.sesion && !self.privada {
+            self.version.urls = self.pestanas.iter().filter(|p| !p.fija && p.url.starts_with("http") && !self.es_musica(p.id)).map(|p| p.url.clone()).collect();
+        }
+        self.version.reabrir = true;
+        self.salir();
+    }
+
+    /// En cada pulso: si otra ventana ha puesto una versión nueva, esta ofrece reiniciar,
+    /// y si allí ya se ha pedido, se abre otra vez ella sola en cuanto no moleste.
+    pub fn mirar_ejecutable(&mut self) {
+        if self.version.reabrir || matches!(self.version.estado, "buscando" | "bajando") {
+            return;
+        }
+        let ahora = fecha_programa();
+        if ahora.is_none() || ahora == self.version.programa {
+            return;
+        }
+        if self.version.estado != "lista" {
+            self.version.estado = "lista";
+            self.pintar();
+        }
+        let pedido = crate::config::fecha(&self.datos.join(REABRIR)).is_some_and(|f| f > self.version.arranque);
+        let molesta = self.privada || sistema::delante(&self.ventana) || self.hay_descargas() || self.hay_pack() || self.pestanas.iter().any(|p| p.protegida || p.sonido.desde.is_some());
+        if pedido && !molesta {
+            self.reabrirse();
         }
     }
 
@@ -238,7 +281,7 @@ impl App {
             let mut c = std::process::Command::new(exe);
             c.arg("--datos").arg(datos);
             if !self.sesion {
-                c.arg("--temporal");
+                c.arg(if self.privada { "--privada" } else { "--temporal" }).args(&self.version.urls);
             }
             let _ = c.spawn();
         }

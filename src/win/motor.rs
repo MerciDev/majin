@@ -711,6 +711,45 @@ pub fn avisar_sin_motor(ventana: &Window) {
     unsafe { MessageBoxW(Some(HWND(ventana.hwnd() as _)), w!("No se pudo abrir WebView2"), w!("Majin"), MB_ICONERROR) };
 }
 
+/// Pide a todos los procesos del motor que suelten cachés y memoria sin usar.
+pub fn vaciar(v: &WebView, suave: bool) {
+    protocolo(v, "Memory.simulatePressureNotification", serde_json::json!({"level": if suave { "moderate" } else { "critical" }}));
+}
+
+/// El proceso de los gráficos: su número, lo que ocupa y cuánto lleva en marcha.
+pub fn graficos(v: &WebView) -> Option<(u32, u64, std::time::Duration)> {
+    use windows::Win32::{Foundation::FILETIME, System::{SystemInformation::GetSystemTimeAsFileTime, Threading::GetProcessTimes}};
+    let n100 = |f: FILETIME| (f.dwHighDateTime as u64) << 32 | f.dwLowDateTime as u64;
+    unsafe {
+        let lista = v.environment().cast::<ICoreWebView2Environment8>().ok()?.GetProcessInfos().ok()?;
+        let mut n = 0;
+        lista.Count(&mut n).ok()?;
+        let pid = (0..n).find_map(|i| {
+            let (p, mut pid, mut tipo) = (lista.GetValueAtIndex(i).ok()?, 0, COREWEBVIEW2_PROCESS_KIND::default());
+            p.Kind(&mut tipo).ok()?;
+            p.ProcessId(&mut pid).ok()?;
+            (tipo == COREWEBVIEW2_PROCESS_KIND_GPU).then_some(pid as u32)
+        })?;
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let (mut nace, mut x, mut y, mut z) = Default::default();
+        let bien = GetProcessTimes(h, &mut nace, &mut x, &mut y, &mut z).is_ok();
+        let _ = CloseHandle(h);
+        let edad = n100(GetSystemTimeAsFileTime()).saturating_sub(n100(nace)) / 10_000;
+        bien.then(|| (pid, privada(pid) >> 20, std::time::Duration::from_millis(edad)))
+    }
+}
+
+/// Cierra el proceso de los gráficos; el motor abre otro al momento. Con salida normal no lo cuenta como un fallo.
+pub fn reiniciar_graficos(pid: u32) {
+    use windows::Win32::System::Threading::{PROCESS_TERMINATE, TerminateProcess};
+    unsafe {
+        if let Ok(h) = OpenProcess(PROCESS_TERMINATE, false, pid) {
+            let _ = TerminateProcess(h, 0);
+            let _ = CloseHandle(h);
+        }
+    }
+}
+
 /// Memoria privada en uso de la aplicación y de todos los procesos del motor.
 pub fn ram_mb(v: &WebView) -> u64 {
     let motor = || -> Result<u64> {

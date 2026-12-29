@@ -32,6 +32,15 @@ mod teclas;
 pub use delegado::Delegado;
 use marco::Marco;
 
+/// WebKit suelta sus cachés él solo.
+pub fn vaciar(_: &WebView, _: bool) {}
+
+pub fn graficos(_: &WebView) -> Option<(u32, u64, std::time::Duration)> {
+    None
+}
+
+pub fn reiniciar_graficos(_: u32) {}
+
 pub const BARRA_CSS: &str = include_str!("../../ui/mac.css");
 pub const BARRA_JS: &str = include_str!("../../ui/mac.js");
 

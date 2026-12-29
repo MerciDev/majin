@@ -358,22 +358,68 @@ fn procesos() -> Vec<(u32, u32, String)> {
     l
 }
 
+/// Las demás ventanas del mismo programa; otro Majin instalado aparte no cuenta.
+/// Al actualizar, el archivo de las que ya estaban abiertas cambia de nombre, pero no de carpeta.
+fn otras_ventanas(l: &[(u32, u32, String)]) -> Vec<u32> {
+    let yo = std::process::id();
+    let carpeta = |pid| ejecutable_de(pid).and_then(|r| r.rsplit_once('\\').map(|(d, _)| d.to_string()));
+    let (Some(mia), Ok(exe)) = (carpeta(yo), std::env::current_exe()) else { return vec![] };
+    let nombre = exe.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    l.iter().filter(|p| p.0 != yo && p.2.eq_ignore_ascii_case(&nombre) && carpeta(p.0).as_ref() == Some(&mia)).map(|p| p.0).collect()
+}
+
 /// Si esta ventana es la madre del motor y queda otra abierta que lo usa, sigue viva escondida hasta que se cierre:
 /// así los procesos de WebView2 nunca se quedan sin un Majin del que colgar en el Administrador de tareas.
 pub fn esperar_otras_ventanas() {
     let yo = std::process::id();
-    let Some(mio) = ejecutable_de(yo) else { return };
-    let nombre = mio.rsplit('\\').next().unwrap_or("").to_string();
     loop {
         let l = procesos();
         let madre = l.iter().any(|p| p.1 == yo && p.2.eq_ignore_ascii_case("msedgewebview2.exe"));
-        // Solo cuentan las del mismo programa: puede haber otro Majin instalado aparte.
-        let otras = l.iter().any(|p| p.0 != yo && p.2.to_lowercase() == nombre && ejecutable_de(p.0).as_ref() == Some(&mio));
-        if !madre || !otras {
+        if !madre || otras_ventanas(&l).is_empty() {
             return;
         }
         std::thread::sleep(std::time::Duration::from_secs(1));
     }
+}
+
+const CALMA: windows::core::PCWSTR = w!("MajinCalma");
+
+/// Deja dicho en la propia ventana si está en calma; se va con ella.
+pub fn decir_calma(ventana: &tao::window::Window, si: bool) {
+    use tao::platform::windows::WindowExtWindows;
+    use windows::Win32::{Foundation::{HANDLE, HWND}, UI::WindowsAndMessaging::{RemovePropW, SetPropW}};
+    let h = HWND(ventana.hwnd() as _);
+    unsafe {
+        if si {
+            let _ = SetPropW(h, CALMA, Some(HANDLE(1 as _)));
+        } else {
+            let _ = RemovePropW(h, CALMA);
+        }
+    }
+}
+
+/// Si las demás ventanas del mismo programa están en calma. Una con una versión anterior no lo dice: cuenta como en uso.
+pub fn demas_en_calma() -> bool {
+    use windows::{Win32::{Foundation::{HWND, LPARAM}, UI::WindowsAndMessaging::{EnumWindows, GetPropW, GetWindowThreadProcessId}}, core::BOOL};
+    unsafe extern "system" fn mirar(h: HWND, l: LPARAM) -> BOOL {
+        unsafe {
+            if !GetPropW(h, CALMA).is_invalid() {
+                let mut pid = 0;
+                GetWindowThreadProcessId(h, Some(&mut pid));
+                (*(l.0 as *mut Vec<u32>)).push(pid);
+            }
+        }
+        true.into()
+    }
+    let mut tranquilas: Vec<u32> = vec![];
+    let _ = unsafe { EnumWindows(Some(mirar), LPARAM(&mut tranquilas as *mut _ as isize)) };
+    otras_ventanas(&procesos()).iter().all(|p| tranquilas.contains(p))
+}
+
+/// La ventana con la que se está trabajando, aunque el teclado lo tenga la página de dentro.
+pub fn delante(ventana: &tao::window::Window) -> bool {
+    use tao::platform::windows::WindowExtWindows;
+    unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow().0 as isize == ventana.hwnd() as isize }
 }
 
 #[cfg(test)]

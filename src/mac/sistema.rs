@@ -207,3 +207,14 @@ pub fn esperar_otras_ventanas() {}
 pub fn boton_pulsado() -> bool {
     false
 }
+
+/// En el Mac el motor es del sistema y se cuida solo.
+pub fn decir_calma(_: &tao::window::Window, _: bool) {}
+
+pub fn demas_en_calma() -> bool {
+    false
+}
+
+pub fn delante(ventana: &tao::window::Window) -> bool {
+    ventana.is_focused()
+}
