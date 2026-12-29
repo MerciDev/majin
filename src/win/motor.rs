@@ -48,7 +48,8 @@ use wry::{MemoryUsageLevel, WebView, WebViewBuilder, WebViewBuilderExtWindows, W
 
 /// Iguales para todas las vistas: WebView2 no admite argumentos distintos en la misma carpeta.
 /// Sustituyen a los de wry, que desactivan SmartScreen. Las pestañas de un mismo sitio comparten proceso.
-const ARGS: &str = "--process-per-site --disable-features=msWebOOUI,msPdfOOUI";
+/// El sonido, en el propio motor: Windows solo deja capturar el de los hijos directos, y en un proceso aparte Majin sale mudo al compartirlo.
+const ARGS: &str = "--process-per-site --disable-features=msWebOOUI,msPdfOOUI,AudioServiceOutOfProcess";
 
 pub fn argumentos(comun: &serde_json::Value, _: &std::path::Path) -> String {
     let gpu = if comun["gpu"] == false { " --disable-gpu" } else { "" };
