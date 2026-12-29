@@ -4,7 +4,7 @@
 .busca-historial svg { opacity: .6; }
 .busca-historial input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; color: inherit; font: inherit; }
 .borrar-historial { position: relative; }
-#pagina .borrar-historial > .elegir { gap: 8px; padding: 0 14px 0 11px; }
+#pagina .borrar-historial > .elegir { width: auto; gap: 8px; padding: 0 14px 0 11px; }
 .borrar-desde { position: absolute; right: 0; top: calc(100% + 6px); z-index: 2; display: grid; min-width: 220px; padding: 5px; border-radius: 12px; background: var(--menu, rgb(20 21 26)); box-shadow: var(--canto), 0 12px 30px -12px #000a; animation: entrar var(--ritmo) var(--curva); }
 .borrar-desde[hidden] { display: none; }
 #pagina .borrar-desde button { height: 34px; padding: 0 12px; border-radius: 8px; text-align: left; justify-content: flex-start; }
