@@ -615,7 +615,7 @@ pub fn guion_aparte(v: &WebView, guion: String, fin: impl FnOnce(serde_json::Val
     let (w2, w3) = (w.clone(), w.clone());
     pedir(&w, "Page.getFrameTree", serde_json::json!({}), move |r| {
         pedir(&w2, "Page.createIsolatedWorld", serde_json::json!({"frameId": r["frameTree"]["frame"]["id"], "worldName": "majin-ia"}), move |r| {
-            pedir(&w3, "Runtime.evaluate", serde_json::json!({"expression": guion, "contextId": r["executionContextId"], "returnByValue": true, "silent": true}), fin);
+            pedir(&w3, "Runtime.evaluate", serde_json::json!({"expression": guion, "contextId": r["executionContextId"], "returnByValue": true, "awaitPromise": true, "silent": true}), fin);
         });
     });
 }

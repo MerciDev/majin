@@ -390,7 +390,9 @@ impl Mando {
     }
 
     fn cdp(&self, id: u32, metodo: &'static str, params: Value) -> Result<Value, String> {
-        self.pide(Pide::Protocolo(id, metodo, params))
+        let toca = metodo.starts_with("Input.");
+        // Un aviso abierto por la página la detiene con el clic ya dado: que no se repita a ciegas.
+        self.pide(Pide::Protocolo(id, metodo, params)).map_err(|e| if toca { "No ha respondido: puede que ya esté hecho, o que la página tenga un aviso abierto. Compruébalo antes de repetir.".into() } else { e })
     }
 
     /// Espera a que acabe de cargar; si no va a ninguna parte, solo `minimo`.
@@ -452,6 +454,10 @@ impl Mando {
         let visitas = &self.pide(Pide::Estado(Some(id)))?["visitas"];
         if e["oculta"] == true && ["pulsar", "captura"].contains(&que) {
             return Err("La ventana de Majin está minimizada".into());
+        }
+        // Hasta que la página pinta por primera vez, Chromium tira los clics y las teclas.
+        if ["pulsar", "escribir", "tecla"].contains(&que) {
+            self.guion(id, "pintada", json!({}))?;
         }
         match que {
             "leer" => return texto(self.guion(id, "leer", json!({"desde": a["desde"].as_u64().unwrap_or(0)}))?.as_str().unwrap_or("").into()),
