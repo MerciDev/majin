@@ -1,0 +1,18 @@
+#permiso, #aviso { inset: auto; width: 330px; padding: 14px; }
+#permiso { top: 16px; left: 16px; }
+.arriba #permiso { top: 56px; }
+body:not(.derecha, .oculta) #permiso { left: calc(var(--ancho, 240px) + 8px); }
+#permiso .quien, #aviso .quien { display: flex; align-items: flex-start; gap: 8px; }
+#permiso b, #aviso b { flex: 1; font-weight: 600; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; }
+#permiso .quien button, #aviso .quien button { width: 24px; height: 24px; flex: none; opacity: .6; }
+#permiso ul { display: grid; gap: 8px; margin: 10px 0 14px; padding: 0; list-style: none; }
+#permiso li { display: flex; align-items: center; gap: 10px; }
+#permiso .respuestas { display: flex; gap: 6px; }
+#permiso .respuestas button { flex: 1; height: 32px; border-radius: 9px; font: inherit; opacity: 1; background: var(--velo); }
+#permiso .respuestas .si { color: #14151a; background: var(--acento); }
+#aviso { bottom: 20px; right: 20px; cursor: pointer; }
+.derecha:not(.oculta) #aviso { right: calc(var(--ancho, 240px) + 12px); }
+#aviso p { margin: 4px 0 0; line-height: 1.45; opacity: .8; max-height: 4.4em; overflow: hidden; overflow-wrap: anywhere; }
+#aviso small { display: block; margin-top: 6px; opacity: .55; }
+.permiso-web .que { margin-left: auto; opacity: .6; }
+.permiso-web button:not(.llave) { flex: none; width: 28px !important; height: 28px; opacity: .6 !important; }

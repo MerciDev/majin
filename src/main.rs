@@ -1,6 +1,9 @@
 #![windows_subsystem = "windows"]
 #![recursion_limit = "256"]
 
+#[cfg_attr(windows, path = "win/avisos.rs")]
+#[cfg_attr(target_os = "macos", path = "mac/avisos.rs")]
+mod avisos;
 mod acceso;
 mod actualizar;
 #[cfg_attr(windows, path = "win/bajada.rs")]
@@ -32,6 +35,7 @@ mod medios;
 mod motor;
 mod pantallas;
 mod pdf;
+mod permisos;
 mod packs;
 mod paso;
 mod procesos;
@@ -178,6 +182,18 @@ pub enum Ev {
     Bajada(String, PathBuf, bool),
     Instalada(Option<String>, PathBuf, bool),
     Ventanita(String),
+    /// Una web pide un permiso: su número, la pestaña, el sitio y cuál.
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    Permiso(u32, u32, String, &'static str),
+    /// Los que ya se han decidido: sitio, cuál y si se le deja.
+    Permisos(Vec<(String, &'static str, bool)>),
+    PermisosCambian,
+    /// Aviso de una web: su número (cero si lo enseña el sistema), la pestaña, el sitio, el título y el texto.
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    Aviso(u32, u32, String, [String; 2]),
+    AvisoPulsado(u32),
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    AbrirFondo(String),
     /// Se ha pulsado dentro de una página.
     #[cfg_attr(target_os = "macos", allow(dead_code))]
     Pulsada(u32),
@@ -244,6 +260,7 @@ pub fn aviso_web(id: u32, url: &str, t: &str) -> Option<Ev> {
         "pintada" => Ev::Pintada(id),
         "fotograma" => Ev::Fotograma(id),
         "arrastre" => Ev::Arrastre,
+        "aviso" => Ev::AvisoPulsado(id),
         _ => {
             if let Some(t) = t.strip_prefix("clave:") {
                 let n: Vec<f64> = t.split(',').filter_map(|n| n.parse().ok()).filter(|n: &f64| n.is_finite()).collect();
@@ -381,6 +398,7 @@ struct App {
     lateral: Option<Arc<AtomicBool>>,
     paso: Option<paso::Paso>,
     parejas: Vec<dividir::Pareja>,
+    permisos: permisos::Permisos,
     /// Se está arrastrando una pestaña hacia un lado de la página.
     soltando: bool,
     guardar: bool,
@@ -587,6 +605,8 @@ impl App {
             .replace("/*VERSION_CSS*/", include_str!("../ui/version.css"))
             .replace("/*VERSION_JS*/", include_str!("../ui/version.js"))
             .replace("/*NUBE_JS*/", include_str!("../ui/nube.js"))
+            .replace("/*PERMISOS_CSS*/", include_str!("../ui/permisos.css"))
+            .replace("/*PERMISOS_JS*/", include_str!("../ui/permisos.js"))
             .replace("/*DIVIDIR_CSS*/", include_str!("../ui/dividir.css"))
             .replace("/*DIVIDIR_JS*/", include_str!("../ui/dividir.js"))
             .replace("/*GOTERO_CSS*/", include_str!("../ui/gotero.css"))
@@ -647,6 +667,7 @@ impl App {
             .with_incognito(self.privada)
             .with_initialization_script(VIGIA)
             .with_initialization_script(include_str!("../ui/enlaces.js"))
+            .with_initialization_script(include_str!("../ui/avisos.js"))
             .with_initialization_script(medios::GUION)
             .with_initialization_script(include_str!("../ui/campos.js").replace("\"ACTIVA\"", if con_llave { "true" } else { "false" }))
             .with_initialization_script(include_str!("../ui/acceso.js"))
@@ -676,6 +697,7 @@ impl App {
         motor::al_recibir_foco(&v, &self.proxy);
         motor::al_pulsar(&v, id, &self.proxy);
         motor::vigilar(&v, id, &self.proxy);
+        avisos::atender(&v, id, &self.proxy);
         if self.pos(id).is_some_and(|i| self.pestanas[i].despierta) {
             motor::mantener(&v, true);
         }
@@ -1417,6 +1439,7 @@ impl App {
         self.decir_sitios();
         self.podar_emergentes();
         self.podar_parejas();
+        self.podar_permisos();
         if let Ok(h) = wry::raw_window_handle::HasWindowHandle::window_handle(&self.ventana) {
             emergentes::preparar(emergentes::Fabrica { proxy: self.proxy.clone(), padre: h.as_raw(), con_llave: self.con_llave() });
         }
@@ -1453,7 +1476,7 @@ impl App {
             "ancho": self.cfg.lado(), "visible": self.asomada || self.barra_fija(),
             "derecha": self.cfg.derecha, "ocultar": self.cfg.ocultar, "arriba": self.cfg.arriba,
             "pantallas": self.pantallas, "pantalla": self.cfg.pantalla,
-            "privada": self.privada, "marcada": self.pos(self.activa).is_some_and(|i| self.marcadores.tiene(&self.pestanas[i].url)), "version": self.version(), "nube": self.json_nube(), "dividida": self.json_dividir(), "cfg": self.cfg.vista(), "inicial": self.inicial, "ritmo": self.cfg.animacion_ms, "rechazar": self.cfg.rechazar, "limpiar": self.cfg.limpiar,
+            "privada": self.privada, "marcada": self.pos(self.activa).is_some_and(|i| self.marcadores.tiene(&self.pestanas[i].url)), "version": self.version(), "nube": self.json_nube(), "dividida": self.json_dividir(), "permiso": self.json_permiso(), "cfg": self.cfg.vista(), "inicial": self.inicial, "ritmo": self.cfg.animacion_ms, "rechazar": self.cfg.rechazar, "limpiar": self.cfg.limpiar,
         }).to_string();
         if estado != self.enviado
             && let Some(b) = &self.barra
@@ -1552,6 +1575,8 @@ impl App {
             "ajustes" => self.abrir_interna(AJUSTES),
             "nube" => self.orden_nube(&m),
             "dividir" => self.orden_dividir(&m, id),
+            "permiso" => self.orden_permiso(&m),
+            "aviso" => self.orden_aviso(&m, id),
             "procesos" if m["que"] == "ver" => self.pedir_procesos(),
             "procesos" => self.abrir_interna(PROCESOS),
             "historial" => match m["que"].as_str().unwrap_or("") {
@@ -1782,6 +1807,12 @@ impl App {
             Ev::Bajada(id, dir, bien) => self.bajada(id, dir, bien),
             Ev::Instalada(id, dir, tienda) => self.instalada(id, dir, tienda),
             Ev::Ventanita(t) => self.aviso_ventanita(&t),
+            Ev::Permiso(n, id, origen, que) => self.llega_permiso(n, id, origen, que),
+            Ev::Permisos(l) => self.llegan_permisos(l),
+            Ev::PermisosCambian => self.ver_permisos(),
+            Ev::Aviso(n, id, origen, t) => self.llega_aviso(n, id, origen, t),
+            Ev::AvisoPulsado(id) => self.pulsa_aviso(id),
+            Ev::AbrirFondo(u) => self.abrir_fondo(u),
             Ev::Pulsada(id) => {
                 if self.companera_de(self.activa) == Some(id) {
                     self.activar(id);
@@ -1837,6 +1868,7 @@ impl App {
             #[cfg(windows)]
             Ev::PreguntarBajada(n) => bajada::preguntar(n, &self.proxy),
             Ev::Cargando(id, viaje, url) => {
+                self.soltar_permisos(|_, x| x == id);
                 // En un PDF los clics no se ven.
                 if let Some(i) = self.pos(id).filter(|i| !self.pestanas[*i].pdf) {
                     self.pestanas[i].ruta.sale();
@@ -1977,6 +2009,7 @@ fn main() {
         borde: None,
         paso: None,
         parejas: vec![],
+        permisos: Default::default(),
         soltando: false,
         guardar: false,
         sesion: op.urls.is_empty() && !op.temporal,

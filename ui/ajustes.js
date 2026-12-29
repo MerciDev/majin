@@ -102,6 +102,7 @@ const SECCIONES = [
   ['Privacidad', 'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z', {
     'Bloqueador': [['si', 'bloqueo', 'Bloquear anuncios y rastreadores'], ['lista', 'sin_bloqueo', 'Sitios permitidos']],
     'Historial': [['si', 'historial', 'Guardar historial'], ['borrar', 'olvidar_visita', 'Páginas visitadas']],
+    'Permisos de las webs': [['permisos']],
     'Cookies': [
       ['si', 'rechazar', 'Rechazar avisos'],
       ['si', 'limpiar', 'Borrar al cerrar'],
@@ -354,6 +355,7 @@ function filaAjuste([tipo, clave, nombre, extra = {}]) {
   if (tipo === 'bitwarden') return seccionBitwarden();
   if (tipo === 'claves') return seccionClaves();
   if (tipo === 'nube') return seccionNube();
+  if (tipo === 'permisos') return seccionPermisos();
   if (tipo === 'editor') return editorColor();
   const texto = el('span', { className: 'nombre' }, tipo === 'tecla' ? clave : tipo === 'version' ? 'Majin ' + modo.version.actual : nombre);
   if (extra.reinicio) {

@@ -105,6 +105,7 @@ pub fn crear<'a, T>(de: u32, ajustar: impl FnOnce(WebViewBuilder<'a>) -> WebView
     motor::atajos(&v, &f.proxy, false);
     motor::al_cerrar(&v, id, &f.proxy);
     motor::vigilar(&v, id, &f.proxy);
+    crate::avisos::atender(&v, id, &f.proxy);
     let r = sacar(&v);
     NUEVAS.with_borrow_mut(|l| l.push(Emergente { id, de, vista: v, titulo: String::new() }));
     let _ = f.proxy.send_event(Ev::Emergente(id));
