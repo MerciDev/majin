@@ -14,7 +14,7 @@ use std::{
 use zeroize::Zeroizing;
 
 /// Ajustes propios de cada equipo.
-const DE_AQUI: [&str; 16] = ["actualizar", "vpn_salida", "derecha", "ocultar", "arriba", "contraida", "ancho", "pantallas", "gpu", "ram_mb", "max_vivas", "minutos", "reserva_mb", "tema", "vpn", "bajadas_carpeta"];
+const DE_AQUI: [&str; 17] = ["webs", "actualizar", "vpn_salida", "derecha", "ocultar", "arriba", "contraida", "ancho", "pantallas", "gpu", "ram_mb", "max_vivas", "minutos", "reserva_mb", "tema", "vpn", "bajadas_carpeta"];
 const CADA: Duration = Duration::from_secs(5);
 /// Las pestañas abiertas cambian a cada rato: se cuentan con más calma.
 const CADA_ABIERTAS: Duration = Duration::from_secs(60);
@@ -370,6 +370,8 @@ impl App {
             // Dentro de una lista, porque los hay sin valor y eso no es borrarlos.
             l.insert(format!("c/{k}"), json!([v]));
         }
+        // De una en una, para que un cambio en una web no pise los de otra.
+        l.extend(self.cfg.webs.iter().map(|(s, w)| (format!("w/{s}"), w.clone())));
         self.marcadores_al_dia();
         let saltar = if self.sin_marcadores() { vec!["m/", "om"] } else { vec![] };
         for m in &self.marcadores.lista {
@@ -614,6 +616,12 @@ impl App {
         }).collect();
         if !ajustes.is_empty() {
             self.ajustar(&ajustes.into(), Some(""));
+        }
+        if toca(&["w/"]) {
+            let webs: Map<String, Value> = self.nube.mapa.vivos("w/").map(|(s, w)| (s.to_string(), w.clone())).collect();
+            if webs != self.cfg.webs {
+                self.ajustar(&json!({"webs": webs}), Some(""));
+            }
         }
         if toca(&["m/", "om"]) {
             let habia: HashMap<String, usize> = self.marcadores.lista.iter().enumerate().map(|(i, m)| (m.id.clone(), i)).collect();

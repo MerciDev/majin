@@ -54,6 +54,7 @@ mod sesion;
 #[cfg_attr(target_os = "macos", path = "mac/sistema.rs")]
 mod sistema;
 mod ventanas;
+mod webs;
 mod vpn;
 mod youtube;
 
@@ -194,6 +195,9 @@ pub enum Ev {
     #[cfg_attr(target_os = "macos", allow(dead_code))]
     Aviso(u32, u32, String, [String; 2]),
     AvisoPulsado(u32),
+    /// Ha cambiado el zoom de una página.
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    Zoom(u32),
     /// De la página que se va a dormir: por dónde iba y su foto.
     Sitio(u64, f64),
     Foto(u64, String),
@@ -337,7 +341,12 @@ struct Pestana {
     /// Hasta dónde tiene que volver al pintarse, y si está en ello.
     vuelve: Option<f64>,
     volviendo: bool,
-    /// Zoom con el que se durmió.
+    /// Web cuyos ajustes lleva puestos y cuáles hay que quitar al salir de ella.
+    sitio_web: Option<String>,
+    mudo_web: bool,
+    con_estilo: bool,
+    con_calidad: bool,
+    /// El último zoom puesto por Majin, o con el que se durmió.
     zoom: f64,
     /// Enseña un PDF.
     pdf: bool,
@@ -416,6 +425,7 @@ struct App {
     permisos: permisos::Permisos,
     importando: bool,
     sueno: dormir::Dormir,
+    zooms: webs::Zooms,
     /// Se está arrastrando una pestaña hacia un lado de la página.
     soltando: bool,
     guardar: bool,
@@ -623,6 +633,7 @@ impl App {
             .replace("/*VERSION_JS*/", include_str!("../ui/version.js"))
             .replace("/*NUBE_JS*/", include_str!("../ui/nube.js"))
             .replace("/*PERMISOS_CSS*/", include_str!("../ui/permisos.css"))
+            .replace("/*WEBS_JS*/", include_str!("../ui/webs.js"))
             .replace("/*IMPORTAR_JS*/", include_str!("../ui/importar.js"))
             .replace("/*PERMISOS_JS*/", include_str!("../ui/permisos.js"))
             .replace("/*DIVIDIR_CSS*/", include_str!("../ui/dividir.css"))
@@ -873,7 +884,8 @@ impl App {
     }
 
     fn va_oscura(&self, url: &str) -> bool {
-        self.cfg.webs_oscuras && bloqueo::sitio(url).is_some_and(|s| !bloqueo::permitido(&s, &self.cfg.sin_oscuro))
+        let Some(s) = bloqueo::sitio(url) else { return false };
+        self.web(url)["oscuro"].as_bool().unwrap_or(self.cfg.webs_oscuras && !bloqueo::permitido(&s, &self.cfg.sin_oscuro))
     }
 
     fn oscurecer(&mut self, i: usize, url: &str) {
@@ -888,17 +900,15 @@ impl App {
         }
     }
 
-    /// Enciende el modo oscuro o, si ya lo está, exceptúa el sitio de la pestaña activa.
+    /// Oscurece o deja como es la web de la pestaña activa. En privado no se apunta la web: cambia para todas.
     fn alternar_oscuro(&mut self) {
         let Some(url) = self.pos(self.activa).map(|i| self.pestanas[i].url.clone()) else { return };
         let Some(sitio) = bloqueo::sitio(&url) else { return };
-        let mut lista = self.cfg.sin_oscuro.clone();
-        if self.va_oscura(&url) {
-            lista.push(sitio);
-        } else {
-            lista.retain(|s| !bloqueo::permitido(&sitio, std::slice::from_ref(s)));
+        if self.json_web().is_null() {
+            return self.ajustar(&json!({"webs_oscuras": !self.cfg.webs_oscuras}), None);
         }
-        self.ajustar(&json!({"webs_oscuras": true, "sin_oscuro": lista}), None);
+        let (si, normal) = (!self.va_oscura(&url), self.cfg.webs_oscuras && !bloqueo::permitido(&sitio, &self.cfg.sin_oscuro));
+        self.ajustar_web(&sitio, &json!({"oscuro": if si == normal { Value::Null } else { json!(si) }}));
     }
 
     fn enviar_luz(&self, i: usize) {
@@ -966,6 +976,10 @@ impl App {
             recuerdo: None,
             vuelve: None,
             volviendo: false,
+            sitio_web: None,
+            mudo_web: false,
+            con_estilo: false,
+            con_calidad: false,
             zoom: 1.0,
             pdf: false,
             madre: None,
@@ -1041,7 +1055,7 @@ impl App {
         if let Some(v) = self.pestanas[i].vista.as_ref().filter(|_| self.pestanas[i].sonido.mudo) {
             motor::silenciar(v, true);
         }
-        self.oscurecer(i, &url);
+        self.aplicar_web(i, &url);
         let p = &self.pestanas[i];
         if let Some(v) = p.vista.as_ref().filter(|_| p.zoom != 1.0) {
             let _ = v.zoom(p.zoom);
@@ -1152,7 +1166,7 @@ impl App {
         let luz = de(&antes) != de(&self.cfg);
         for i in 0..self.pestanas.len() {
             let url = self.pestanas[i].url.clone();
-            self.oscurecer(i, &url);
+            self.aplicar_web(i, &url);
             if luz {
                 self.enviar_luz(i);
             }
@@ -1209,7 +1223,7 @@ impl App {
     }
 
     /// Salta al siguiente nivel de zoom; con 0 vuelve al 100 %.
-    fn zoom(&self, paso: i64) {
+    fn zoom(&mut self, paso: i64) {
         const NIVELES: [f64; 15] = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 3.0, 4.0];
         let Some(v) = self.vista_activa() else { return };
         let z = motor::zoom(v);
@@ -1220,6 +1234,7 @@ impl App {
         };
         if let Some(n) = nuevo {
             let _ = v.zoom(n);
+            self.cambia_zoom(self.activa);
         }
     }
 
@@ -1381,7 +1396,7 @@ impl App {
         let mut candidatas: Vec<(Instant, u32)> = self
             .pestanas
             .iter()
-            .filter(|p| !self.a_la_vista(p.id) && !self.durmiendo(p.id) && !self.es_musica(p.id) && !p.despierta && !p.protegida && !self.bajando(p.id) && !p.reproduce())
+            .filter(|p| !self.a_la_vista(p.id) && !self.durmiendo(p.id) && !self.es_musica(p.id) && !p.despierta && self.web(&p.url)["despierta"] != true && !p.protegida && !self.bajando(p.id) && !p.reproduce())
             .filter(|p| p.vista.as_ref().is_some_and(|v| !motor::suena(v)))
             .map(|p| (p.uso, p.id))
             .collect();
@@ -1414,6 +1429,7 @@ impl App {
 
     fn pulso(&mut self) {
         self.ajustes_al_dia();
+        self.guardar_zooms();
         self.actualizar_si_toca();
         self.leer_pantallas();
         self.contar_ventanas();
@@ -1480,7 +1496,7 @@ impl App {
             "ancho": self.cfg.lado(), "visible": self.asomada || self.barra_fija(),
             "derecha": self.cfg.derecha, "ocultar": self.cfg.ocultar, "arriba": self.cfg.arriba,
             "pantallas": self.pantallas, "pantalla": self.cfg.pantalla,
-            "privada": self.privada, "marcada": self.pos(self.activa).is_some_and(|i| self.marcadores.tiene(&self.pestanas[i].url)), "version": self.version(), "nube": self.json_nube(), "dividida": self.json_dividir(), "permiso": self.json_permiso(), "cfg": self.cfg.vista(), "inicial": self.inicial, "ritmo": self.cfg.animacion_ms, "rechazar": self.cfg.rechazar, "limpiar": self.cfg.limpiar,
+            "privada": self.privada, "marcada": self.pos(self.activa).is_some_and(|i| self.marcadores.tiene(&self.pestanas[i].url)), "version": self.version(), "nube": self.json_nube(), "dividida": self.json_dividir(), "permiso": self.json_permiso(), "web": self.json_web(), "cfg": self.cfg.vista(), "inicial": self.inicial, "ritmo": self.cfg.animacion_ms, "rechazar": self.cfg.rechazar, "limpiar": self.cfg.limpiar,
         }).to_string();
         if estado != self.enviado
             && let Some(b) = &self.barra
@@ -1539,7 +1555,7 @@ impl App {
                 if let Some(i) = self.pos(id) {
                     self.pestanas[i].despierta ^= true;
                     if let Some(v) = &self.pestanas[i].vista {
-                        motor::mantener(v, self.pestanas[i].despierta);
+                        motor::mantener(v, self.pestanas[i].despierta || self.web(&self.pestanas[i].url)["despierta"] == true);
                     }
                     self.guardar = true;
                 }
@@ -1551,6 +1567,7 @@ impl App {
             "bloqueo" => self.alternar_bloqueo(),
             "oscuro" => self.alternar_oscuro(),
             "silenciar" => self.silenciar(id),
+            "web" => self.orden_web(&m),
             "medio" => self.orden_medio(&m),
             "cookies" => self.orden_cookies(&m),
             "clave" => self.orden_claves(&m),
@@ -1684,6 +1701,7 @@ impl App {
     /// Deja todo guardado y suelta las vistas antes que la ventana.
     fn despedir(&mut self) {
         self.cortar_descargas();
+        self.guardar_zooms();
         self.guardar_sesion(true);
         self.guardar_historial();
         self.olvidar_copia(None);
@@ -1816,6 +1834,7 @@ impl App {
             Ev::Permisos(l) => self.llegan_permisos(l),
             Ev::PermisosCambian => self.ver_permisos(),
             Ev::Aviso(n, id, origen, t) => self.llega_aviso(n, id, origen, t),
+            Ev::Zoom(id) => self.cambia_zoom(id),
             Ev::Sitio(n, y) => self.llega_sitio(n, y),
             Ev::Foto(n, f) => self.llega_foto(n, f),
             Ev::Colocada(id) => self.colocada(id),
@@ -1920,12 +1939,12 @@ impl App {
                     self.pestanas[i].protegida = false;
                     self.pestanas[i].avance = None;
                     self.pestanas[i].sonido.olvidar();
-                    self.oscurecer(i, &url);
+                    self.aplicar_web(i, &url);
                 } else if !url.is_empty() && url != "about:blank" {
                     self.leer_estado(i);
                     self.mirar_pdf(i);
                     self.tenir(i);
-                    self.oscurecer(i, &url);
+                    self.aplicar_web(i, &url);
                     self.enviar_luz(i);
                     self.avisar_campos();
                 }
@@ -2021,6 +2040,7 @@ fn main() {
         permisos: Default::default(),
         importando: false,
         sueno: Default::default(),
+        zooms: Default::default(),
         soltando: false,
         guardar: false,
         sesion: op.urls.is_empty() && !op.temporal,

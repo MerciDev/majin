@@ -9,7 +9,7 @@ use tao::{
 };
 use webview2_com::{
     AcceleratorKeyPressedEventHandler, HistoryChangedEventHandler, NavigationStartingEventHandler, NavigationCompletedEventHandler, FindStartCompletedHandler, ShowSaveAsUICompletedHandler, CallDevToolsProtocolMethodCompletedHandler, ContainsFullScreenElementChangedEventHandler, DownloadStartingEventHandler,
-    IsDocumentPlayingAudioChangedEventHandler, BrowserExtensionEnableCompletedHandler, BrowserExtensionRemoveCompletedHandler, FocusChangedEventHandler,
+    IsDocumentPlayingAudioChangedEventHandler, ZoomFactorChangedEventHandler, BrowserExtensionEnableCompletedHandler, BrowserExtensionRemoveCompletedHandler, FocusChangedEventHandler,
     GetFaviconCompletedHandler, ProfileGetBrowserExtensionsCompletedHandler, WindowCloseRequestedEventHandler,
     Microsoft::Web::WebView2::Win32::*, ProfileAddBrowserExtensionCompletedHandler, take_pwstr,
 };
@@ -527,7 +527,13 @@ pub fn vigilar(v: &WebView, id: u32, proxy: &EventLoopProxy<Ev>) {
         let _ = p3.send_event(Ev::Sonido(id));
         Ok(())
     }));
+    let p4 = proxy.clone();
+    let zoom = ZoomFactorChangedEventHandler::create(Box::new(move |_, _| {
+        let _ = p4.send_event(Ev::Zoom(id));
+        Ok(())
+    }));
     unsafe {
+        let _ = v.controller().add_ZoomFactorChanged(&zoom, &mut 0);
         let w = v.webview();
         if let Ok(w8) = w.cast::<ICoreWebView2_8>() {
             let _ = w8.add_IsDocumentPlayingAudioChanged(&sonido, &mut 0);

@@ -600,6 +600,7 @@ function pintar(e) {
   pintarEspera(e);
   pintarDividida(e);
   pintarFlotantes();
+  pintarWeb(e);
   pintarBuscador();
   pintarPanel();
   pintarMedio(e.medio);
@@ -631,6 +632,7 @@ $('marcar').onclick = () => enviar('marcadores', { que: 'alternar' });
 /*DIVIDIR_JS*/
 /*PERMISOS_JS*/
 /*IMPORTAR_JS*/
+/*WEBS_JS*/
 /*GLOBO_JS*/
 function ensenarSalida(si) {
   const s = $('salida'), abierta = s.matches(':popover-open');

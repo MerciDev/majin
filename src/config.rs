@@ -93,6 +93,8 @@ pub struct Config {
     /// Oscurece las webs claras, salvo en estos sitios.
     pub webs_oscuras: bool,
     pub sin_oscuro: Vec<String>,
+    /// Lo propio de cada web (`webs.rs`).
+    pub webs: Map<String, Value>,
     pub yt_descripcion: bool,
     pub yt_comentarios: bool,
     pub yt_sugerencias: bool,
@@ -199,6 +201,7 @@ impl Config {
             yt_luz_fuerza: v["yt_luz_fuerza"].as_f64().unwrap_or(70.0).clamp(10.0, 100.0),
             yt_luz_blur: v["yt_luz_blur"].as_f64().unwrap_or(50.0).clamp(0.0, 100.0),
             webs_oscuras: v["webs_oscuras"] == true,
+            webs: crate::webs::limpiar(&v["webs"]),
             sin_oscuro: v["sin_oscuro"].as_array().into_iter().flatten()
                 .filter_map(|s| crate::bloqueo::sitio(&format!("https://{}", s.as_str()?))).collect(),
             yt_descripcion: v["yt_descripcion"] == true,
@@ -273,6 +276,7 @@ impl Config {
             v[k] = self.disposicion()[k].clone();
         }
         v["comun"] = self.comun.clone();
+        v["webs"] = crate::webs::vista(&self.webs);
         v
     }
 
@@ -284,7 +288,7 @@ impl Config {
             "actualizar": self.actualizar, "rechazar": self.rechazar, "limpiar": self.limpiar, "conservar": self.conservar,
             "animacion_ms": self.animacion_ms, "cristal": self.cristal, "bloqueo": self.bloqueo, "sin_bloqueo": self.sin_bloqueo, "radio": self.radio,
             "yt_ligero": self.yt_ligero, "yt_ventana": self.yt_ventana, "yt_sin_anuncios": self.yt_sin_anuncios, "yt_audio": self.yt_audio, "yt_luz": self.yt_luz, "yt_luz_fuerza": self.yt_luz_fuerza, "yt_luz_blur": self.yt_luz_blur,
-            "webs_oscuras": self.webs_oscuras, "sin_oscuro": self.sin_oscuro, "yt_descripcion": self.yt_descripcion,
+            "webs_oscuras": self.webs_oscuras, "webs": self.webs, "sin_oscuro": self.sin_oscuro, "yt_descripcion": self.yt_descripcion,
             "yt_comentarios": self.yt_comentarios, "yt_sugerencias": self.yt_sugerencias, "yt_chat": self.yt_chat, "yt_grande": self.yt_grande, "yt_pausa_s": self.yt_pausa_s, "reserva_mb": self.reserva_mb,
             "contraida": self.comun["contraida"], "opacidad": self.opacidad, "acento": self.acento, "tema": self.tema,
             "menus_iguales": self.menus_iguales, "opacidad_menus": self.opacidad_menus, "restaurar": self.restaurar, "historial": self.historial,

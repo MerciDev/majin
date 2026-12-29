@@ -51,6 +51,7 @@ const SECCIONES = [
     ],
     'Color': [['editor']],
     'Webs': [['si', 'webs_oscuras', 'Modo oscuro'], ['lista', 'sin_oscuro', 'Sitios sin modo oscuro']],
+    'Ajustes de cada web': [['webs']],
     'Tema': [
       ['si', 'cristal', 'Cristal', REINICIO],
       ['si', 'menus_iguales', 'Menús como la ventana'],
@@ -358,6 +359,7 @@ function filaAjuste([tipo, clave, nombre, extra = {}]) {
   if (tipo === 'nube') return seccionNube();
   if (tipo === 'permisos') return seccionPermisos();
   if (tipo === 'importar') return seccionImportar();
+  if (tipo === 'webs') return seccionWebs();
   if (tipo === 'editor') return editorColor();
   const texto = el('span', { className: 'nombre' }, tipo === 'tecla' ? clave : tipo === 'version' ? 'Majin ' + modo.version.actual : nombre);
   if (extra.reinicio) {

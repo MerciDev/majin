@@ -15,6 +15,10 @@
 :is(#bloqueo, #oscuro) span { align-self: end; }
 :is(#bloqueo, #oscuro) small { align-self: start; font-size: 11px; opacity: .6; }
 :is(#bloqueo, #oscuro)[aria-pressed=true] { color: inherit; }
+.de-web { margin-top: 8px; }
+#sitio textarea { width: 100%; height: 120px; margin-top: 8px; padding: 8px 10px; resize: none; border: 0; border-radius: 9px; outline: 0; color: inherit; background: var(--velo); font: 12px/1.5 Consolas, monospace; }
+.web .dato { margin-left: auto; opacity: .6; text-align: right; }
+#pagina .web button { flex: none; width: 28px; height: 28px; opacity: .6; }
 .pie { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; padding-top: 10px; border-top: 1px solid rgb(from var(--tinta) r g b / .09); }
 .pie span { display: flex; align-items: center; gap: 8px; }
 .instalar { display: grid; gap: 10px; margin-top: 12px; padding: 12px; border-radius: 10px; background: var(--velo); line-height: 1.4; }
