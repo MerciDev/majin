@@ -99,3 +99,16 @@ section:has(> .tarjeta > .pantallas[hidden]) { display: none; }
 .controles-carpeta .ruta-carpeta { max-width: 260px; font-size: 12px; opacity: .6; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; direction: rtl; }
 .controles-carpeta [hidden] { display: none; }
 #pagina .controles-carpeta .elegir { flex: none; width: auto; padding: 0 12px; }
+.hoja-nube .forma { padding: 10px 16px; }
+.hoja-nube .dato { margin-left: auto; opacity: .6; }
+.hoja-nube .ajuste { gap: 10px; }
+.hoja-nube .ajuste .nombre { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aviso-nube { display: block; padding: 4px 16px 10px; color: #e5484d; }
+.abiertas { max-height: 260px; overflow-y: auto; padding: 0 8px 8px; }
+.abiertas[hidden] { display: none; }
+.abiertas + .ajuste { border-top: 1px solid rgb(from var(--tinta) r g b / .06); }
+.abiertas button { display: flex; gap: 10px; width: 100%; height: 30px; align-items: center; padding: 0 8px; border-radius: 7px; text-align: left; }
+.abiertas button:hover { background: var(--velo); }
+.abiertas button span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.abiertas button small { opacity: .55; }
+.hoja-nube .elegir { width: auto; }

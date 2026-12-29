@@ -13,6 +13,13 @@ pub struct Marcador {
     pub carpeta: String,
 }
 
+impl Marcador {
+    pub fn leer(id: &str, m: &Value) -> Option<Self> {
+        let url = m["url"].as_str().filter(|u| u.starts_with("http") || u.starts_with("file:"))?;
+        Some(Marcador { id: id.into(), url: url.into(), titulo: texto(m, "titulo", 300), carpeta: texto(m, "carpeta", 80) })
+    }
+}
+
 #[derive(Default)]
 pub struct Marcadores {
     pub lista: Vec<Marcador>,
@@ -35,14 +42,11 @@ fn texto(v: &Value, k: &str, tope: usize) -> String {
 impl Marcadores {
     pub fn leer(datos: &Path) -> Self {
         let v = config::leer_json(&ruta(datos));
-        let uno = |m: &Value| {
-            let url = m["url"].as_str().filter(|u| u.starts_with("http") || u.starts_with("file:"))?;
-            Some(Marcador { id: m["id"].as_str().filter(|i| !i.is_empty())?.into(), url: url.into(), titulo: texto(m, "titulo", 300), carpeta: texto(m, "carpeta", 80) })
-        };
+        let uno = |m: &Value| Marcador::leer(m["id"].as_str().filter(|i| !i.is_empty())?, m);
         Marcadores { lista: v["lista"].as_array().into_iter().flatten().filter_map(uno).take(MAX).collect(), visto: config::fecha(&ruta(datos)) }
     }
 
-    fn escribir(&mut self, datos: &Path) {
+    pub fn escribir(&mut self, datos: &Path) {
         let lista: Vec<Value> = self.lista.iter().map(|m| json!({"id": m.id, "url": m.url, "titulo": m.titulo, "carpeta": m.carpeta})).collect();
         config::escribir(&ruta(datos), &json!({"lista": lista}));
         self.visto = config::fecha(&ruta(datos));
@@ -59,7 +63,7 @@ impl Marcadores {
 
 impl App {
     /// Si otra ventana los ha cambiado, valen los suyos.
-    fn marcadores_al_dia(&mut self) {
+    pub fn marcadores_al_dia(&mut self) {
         if config::fecha(&ruta(&self.datos)) != self.marcadores.visto {
             self.marcadores = Marcadores::leer(&self.datos);
         }

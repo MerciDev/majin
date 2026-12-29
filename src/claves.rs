@@ -52,6 +52,8 @@ pub struct Dentro {
     pub lista: Vec<Entrada>,
     /// Conexión con Bitwarden y sus cuentas, tal como llegaron la última vez.
     pub bw: Option<(Sesion, Vec<Entrada>)>,
+    /// Sincronización: la llave de las contraseñas y lo que se sabe de los demás equipos.
+    pub nube: Value,
 }
 
 fn archivo(datos: &Path) -> PathBuf {
@@ -88,11 +90,11 @@ pub fn azar<const N: usize>() -> [u8; N] {
     b
 }
 
-fn hex(b: &[u8]) -> String {
+pub fn hex(b: &[u8]) -> String {
     b.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn deshex(v: &Value) -> Option<Vec<u8>> {
+pub fn deshex(v: &Value) -> Option<Vec<u8>> {
     let t = v.as_str()?.as_bytes();
     (t.len() % 2 == 0).then_some(())?;
     t.chunks(2).map(|p| u8::from_str_radix(std::str::from_utf8(p).ok()?, 16).ok()).collect()
@@ -106,27 +108,31 @@ fn derivar(texto: &str, sal: &[u8], (m, t): (u32, u32)) -> Option<Llave> {
 }
 
 /// El uso va autenticado: un trozo cifrado para una cosa no sirve para otra.
-fn cifrar(k: &Llave, uso: &str, claro: &[u8]) -> Vec<u8> {
+pub fn cifrar(k: &Llave, uso: &str, claro: &[u8]) -> Vec<u8> {
     let nonce = azar::<24>();
     let c = XChaCha20Poly1305::new((&**k).into()).encrypt(XNonce::from_slice(&nonce), Payload { msg: claro, aad: uso.as_bytes() });
     [&nonce[..], &c.expect("cifrar")].concat()
 }
 
-fn descifrar(k: &Llave, uso: &str, d: &[u8]) -> Option<Zeroizing<Vec<u8>>> {
+pub fn descifrar(k: &Llave, uso: &str, d: &[u8]) -> Option<Zeroizing<Vec<u8>>> {
     let (nonce, c) = d.split_at_checked(24)?;
     XChaCha20Poly1305::new((&**k).into()).decrypt(XNonce::from_slice(nonce), Payload { msg: c, aad: uso.as_bytes() }).ok().map(Zeroizing::new)
 }
 
-fn como_llave(d: &[u8]) -> Option<Llave> {
+pub fn como_llave(d: &[u8]) -> Option<Llave> {
     let mut k = Llave::default();
     (d.len() == 32).then(|| k.copy_from_slice(d))?;
     Some(k)
 }
 
 fn envolver(maestra: &str, llave: &Llave) -> Result<Value, Fallo> {
+    envolver_para(maestra, llave, "majin:maestra:1")
+}
+
+fn envolver_para(maestra: &str, llave: &Llave, uso: &str) -> Result<Value, Fallo> {
     let sal = azar::<16>();
     let k = derivar(maestra, &sal, COSTE).ok_or(Fallo::Disco)?;
-    Ok(json!({"m": COSTE.0, "t": COSTE.1, "sal": hex(&sal), "llave": hex(&cifrar(&k, "majin:maestra:1", &**llave))}))
+    Ok(json!({"m": COSTE.0, "t": COSTE.1, "sal": hex(&sal), "llave": hex(&cifrar(&k, uso, &**llave))}))
 }
 
 pub fn crear(datos: &Path, maestra: &str) -> Result<Llave, Fallo> {
@@ -141,14 +147,26 @@ pub fn crear(datos: &Path, maestra: &str) -> Result<Llave, Fallo> {
 
 pub fn abrir(datos: &Path, maestra: &str) -> Result<Llave, Fallo> {
     let v = leer_archivo(datos).ok_or(Fallo::Disco)?;
-    let a = &v["maestra"];
+    desenvolver(maestra, &v["maestra"], "majin:maestra:1")
+}
+
+/// Una llave envuelta con una contraseña, para guardarla fuera de la caja.
+pub fn sobre(clave: &str, llave: &Llave) -> Option<Value> {
+    envolver_para(clave, llave, "majin:sobre:1").ok()
+}
+
+pub fn abrir_sobre(clave: &str, v: &Value) -> Option<Llave> {
+    desenvolver(clave, v, "majin:sobre:1").ok()
+}
+
+fn desenvolver(maestra: &str, a: &Value, uso: &str) -> Result<Llave, Fallo> {
     let coste = (a["m"].as_u64().unwrap_or(0) as u32, a["t"].as_u64().unwrap_or(0) as u32);
     if !(8..=1 << 20).contains(&coste.0) || !(1..=20).contains(&coste.1) {
         return Err(Fallo::Disco);
     }
     let (sal, d) = deshex(&a["sal"]).zip(deshex(&a["llave"])).ok_or(Fallo::Disco)?;
     let k = derivar(maestra, &sal, coste).ok_or(Fallo::Disco)?;
-    descifrar(&k, "majin:maestra:1", &d).and_then(|d| como_llave(&d)).ok_or(Fallo::Mal(0))
+    descifrar(&k, uso, &d).and_then(|d| como_llave(&d)).ok_or(Fallo::Mal(0))
 }
 
 pub fn abrir_pin(datos: &Path, pin: &str) -> Result<Llave, Fallo> {
@@ -211,7 +229,7 @@ pub fn destruir(datos: &Path) -> Result<(), Fallo> {
 fn sellar(llave: &Llave, d: &Dentro) -> String {
     let l = |l: &[Entrada]| l.iter().map(|e| json!({"uid": e.uid, "nombre": e.nombre, "webs": e.webs, "usuario": e.usuario, "clave": *e.clave, "subir": e.subir, "accesos": e.accesos.iter().map(Acceso::json).collect::<Vec<_>>()})).collect::<Vec<Value>>();
     let bw = d.bw.as_ref().map(|(s, c)| json!({"sesion": s.json(), "lista": l(c)}));
-    let mut t = Zeroizing::new(json!({"lista": l(&d.lista), "bw": bw}).to_string());
+    let mut t = Zeroizing::new(json!({"lista": l(&d.lista), "bw": bw, "nube": d.nube}).to_string());
     // Relleno, para que el tamaño no diga cuánto hay.
     let falta = t.len().next_multiple_of(4096) - t.len();
     t.push_str(&" ".repeat(falta));
@@ -234,7 +252,7 @@ pub fn leer(datos: &Path, llave: &Llave) -> Result<Dentro, Fallo> {
     }).collect::<Vec<_>>());
     // Las primeras cajas eran solo la lista.
     let lista = leer(if v.is_array() { &v } else { &v["lista"] }).ok_or(Fallo::Disco)?;
-    Ok(Dentro { lista, bw: Sesion::leer(&v["bw"]["sesion"]).zip(leer(&v["bw"]["lista"])) })
+    Ok(Dentro { lista, bw: Sesion::leer(&v["bw"]["sesion"]).zip(leer(&v["bw"]["lista"])), nube: v["nube"].clone() })
 }
 
 /// Parte siempre de lo que hay en el disco: puede haber otra ventana de Majin abierta.

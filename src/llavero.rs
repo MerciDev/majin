@@ -112,6 +112,10 @@ impl App {
         }
     }
 
+    pub fn llave_caja(&self) -> Option<Llave> {
+        self.llavero.llave.clone()
+    }
+
     /// Las propias y las de Bitwarden; de paso apunta cómo está la conexión.
     fn entradas(&mut self) -> Vec<Entrada> {
         let d = self.llavero.llave.as_ref().and_then(|k| claves::leer(&self.datos, k).ok()).unwrap_or_default();
@@ -191,7 +195,7 @@ impl App {
     }
 
     /// A la barra no le llega ninguna contraseña hasta que se pide verla.
-    fn enviar_lista(&mut self) {
+    pub fn enviar_lista(&mut self) {
         if self.llavero.llave.is_none() {
             return;
         }

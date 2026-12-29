@@ -162,12 +162,12 @@ impl App {
         self.sincronia.base = if self.sesion { leida } else { self.json_sesion() };
     }
 
-    fn se_guarda(&self, p: &Pestana) -> bool {
+    pub fn se_guarda(&self, p: &Pestana) -> bool {
         !p.url.is_empty() && !self.es_temporal(p.espacio) && !self.es_musica(p.id)
     }
 
     /// Lo que esta ventana tiene de la sesión. Dónde se quedó solo lo apunta la que la continúa.
-    fn json_sesion(&self) -> Value {
+    pub fn json_sesion(&self) -> Value {
         // Desde un espacio temporal, se vuelve al último de los que se guardan.
         let (espacio, activa) = match self.es_temporal(self.espacio) {
             true => (self.espacio_fijo, self.espacios.iter().find(|e| e.id == self.espacio_fijo).map_or(0, |e| e.activa)),
@@ -237,7 +237,7 @@ impl App {
     }
 
     /// Pone esta ventana como la sesión, sin tocar sus espacios temporales ni las páginas que tiene abiertas.
-    fn aplicar(&mut self, v: &Value) {
+    pub fn aplicar(&mut self, v: &Value) {
         let orden: Vec<u32> = lista(v, "espacios").iter().filter_map(|e| id(&e["id"])).collect();
         let Some(&primero) = orden.first() else { return };
         let texto = |x: &Value| x.as_str().unwrap_or("").to_string();

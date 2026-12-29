@@ -584,6 +584,7 @@ function pintar(e) {
   pasar();
   pintarRuta(e);
   pintarClaves();
+  pintarNube();
   pintarEspera(e);
   pintarBuscador();
   pintarPanel();
@@ -612,6 +613,7 @@ $('pdf-editar').onclick = () => enviar('pdf_editar');
 $('marcar').onclick = () => enviar('marcadores', { que: 'alternar' });
 /*MUSICA_JS*/
 /*VERSION_JS*/
+/*NUBE_JS*/
 /*GLOBO_JS*/
 function ensenarSalida(si) {
   const s = $('salida'), abierta = s.matches(':popover-open');

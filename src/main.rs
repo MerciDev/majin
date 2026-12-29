@@ -14,6 +14,7 @@ mod cookies;
 mod cuentagotas;
 mod emergentes;
 mod musica;
+mod nube;
 mod descargas;
 mod espacios;
 #[cfg(windows)]
@@ -195,6 +196,7 @@ pub enum Ev {
     EsPdf(u32, bool),
     /// Archivos leídos de un pack de enlaces.
     Pack(serde_json::Value),
+    Nube(nube::Recado),
     /// Enlace de verdad sacado de la página de un archivo.
     PackDirecto(String),
     PdfTraido(u32, Option<(String, Vec<u8>)>),
@@ -322,6 +324,7 @@ struct App {
     descargas: descargas::Descargas,
     packs: packs::Packs,
     reposo: reposo::Reposo,
+    nube: nube::Nube,
     ventanita: Option<extensiones::Ventanita>,
     emergentes: Vec<emergentes::Emergente>,
     /// La pestaña de la música y si se está viendo.
@@ -561,6 +564,7 @@ impl App {
             .replace("/*MUSICA_JS*/", include_str!("../ui/musica.js"))
             .replace("/*VERSION_CSS*/", include_str!("../ui/version.css"))
             .replace("/*VERSION_JS*/", include_str!("../ui/version.js"))
+            .replace("/*NUBE_JS*/", include_str!("../ui/nube.js"))
             .replace("/*GOTERO_CSS*/", include_str!("../ui/gotero.css"))
             .replace("/*GOTERO_JS*/", include_str!("../ui/gotero.js"))
             .replace("/*COLOR_CSS*/", include_str!("../ui/color.css"))
@@ -1374,6 +1378,7 @@ impl App {
         self.limpiar_cookies();
         self.reposar();
         self.mirar_ejecutable();
+        self.mirar_nube();
     }
 
     fn pintar(&mut self) {
@@ -1415,7 +1420,7 @@ impl App {
             "ancho": self.cfg.lado(), "visible": self.asomada || self.barra_fija(),
             "derecha": self.cfg.derecha, "ocultar": self.cfg.ocultar, "arriba": self.cfg.arriba,
             "pantallas": self.pantallas, "pantalla": self.cfg.pantalla,
-            "privada": self.privada, "marcada": self.pos(self.activa).is_some_and(|i| self.marcadores.tiene(&self.pestanas[i].url)), "version": self.version(), "cfg": self.cfg.vista(), "inicial": self.inicial, "ritmo": self.cfg.animacion_ms, "rechazar": self.cfg.rechazar, "limpiar": self.cfg.limpiar,
+            "privada": self.privada, "marcada": self.pos(self.activa).is_some_and(|i| self.marcadores.tiene(&self.pestanas[i].url)), "version": self.version(), "nube": self.json_nube(), "cfg": self.cfg.vista(), "inicial": self.inicial, "ritmo": self.cfg.animacion_ms, "rechazar": self.cfg.rechazar, "limpiar": self.cfg.limpiar,
         }).to_string();
         if estado != self.enviado
             && let Some(b) = &self.barra
@@ -1512,6 +1517,7 @@ impl App {
             "musica_cerrar" => self.cerrar_musica(),
             "ajuste" => self.ajustar(&m["valores"], m["pantalla"].as_str()),
             "ajustes" => self.abrir_interna(AJUSTES),
+            "nube" => self.orden_nube(&m),
             "procesos" if m["que"] == "ver" => self.pedir_procesos(),
             "procesos" => self.abrir_interna(PROCESOS),
             "historial" => match m["que"].as_str().unwrap_or("") {
@@ -1686,6 +1692,7 @@ impl App {
             Ev::VersionAvance(p) => self.avanza_version(p),
             Ev::VersionPuesta(bien) => self.version_puesta(bien),
             Ev::Pack(l) => self.llega_pack(l),
+            Ev::Nube(r) => self.llega_nube(r),
             Ev::PackDirecto(u) => self.llega_directo(u),
             Ev::EsPdf(id, si) => {
                 if let Some(i) = self.pos(id).filter(|i| self.pestanas[*i].pdf != si) {
@@ -1890,6 +1897,7 @@ fn main() {
         descargas: Default::default(),
         packs: Default::default(),
         reposo: Default::default(),
+        nube: Default::default(),
         pestanas: vec![],
         ventanita: None,
         emergentes: vec![],
@@ -1954,6 +1962,7 @@ fn main() {
     }
     app.leer_extensiones();
     app.mirar_caja();
+    app.abrir_nube();
     if let Some(b) = &app.barra {
         motor::cambiar_extension(b, bloqueo::NOMBRE, Some(app.cfg.bloqueo));
     }
