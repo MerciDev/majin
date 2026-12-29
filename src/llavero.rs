@@ -13,6 +13,8 @@ pub struct Llavero {
     llave: Option<Llave>,
     /// Si hay caja y si tiene PIN.
     pub disco: (bool, bool),
+    /// Archivo del que se acaban de importar contraseñas: sigue en claro en el disco.
+    importado: Option<std::path::PathBuf>,
     /// Derivar una clave tarda: mientras, no se atiende otra cosa.
     ocupada: bool,
     /// Pestaña y origen para los que se abrió el menú.
@@ -361,6 +363,30 @@ impl App {
         }
     }
 
+    /// El archivo con las contraseñas que exporta otro navegador.
+    fn importar_claves(&mut self) {
+        if self.llavero.llave.is_none() || self.llavero.ocupada {
+            return;
+        }
+        let Some(f) = crate::sistema::elegir_archivo("csv") else { return };
+        // La caja ha podido cerrarse mientras se elegía.
+        let Some(k) = &self.llavero.llave else { return };
+        let r = crate::importar::importar_cuentas(&self.datos, k, &f);
+        let mut v = match &r {
+            Ok(c) => c.json(),
+            Err(e) => json!({"fallo": e}),
+        };
+        if r.is_ok() {
+            v["archivo"] = json!(f.file_name().unwrap_or_default().to_string_lossy());
+            self.llavero.importado = Some(f);
+        }
+        v["que"] = json!("importado");
+        self.mirar_caja();
+        self.pintar();
+        self.decir_claves(v);
+        self.enviar_lista();
+    }
+
     pub fn orden_claves(&mut self, m: &Value) {
         let secreto = |k: &str| -> Secreto { Zeroizing::new(m[k].as_str().unwrap_or("").to_string()) };
         let (maestra, pin, nueva) = (secreto("maestra"), secreto("pin"), secreto("nueva"));
@@ -376,6 +402,12 @@ impl App {
             "cerrar" => return self.cerrar_caja(),
             "bw_sincronizar" => return self.sincronizar(),
             "suelta" => return self.soltar_acceso(json!({})),
+            "importar" => return self.importar_claves(),
+            "importar_borrar" => {
+                let Some(f) = self.llavero.importado.take() else { return };
+                let _ = std::fs::remove_file(&f);
+                return self.decir_claves(json!({"que": "importado", "borrado": !f.exists()}));
+            }
             "acceso_otro" => return self.soltar_acceso(json!({"normal": true})),
             "acceso" => return self.usar_acceso(&uid, m["id"].as_str().unwrap_or("")),
             "generar" => {

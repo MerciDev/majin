@@ -148,6 +148,7 @@ function pintarHoja() {
   const bloquear = el('button', { className: 'caja elegir' }, 'Bloquear', dibujar(CERROJO));
   bloquear.onclick = () => clave('cerrar');
   hojaClaves.replaceChildren(el('div', { className: 'buscar' }, busca, mas), lista,
+    filaImportarClaves(),
     filaSegura('PIN', caja.pin ? 'Quitar' : 'Poner', () => {
       if (caja.pin) return clave('quitar_pin');
       const m = secreta('Contraseña maestra'), p = secreta('PIN'), q = secreta('Repetir PIN');
@@ -256,6 +257,9 @@ window.claves = m => {
     [origenPanel, editando, buscaPanel] = [m.origen || '', null, ''];
     if (!panelClaves.matches(':popover-open')) panelClaves.showPopover();
     pintarPanelClaves(true);
+  } else if (m.que === 'importado') {
+    cuentasImportadas = m.borrado === undefined ? m : m.borrado ? null : { ...cuentasImportadas, fallo: 'eliminar' };
+    pintarHoja();
   } else if (m.que === 'fuera') llavero.hidePopover();
   else if (m.que === 'bw') formaBw?.contesta(m);
   else if (m.que === 'cerrada') {

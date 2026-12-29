@@ -14,5 +14,6 @@ body:not(.derecha, .oculta) #permiso { left: calc(var(--ancho, 240px) + 8px); }
 .derecha:not(.oculta) #aviso { right: calc(var(--ancho, 240px) + 12px); }
 #aviso p { margin: 4px 0 0; line-height: 1.45; opacity: .8; max-height: 4.4em; overflow: hidden; overflow-wrap: anywhere; }
 #aviso small { display: block; margin-top: 6px; opacity: .55; }
+.importar .dato { margin-left: auto; opacity: .6; text-align: right; }
 .permiso-web .que { margin-left: auto; opacity: .6; }
 .permiso-web button:not(.llave) { flex: none; width: 28px !important; height: 28px; opacity: .6 !important; }

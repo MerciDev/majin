@@ -52,6 +52,29 @@ impl Marcadores {
         self.visto = config::fecha(&ruta(datos));
     }
 
+    /// Añade al final las que no están; devuelve cuántas.
+    pub fn sumar(&mut self, datos: &Path, l: Vec<crate::importar::Guardada>) -> usize {
+        let mut hay: std::collections::HashSet<String> = self.lista.iter().map(|m| clave(&m.url).to_string()).collect();
+        let antes = self.lista.len();
+        for g in l {
+            if self.lista.len() >= MAX {
+                break;
+            }
+            let v = json!({"url": g.url, "titulo": g.titulo, "carpeta": g.carpeta});
+            if let Some(mut m) = Marcador::leer(&format!("{:016x}", sesion::azar()), &v).filter(|m| hay.insert(clave(&m.url).to_string())) {
+                if m.titulo.is_empty() {
+                    m.titulo = sitio(&m.url).unwrap_or_else(|| m.url.clone());
+                }
+                self.lista.push(m);
+            }
+        }
+        let nuevas = self.lista.len() - antes;
+        if nuevas > 0 {
+            self.escribir(datos);
+        }
+        nuevas
+    }
+
     pub fn tiene(&self, url: &str) -> bool {
         !url.is_empty() && self.lista.iter().any(|m| clave(&m.url) == clave(url))
     }

@@ -242,6 +242,18 @@ pub fn elegir_carpeta(desde: Option<&Path>) -> Option<PathBuf> {
     }
 }
 
+/// Un archivo de esa extensión elegido en el cuadro de Windows.
+pub fn elegir_archivo(extension: &str) -> Option<PathBuf> {
+    use windows::Win32::UI::Shell::{Common::COMDLG_FILTERSPEC, FileOpenDialog, IFileOpenDialog};
+    let filtro = HSTRING::from(format!("*.{extension}"));
+    unsafe {
+        let d: IFileOpenDialog = windows::Win32::System::Com::CoCreateInstance(&FileOpenDialog, None, windows::Win32::System::Com::CLSCTX_INPROC_SERVER).ok()?;
+        d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: windows::core::PCWSTR(filtro.as_ptr()), pszSpec: windows::core::PCWSTR(filtro.as_ptr()) }]).ok()?;
+        d.Show(Some(dueno())).ok()?;
+        ruta_de(&d.GetResult().ok()?)
+    }
+}
+
 /// Dónde guardar un archivo, propuesto en `ruta`.
 pub fn elegir_destino(ruta: &Path) -> Option<PathBuf> {
     use windows::Win32::UI::Shell::{FOS_OVERWRITEPROMPT, FileSaveDialog, IFileSaveDialog};

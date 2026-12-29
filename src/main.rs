@@ -27,6 +27,7 @@ mod gotero;
 #[cfg_attr(target_os = "macos", path = "mac/extensiones.rs")]
 mod extensiones;
 mod historial;
+mod importar;
 mod llavero;
 mod marcadores;
 mod medios;
@@ -192,6 +193,8 @@ pub enum Ev {
     #[cfg_attr(target_os = "macos", allow(dead_code))]
     Aviso(u32, u32, String, [String; 2]),
     AvisoPulsado(u32),
+    /// Lo leído de un perfil de otro navegador.
+    Importado(String, Box<importar::Traido>),
     #[cfg_attr(target_os = "macos", allow(dead_code))]
     AbrirFondo(String),
     /// Se ha pulsado dentro de una página.
@@ -399,6 +402,7 @@ struct App {
     paso: Option<paso::Paso>,
     parejas: Vec<dividir::Pareja>,
     permisos: permisos::Permisos,
+    importando: bool,
     /// Se está arrastrando una pestaña hacia un lado de la página.
     soltando: bool,
     guardar: bool,
@@ -606,6 +610,7 @@ impl App {
             .replace("/*VERSION_JS*/", include_str!("../ui/version.js"))
             .replace("/*NUBE_JS*/", include_str!("../ui/nube.js"))
             .replace("/*PERMISOS_CSS*/", include_str!("../ui/permisos.css"))
+            .replace("/*IMPORTAR_JS*/", include_str!("../ui/importar.js"))
             .replace("/*PERMISOS_JS*/", include_str!("../ui/permisos.js"))
             .replace("/*DIVIDIR_CSS*/", include_str!("../ui/dividir.css"))
             .replace("/*DIVIDIR_JS*/", include_str!("../ui/dividir.js"))
@@ -1576,6 +1581,7 @@ impl App {
             "nube" => self.orden_nube(&m),
             "dividir" => self.orden_dividir(&m, id),
             "permiso" => self.orden_permiso(&m),
+            "importar" => self.orden_importar(&m),
             "aviso" => self.orden_aviso(&m, id),
             "procesos" if m["que"] == "ver" => self.pedir_procesos(),
             "procesos" => self.abrir_interna(PROCESOS),
@@ -1811,6 +1817,7 @@ impl App {
             Ev::Permisos(l) => self.llegan_permisos(l),
             Ev::PermisosCambian => self.ver_permisos(),
             Ev::Aviso(n, id, origen, t) => self.llega_aviso(n, id, origen, t),
+            Ev::Importado(id, t) => self.llega_importado(id, *t),
             Ev::AvisoPulsado(id) => self.pulsa_aviso(id),
             Ev::AbrirFondo(u) => self.abrir_fondo(u),
             Ev::Pulsada(id) => {
@@ -2010,6 +2017,7 @@ fn main() {
         paso: None,
         parejas: vec![],
         permisos: Default::default(),
+        importando: false,
         soltando: false,
         guardar: false,
         sesion: op.urls.is_empty() && !op.temporal,

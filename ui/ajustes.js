@@ -15,6 +15,7 @@ const ATAJOS = [['Nueva pestaña', 'Ctrl T'], ['Nueva ventana', 'Ctrl Mayús N']
 const SECCIONES = [
   ['General', 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4', {
     'Inicio': [['si', 'restaurar', 'Continuar donde lo dejaste']],
+    'Importar marcadores e historial': [['importar']],
     'Cuentagotas': [['si', 'cuentagotas_barra', 'Mostrar en la barra'], ['atajo', 'cuentagotas_atajo', 'Atajo']],
     'Actualizaciones': [['si', 'actualizar', 'Actualizar automáticamente'], ['version', 'version', '']],
     'Rendimiento': [
@@ -356,6 +357,7 @@ function filaAjuste([tipo, clave, nombre, extra = {}]) {
   if (tipo === 'claves') return seccionClaves();
   if (tipo === 'nube') return seccionNube();
   if (tipo === 'permisos') return seccionPermisos();
+  if (tipo === 'importar') return seccionImportar();
   if (tipo === 'editor') return editorColor();
   const texto = el('span', { className: 'nombre' }, tipo === 'tecla' ? clave : tipo === 'version' ? 'Majin ' + modo.version.actual : nombre);
   if (extra.reinicio) {

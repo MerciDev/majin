@@ -190,6 +190,11 @@ pub fn elegir_carpeta(desde: Option<&Path>) -> Option<PathBuf> {
     applescript(g, &[&d]).filter(|r| !r.is_empty()).map(PathBuf::from)
 }
 
+/// Un archivo de esa extensión elegido en el cuadro de macOS.
+pub fn elegir_archivo(extension: &str) -> Option<PathBuf> {
+    applescript("on run a\nreturn POSIX path of (choose file of type {item 1 of a})\nend run", &[extension]).filter(|r| !r.is_empty()).map(PathBuf::from)
+}
+
 /// A la papelera, para poder recuperarlo.
 pub fn a_la_papelera(ruta: &Path) -> bool {
     let g = "on run a\ntell application \"Finder\" to delete (POSIX file (item 1 of a))\nend run";

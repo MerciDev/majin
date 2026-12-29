@@ -108,6 +108,28 @@ impl Historial {
         self.visto = config::fecha(&datos.join("historial.json"));
     }
 
+    /// Suma lo visitado en otro navegador. Lo de aquí no se pierde: lo importado ocupa el hueco que quede, lo más reciente primero.
+    fn sumar(&mut self, mut l: Vec<crate::importar::Pagina>) -> usize {
+        l.sort_by_key(|p| std::cmp::Reverse(p.ultima));
+        let mut donde: std::collections::HashMap<String, usize> = self.visitas.iter().enumerate().map(|(i, v)| (v.url.clone(), i)).collect();
+        let antes = self.visitas.len();
+        for p in l.into_iter().filter(|p| p.url.starts_with("http")) {
+            let url = clave(&p.url);
+            if let Some(&i) = donde.get(&url) {
+                // El mayor y no la suma: importar dos veces no cambia nada.
+                let v = &mut self.visitas[i];
+                (v.veces, v.ultima) = (v.veces.max(p.veces), v.ultima.max(p.ultima));
+                if v.titulo.is_empty() {
+                    v.titulo = p.titulo;
+                }
+            } else if self.visitas.len() < MAX_VISITAS {
+                donde.insert(url.clone(), self.visitas.len());
+                self.visitas.push(Visita { url, titulo: p.titulo, veces: p.veces, ultima: p.ultima });
+            }
+        }
+        self.visitas.len() - antes
+    }
+
     /// Olvida los iconos de los sitios que ya no aparecen.
     fn podar(&mut self) {
         let sitios: std::collections::HashSet<String> = self.visitas.iter().filter_map(|v| sitio(&v.url)).collect();
@@ -124,6 +146,16 @@ impl App {
             self.historial = Historial::leer(&self.datos);
             self.historial.actual = actual;
         }
+    }
+
+    pub fn sumar_historial(&mut self, l: Vec<crate::importar::Pagina>) -> usize {
+        self.historial_al_dia();
+        if !self.cfg.historial {
+            return 0;
+        }
+        let nuevas = self.historial.sumar(l);
+        self.historial.escribir(&self.datos);
+        nuevas
     }
 
     pub fn anotar_visita(&mut self) {
@@ -274,6 +306,16 @@ impl App {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn importar_no_echa_lo_de_aqui() {
+        let mut h = Historial::leer(std::path::Path::new("no-hay"));
+        h.visitas.push(Visita { url: "https://mia.es/".into(), titulo: String::new(), veces: 9, ultima: 1 });
+        let l = || (0..3000).map(|i| crate::importar::Pagina { url: format!("https://a.es/{i}#x"), titulo: "a".into(), veces: 1, ultima: 100 + i }).collect::<Vec<_>>();
+        assert_eq!(h.sumar(l()), MAX_VISITAS - 1);
+        assert_eq!(h.sumar(l()), 0);
+        assert_eq!((h.visitas[0].veces, h.visitas[1].url.as_str()), (9, "https://a.es/2999"));
+    }
 
     #[test]
     fn encajes() {

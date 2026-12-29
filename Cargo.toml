@@ -20,6 +20,8 @@ zeroize = { version = "1", features = ["alloc"] }
 # Tor: la VPN gratuita, con país de salida (geoip).
 arti-client = { version = "0.49", default-features = false, features = ["tokio", "native-tls", "compression", "geoip"] }
 tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "macros", "time", "sync"] }
+# La misma que ya trae Tor.
+rusqlite = { version = "0.42", default-features = false }
 tor-rtcompat = { version = "0.49", default-features = false }
 
 [profile.release]
