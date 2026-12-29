@@ -3,7 +3,7 @@ const ICONOS = ['M4 11l8-7 8 7v9h-5v-6H9v6H4z', 'M4 8h16v11H4zM9 8V5h6v3M4 13h16
   'M7 8h10a4 4 0 0 1 4 5l-1 4c-.5 2-3 2-4 0l-1-2H9l-1 2c-1 2-3.5 2-4 0l-1-4a4 4 0 0 1 4-5zM8 11v2M7 12h2M16 12h.01', 'M9 18V6l10-2v12M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM19 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z',
   'M8 8l-4 4 4 4M16 8l4 4-4 4M13 5l-2 14', 'M12 20C5 15 3 12 3 9a4.5 4.5 0 0 1 9-1 4.5 4.5 0 0 1 9 1c0 3-2 6-9 11z', 'M13 3L5 14h6l-1 7 8-11h-6z', 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18'];
 const D = { paleta: 'M12 3a9 9 0 1 0 0 18c2 0 2-1.5 1.5-2.5-.8-1.7.3-3 2-3H18a3 3 0 0 0 3-3C21 7 17 3 12 3zM7.5 11v.01M11 7.5v.01M15.5 8.5v.01', carpeta: 'M3 6h6l2 2h10v11H3z', mas: 'M12 5v14M5 12h14', lapiz: 'M5 19l1-4L16 5l3 3L9 18zM14 7l3 3', punta: 'M9 6l6 6-6 6', atras: 'M15 6l-6 6 6 6', si: 'M5 12l5 5 9-10', ojo: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M2 12h2M20 12h2',
-  bajar: 'M12 4v11M7 11l5 5 5-5M5 20h14', mover: 'M4 12h15M13 6l6 6-6 6', guardar: 'M6 4h12v16l-6-4-6 4z' };
+  archivar: 'M4 5h16v4H4zM6 9v10h12V9M10 13h4', bajar: 'M12 4v11M7 11l5 5 5-5M5 20h14', mover: 'M4 12h15M13 6l6 6-6 6', guardar: 'M6 4h12v16l-6-4-6 4z' };
 const iconoEspacio = n => ICONOS[n % ICONOS.length];
 const contexto = $('contexto');
 
@@ -115,6 +115,7 @@ function menuPestana(id) {
     ['Mantener despierta', D.ojo, () => enviar('despertar', { id }), { marca: p.despierta }],
     p.viva && !p.activa && !filas.get(id)?.matches('.al-lado') ? ['Dormir', P.dormir[1], () => enviar('dormir', { id })] : undefined,
     null,
+    !p.fija && normal && !modo.espacios.find(s => s.id === p.espacio)?.temporal ? ['Archivar', D.archivar, () => enviar('archivo', { que: 'archivar', id })] : undefined,
     p.fija && p.viva ? ['Descargar', D.bajar, () => enviar('cerrar', { id })] : undefined,
     [p.fija ? 'Eliminar' : 'Cerrar', p.fija ? PAPELERA : P.cerrar[1], () => enviar('eliminar', { id })],
   ]);

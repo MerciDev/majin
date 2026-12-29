@@ -23,3 +23,7 @@
 #pagina .visita .botones button { width: 28px; height: 28px; }
 .lista-historial .vacio { padding: 40px; text-align: center; opacity: .6; }
 #pagina .mas-historial { display: flex; margin: 18px auto 0; padding: 0 18px; }
+#pagina .vistas { display: flex; gap: 18px; }
+#pagina .vistas button { width: auto; height: auto; padding: 0; font-size: 24px; font-weight: 600; background: none; opacity: .4; }
+#pagina .vistas button:is(:hover, [aria-selected=true]) { opacity: 1; }
+.archivada time { width: auto; }

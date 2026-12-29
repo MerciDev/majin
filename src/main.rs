@@ -6,6 +6,7 @@
 mod avisos;
 mod acceso;
 mod actualizar;
+mod archivo;
 #[cfg_attr(windows, path = "win/bajada.rs")]
 #[cfg_attr(target_os = "macos", path = "mac/bajada.rs")]
 mod bajada;
@@ -330,6 +331,8 @@ struct Pestana {
     despierta: bool,
     protegida: bool,
     uso: Instant,
+    /// Cuándo se vio por última vez, en segundos; dura entre sesiones.
+    usada: u64,
     /// Último aviso de un vídeo en marcha.
     avance: Option<Instant>,
     /// El motor está oscureciendo su web.
@@ -446,6 +449,7 @@ struct App {
     zooms: webs::Zooms,
     hallar: hallar::Hallar,
     notas: notas::Notas,
+    archivo: archivo::Archivo,
     /// Se está arrastrando una pestaña hacia un lado de la página.
     soltando: bool,
     guardar: bool,
@@ -849,6 +853,7 @@ impl App {
             let q = &mut self.pestanas[i];
             (q.espacio, q.carpeta, q.despierta, q.png) = (espacio, carpeta.filter(|_| fija), p["despierta"] == true, texto("icono"));
             q.clave = p["clave"].as_u64().unwrap_or(q.clave);
+            q.usada = p["usada"].as_u64().unwrap_or(q.usada);
             q.ruta = ruta::Ruta::leer(&p["ruta"]);
             if p["origen"].is_string() {
                 q.origen = (texto("origen"), texto("origen_titulo"));
@@ -992,6 +997,7 @@ impl App {
             icono: String::new(),
             protegida: false,
             uso: Instant::now(),
+            usada: archivo::hora(),
             avance: None,
             oscura: false,
             sonido: Default::default(),
@@ -1023,7 +1029,7 @@ impl App {
         if self.activa != id
             && let Some(a) = self.pos(self.activa)
         {
-            self.pestanas[a].uso = Instant::now();
+            (self.pestanas[a].uso, self.pestanas[a].usada) = (Instant::now(), archivo::hora());
             // Entre las dos de una pantalla dividida solo cambia cuál manda.
             if !self.a_la_vista(id) {
                 self.empezar_paso(a, i);
@@ -1038,7 +1044,7 @@ impl App {
         if self.completa {
             self.pantalla_completa(false, false);
         }
-        self.pestanas[i].uso = Instant::now();
+        (self.pestanas[i].uso, self.pestanas[i].usada) = (Instant::now(), archivo::hora());
         let url = self.pestanas[i].url.clone();
         if interna(&url).is_some() {
             if let Some(b) = &self.barra {
@@ -1473,6 +1479,7 @@ impl App {
         self.ahorrar();
         self.vigilar_caja();
         // Antes de borrar cookies, que se sepa qué ha dejado abierto otra ventana.
+        self.archivar_viejas();
         self.guardar_sesion(false);
         self.limpiar_cookies();
         self.reposar();
@@ -1678,6 +1685,7 @@ impl App {
             "completa" => self.pantalla_completa(self.ventana.fullscreen().is_none(), true),
             "leer" => self.leer_pagina(),
             "nota" => self.orden_nota(&m, id),
+            "archivo" => self.orden_archivo(&m, id),
             "traducir" => {
                 let url = self.pos(self.activa).map(|i| self.pestanas[i].url.clone()).unwrap_or_default();
                 if url.starts_with("http") {
@@ -2082,6 +2090,7 @@ fn main() {
         zooms: Default::default(),
         hallar: Default::default(),
         notas: Default::default(),
+        archivo: Default::default(),
         soltando: false,
         guardar: false,
         sesion: op.urls.is_empty() && !op.temporal,

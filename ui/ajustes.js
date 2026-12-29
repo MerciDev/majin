@@ -67,6 +67,7 @@ const SECCIONES = [
       ['si', 'saltar_dormidas', 'Ctrl+Tab ignora las dormidas'],
       ['si', 'nueva_abajo', 'Botón de nueva pestaña abajo'],
       ['si', 'ver_ruta', 'Mostrar ruta seguida'],
+      ['op', 'archivar_dias', 'Archivar pestañas sin abrir', { opciones: { 0: 'Nunca', 7: '7 días', 30: '30 días', 90: '90 días' } }],
     ],
     'Pestañas fijadas': [['op', 'cierre_fijadas', 'Al cerrar', { opciones: { restablecer: 'Descargar y restablecer', descargar: 'Solo descargar', cerrar: 'Eliminar' } }]],
   }],

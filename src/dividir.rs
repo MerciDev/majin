@@ -80,7 +80,7 @@ impl App {
         if self.pestanas[i].vista.is_none() {
             self.cargar(i, true);
         }
-        self.pestanas[i].uso = std::time::Instant::now();
+        (self.pestanas[i].uso, self.pestanas[i].usada) = (std::time::Instant::now(), crate::archivo::hora());
         if let Some(v) = &self.pestanas[i].vista {
             motor::descansar(v, false);
             let _ = v.set_visible(true);

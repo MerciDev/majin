@@ -72,6 +72,8 @@ pub struct Config {
     pub bajadas_simultaneas: u64,
     /// Lista guardada: días que se conserva (0, siempre), cuántas, qué se apunta y si se borra al salir.
     pub bajadas_dias: u64,
+    /// Días sin abrir una pestaña hasta archivarla; 0 es nunca.
+    pub archivar_dias: u64,
     pub bajadas_max: u64,
     pub bajadas_url: bool,
     pub bajadas_pagina: bool,
@@ -174,6 +176,7 @@ impl Config {
             bajadas_abrir: v["bajadas_abrir"] == true,
             bajadas_simultaneas: numero(&v["bajadas_simultaneas"]).unwrap_or(0).min(10),
             bajadas_dias: numero(&v["bajadas_dias"]).unwrap_or(0).min(3650),
+            archivar_dias: numero(&v["archivar_dias"]).unwrap_or(30).min(3650),
             bajadas_max: numero(&v["bajadas_max"]).unwrap_or(200).clamp(10, 5000),
             bajadas_url: v["bajadas_url"] != false,
             bajadas_pagina: v["bajadas_pagina"] != false,
@@ -302,7 +305,7 @@ impl Config {
             "claves_min": self.claves_min, "claves_icono": self.claves_icono, "cuentagotas_barra": self.cuentagotas_barra, "vpn": self.vpn, "vpn_barra": self.vpn_barra, "musica": self.musica, "musica_sin_anuncios": self.musica_sin_anuncios, "musica_barra": self.musica_barra, "musica_ancho": self.musica_ancho, "vpn_salida": self.vpn_salida, "cuentagotas_atajo": self.cuentagotas_atajo, "colores": self.colores, "clave_largo": self.clave_largo, "clave_simbolos": self.clave_simbolos, "bw_guardar": self.bw_guardar,
             "cierre_fijadas": self.cierre_fijadas,
             "bajadas_carpeta": self.bajadas_carpeta, "bajadas_preguntar": self.bajadas_preguntar, "bajadas_tipos": self.bajadas_tipos, "bajadas_asomar": self.bajadas_asomar,
-            "bajadas_abrir": self.bajadas_abrir, "bajadas_simultaneas": self.bajadas_simultaneas, "bajadas_dias": self.bajadas_dias, "bajadas_max": self.bajadas_max,
+            "bajadas_abrir": self.bajadas_abrir, "bajadas_simultaneas": self.bajadas_simultaneas, "bajadas_dias": self.bajadas_dias, "archivar_dias": self.archivar_dias, "bajadas_max": self.bajadas_max,
             "bajadas_url": self.bajadas_url, "bajadas_pagina": self.bajadas_pagina, "bajadas_salir": self.bajadas_salir,
         })
     }

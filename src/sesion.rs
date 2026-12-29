@@ -178,7 +178,8 @@ impl App {
             false => (self.espacio, self.activa),
         };
         let pestanas: Vec<Value> = self.pestanas.iter().filter(|p| self.se_guarda(p)).map(|p| {
-            let mut v = json!({"clave": p.clave, "url": p.url, "titulo": p.titulo, "fija": p.fija, "espacio": p.espacio, "despierta": p.despierta, "icono": p.png});
+            let mut v = json!({"clave": p.clave, "url": p.url, "titulo": p.titulo, "fija": p.fija, "espacio": p.espacio, "despierta": p.despierta, "icono": p.png,
+                "usada": if self.a_la_vista(p.id) { crate::archivo::hora() } else { p.usada }});
             if self.sesion {
                 (v["activa"], v["ultima"]) = (json!(p.id == activa), json!(self.espacios.iter().any(|e| e.activa == p.id)));
             }
@@ -275,6 +276,7 @@ impl App {
             };
             (q.espacio, q.fija, q.despierta) = (espacio, p["fija"] == true, p["despierta"] == true);
             q.carpeta = id(&p["carpeta"]).filter(|_| q.fija);
+            q.usada = q.usada.max(p["usada"].as_u64().unwrap_or(0));
             if p["origen"].is_string() {
                 q.origen = (texto(&p["origen"]), texto(&p["origen_titulo"]));
             }
