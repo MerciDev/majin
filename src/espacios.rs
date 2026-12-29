@@ -253,6 +253,7 @@ impl App {
                     self.olvidar.extend(fuera.into_iter().map(|p| p.url));
                     self.limpiar = true;
                     self.carpetas.retain(|c| c.espacio != id);
+                    self.pasar_nota(id, None);
                     self.espacios.remove(i);
                     self.ordenar();
                     return;
@@ -262,6 +263,7 @@ impl App {
                 if self.espacio == id {
                     self.entrar(vecino);
                 }
+                self.pasar_nota(id, Some(vecino));
                 self.espacios.remove(i);
                 self.ordenar();
             }

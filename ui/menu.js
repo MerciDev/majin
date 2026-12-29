@@ -13,6 +13,7 @@ const MENU = [
   ['historial', 'Historial', 'M4 12a8 8 0 1 0 2.5-5.8M4 3v5h5M12 8v4l3 2', 'Ctrl+H'],
   ['marcadores', 'Marcadores', 'M7 4h10v16l-5-4-5 4z', 'Ctrl+Mayús+O'],
   ['descargas', 'Descargas', 'M12 4v11M7 11l5 5 5-5M5 20h14', 'Ctrl+J'],
+  ['nota', 'Notas', 'M5 4h14v11l-5 5H5zM14 20v-5h5M9 9h6M9 13h3'],
   ['imprimir', 'Imprimir', 'M7 9V4h10v5M7 17H4V9h16v8h-3M7 14h10v6H7z', 'Ctrl+P', true],
   ['guardar', 'Guardar página', 'M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6', '', true],
   ['traducir', 'Traducir página', 'M4 6h10M9 4v2M12 6c-1 4-4 7-8 8M6 9c1 2 4 4 6 5M12 20l4-10 4 10M13.5 17h5', '', true],

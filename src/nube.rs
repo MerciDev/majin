@@ -2,7 +2,7 @@
 //!
 //! Un equipo solo escribe el suyo, así que nunca chocan. De cada dato vale el cambio más reciente, y lo borrado se apunta
 //! para que no vuelva. Las contraseñas van con otra llave, que solo se guarda dentro de la caja fuerte.
-use crate::{App, Ev, claves::{self, Dentro, Entrada, Llave}, config, espacios::{Carpeta, Espacio}, marcadores::Marcador, sesion, sistema};
+use crate::{App, Ev, claves::{self, Dentro, Entrada, Llave}, config, espacios::{Carpeta, Espacio}, marcadores::Marcador, notas, sesion, sistema};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use std::{
@@ -373,13 +373,18 @@ impl App {
         // De una en una, para que un cambio en una web no pise los de otra.
         l.extend(self.cfg.webs.iter().map(|(s, w)| (format!("w/{s}"), w.clone())));
         self.marcadores_al_dia();
-        let saltar = if self.sin_marcadores() { vec!["m/", "om"] } else { vec![] };
+        let mut saltar = if self.sin_marcadores() { vec!["m/", "om"] } else { vec![] };
         for m in &self.marcadores.lista {
             l.insert(format!("m/{}", m.id), json!({"url": m.url, "titulo": m.titulo, "carpeta": m.carpeta}));
         }
-        if saltar.is_empty() {
+        if !saltar.contains(&"om") {
             l.insert("om".into(), self.marcadores.lista.iter().map(|m| m.id.as_str()).collect());
         }
+        self.notas_al_dia();
+        if self.sin_notas() {
+            saltar.push("n/");
+        }
+        l.extend(self.notas.lista.iter().map(|(id, t)| (format!("n/{id}"), json!(t))));
         let orden = |v: Vec<String>| json!(v);
         let espacios: Vec<&Espacio> = self.espacios.iter().filter(|e| !e.temporal).collect();
         for e in &espacios {
@@ -556,14 +561,21 @@ impl App {
     fn juntar_nube(&mut self) {
         self.casar();
         let (l, _) = self.locales();
+        let mias = self.notas.lista.clone();
         self.nube.mapa.sumar(&l, &self.nube.id);
         let todo: Vec<String> = self.nube.mapa.datos.keys().cloned().collect();
         self.aplicar_nube(&todo);
+        // Dos notas del mismo espacio se juntan; sale de aquí como un cambio más.
+        for (id, t) in mias {
+            let junta = self.notas.lista.get(&id).map_or(t.clone(), |otra| notas::juntar(otra, &t));
+            self.poner_nota(id, &junta);
+        }
     }
 
     /// Antes de juntarse: lo que es lo mismo en los dos sitios pasa a llamarse igual, y lo distinto, distinto.
     fn casar(&mut self) {
         self.marcadores_al_dia();
+        self.notas_al_dia();
         let m = &self.nube.mapa;
         let igual = |a: &str, b: &Value| b.as_str().is_some_and(|b| a.to_lowercase() == b.to_lowercase());
         let mut nuevo: HashMap<u32, u32> = HashMap::new();
@@ -574,6 +586,7 @@ impl App {
             e.id = id;
         }
         let espacio = |id: u32| nuevo.get(&id).copied().unwrap_or(id);
+        self.notas.lista = std::mem::take(&mut self.notas.lista).into_iter().map(|(id, t)| (espacio(id), t)).collect();
         (self.espacio, self.espacio_fijo) = (espacio(self.espacio), espacio(self.espacio_fijo));
         let mut carpetas: HashMap<u32, u32> = HashMap::new();
         for c in &mut self.carpetas {
@@ -603,6 +616,9 @@ impl App {
         let mut vistos = std::collections::HashSet::new();
         self.marcadores.lista.retain(|x| vistos.insert(x.id.clone()));
         self.marcadores.escribir(&self.datos);
+        if !self.notas.lista.is_empty() {
+            self.escribir_notas();
+        }
         self.guardar = true;
     }
 
@@ -621,6 +637,14 @@ impl App {
             let webs: Map<String, Value> = self.nube.mapa.vivos("w/").map(|(s, w)| (s.to_string(), w.clone())).collect();
             if webs != self.cfg.webs {
                 self.ajustar(&json!({"webs": webs}), Some(""));
+            }
+        }
+        if toca(&["n/"]) {
+            let l = self.nube.mapa.vivos("n/").filter_map(|(id, t)| Some((id.parse().ok()?, t.as_str()?.to_string()))).collect();
+            if l != self.notas.lista {
+                self.notas.lista = l;
+                self.escribir_notas();
+                self.ver_nota();
             }
         }
         if toca(&["m/", "om"]) {

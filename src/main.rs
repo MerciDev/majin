@@ -18,6 +18,7 @@ mod cuentagotas;
 mod dormir;
 mod emergentes;
 mod musica;
+mod notas;
 mod nube;
 mod descargas;
 mod dividir;
@@ -444,6 +445,7 @@ struct App {
     sueno: dormir::Dormir,
     zooms: webs::Zooms,
     hallar: hallar::Hallar,
+    notas: notas::Notas,
     /// Se está arrastrando una pestaña hacia un lado de la página.
     soltando: bool,
     guardar: bool,
@@ -651,6 +653,8 @@ impl App {
             .replace("/*VERSION_JS*/", include_str!("../ui/version.js"))
             .replace("/*NUBE_JS*/", include_str!("../ui/nube.js"))
             .replace("/*PERMISOS_CSS*/", include_str!("../ui/permisos.css"))
+            .replace("/*NOTAS_CSS*/", include_str!("../ui/notas.css"))
+            .replace("/*NOTAS_JS*/", include_str!("../ui/notas.js"))
             .replace("/*HALLAR_JS*/", include_str!("../ui/hallar.js"))
             .replace("/*WEBS_JS*/", include_str!("../ui/webs.js"))
             .replace("/*IMPORTAR_JS*/", include_str!("../ui/importar.js"))
@@ -1511,7 +1515,7 @@ impl App {
             "musica": self.json_musica(),
             "claves": self.json_claves(),
             "ruta": self.pos(self.activa).map(|i| self.pestanas[i].ruta.json()),
-            "espacios": espacios, "espacio": self.espacio, "carpetas": carpetas,
+            "espacios": espacios, "espacio": self.espacio, "hay_nota": self.hay_nota(), "carpetas": carpetas,
             "zoom": self.vista_activa().map(|v| (motor::zoom(v) * 100.0).round()), "reabrir": !self.cerradas.is_empty(),
             "pestanas": lista, "ram": self.ram, "limite": self.cfg.ram_mb,
             "ancho": self.cfg.lado(), "visible": self.asomada || self.barra_fija(),
@@ -1673,6 +1677,7 @@ impl App {
             "salir_completa" => self.salir_completa(),
             "completa" => self.pantalla_completa(self.ventana.fullscreen().is_none(), true),
             "leer" => self.leer_pagina(),
+            "nota" => self.orden_nota(&m, id),
             "traducir" => {
                 let url = self.pos(self.activa).map(|i| self.pestanas[i].url.clone()).unwrap_or_default();
                 if url.starts_with("http") {
@@ -2076,6 +2081,7 @@ fn main() {
         sueno: Default::default(),
         zooms: Default::default(),
         hallar: Default::default(),
+        notas: Default::default(),
         soltando: false,
         guardar: false,
         sesion: op.urls.is_empty() && !op.temporal,

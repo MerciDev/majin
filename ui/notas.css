@@ -1,0 +1,13 @@
+#ver-notas { width: 28px; height: 28px; padding: 0; grid-column: 1; }
+#ver-notas svg { width: 14px; height: 14px; }
+#ver-notas.con-nota { color: var(--acento); opacity: 1; }
+#ver-bajadas { grid-column: 3; }
+#notas { position: fixed; inset: auto; margin: 0; width: min(340px, calc(100vw - 20px)); font-size: 13px; }
+#notas h3 { display: flex; align-items: center; gap: 8px; min-height: 28px; margin: 0 2px 4px 8px; font-size: 12px; font-weight: 600; }
+#nombre-nota { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 400; opacity: .6; }
+#notas h3 button { flex: none; width: 28px; height: 28px; }
+#texto-nota { display: block; box-sizing: border-box; width: 100%; height: min(300px, calc(100vh - 220px)); min-height: 80px; padding: 10px 12px; resize: none; font: inherit; line-height: 1.55; color: inherit; background: var(--velo); border: 0; border-radius: var(--radio); outline: none; }
+#texto-nota:focus { background: var(--velo-alto); }
+#enlaces-nota:not(:empty) { display: flex; flex-wrap: wrap; gap: 4px; max-height: 64px; margin-top: 6px; overflow-y: auto; }
+#enlaces-nota button { display: block; width: auto; max-width: 100%; height: 26px; padding: 0 10px; font: inherit; font-size: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--acento); background: var(--velo); }
+.oculta #ver-notas { visibility: hidden; }
