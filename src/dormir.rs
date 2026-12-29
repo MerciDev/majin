@@ -1,6 +1,6 @@
 //! Dormir pestañas: la página se cierra, y al volver enseña su foto mientras carga y sigue por donde iba.
-use crate::{App, Ev, motor};
-use serde_json::json;
+use crate::{App, Ev, hallar, motor};
+use serde_json::{Value, json};
 use std::time::Duration;
 
 /// Lo más que se espera a una página para fotografiarla.
@@ -9,6 +9,8 @@ const FOTO: Duration = Duration::from_millis(1500);
 const SITIO: Duration = Duration::from_millis(1500);
 /// Fotos que se guardan. Solo en memoria: pueden enseñar un correo o un banco.
 const FOTOS: usize = 40;
+/// Letras de una dormida que se guardan para poder buscar en ella.
+const LETRAS: usize = 60_000;
 
 /// Lo que se desplaza en una página: ella misma o, si no, el panel del centro.
 const PANEL: &str = "const panel = () => { const r = document.scrollingElement; if (r && r.scrollHeight > innerHeight + 50) return r;
@@ -26,6 +28,14 @@ pub struct Recuerdo {
     url: String,
     y: Option<f64>,
     foto: String,
+    texto: String,
+}
+
+impl Recuerdo {
+    /// Lo que ponía, si sigue siendo la misma página.
+    pub fn texto(&self, url: &str) -> Option<&str> {
+        (self.url == url && !self.texto.is_empty()).then_some(self.texto.as_str())
+    }
 }
 
 impl App {
@@ -55,8 +65,11 @@ impl App {
             self.sueno.turno += 1;
             let (turno, p1, p2) = (self.sueno.turno, self.proxy.clone(), self.proxy.clone());
             // Al final de un panel no se guarda: un chat vuelve solo a lo último.
-            let guion = format!("(() => {{ {PANEL} const e = panel(); return !e || e.scrollTop < 50 || (e !== document.scrollingElement && e.scrollTop + e.clientHeight > e.scrollHeight - 20) ? 0 : e.scrollTop; }})()");
-            let _ = v.evaluate_script_with_callback(&guion, move |r| _ = p1.send_event(Ev::Sitio(turno, r.parse().unwrap_or(0.0))));
+            let guion = format!("(() => {{ {PANEL} const e = panel(); return [!e || e.scrollTop < 50 || (e !== document.scrollingElement && e.scrollTop + e.clientHeight > e.scrollHeight - 20) ? 0 : e.scrollTop, {}]; }})()", hallar::guion(LETRAS));
+            let _ = v.evaluate_script_with_callback(&guion, move |r| {
+                let r: Value = serde_json::from_str(&r).unwrap_or_default();
+                let _ = p1.send_event(Ev::Sitio(turno, r[0].as_f64().unwrap_or(0.0), r[1].as_str().unwrap_or("").into()));
+            });
             std::thread::spawn(move || {
                 std::thread::sleep(FOTO);
                 let _ = p2.send_event(Ev::Foto(turno, String::new()));
@@ -65,11 +78,11 @@ impl App {
         }
     }
 
-    pub fn llega_sitio(&mut self, turno: u64, y: f64) {
+    pub fn llega_sitio(&mut self, turno: u64, y: f64, texto: String) {
         let Some(&id) = self.sueno.cola.first().filter(|_| turno == self.sueno.turno) else { return };
         let Some(i) = self.pos(id) else { return };
         let p = &mut self.pestanas[i];
-        p.recuerdo = Some(Recuerdo { url: String::new(), y: Some(y).filter(|y| *y > 0.0), foto: String::new() });
+        p.recuerdo = Some(Recuerdo { url: String::new(), y: Some(y).filter(|y| *y > 0.0), foto: String::new(), texto });
         if let Some(v) = &p.vista {
             let proxy = self.proxy.clone();
             motor::retratar(v, move |f| _ = proxy.send_event(Ev::Foto(turno, f)));

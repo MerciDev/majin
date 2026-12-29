@@ -11,7 +11,7 @@ const BUSCADORES = {
 };
 const ATAJOS = [['Nueva pestaña', 'Ctrl T'], ['Nueva ventana', 'Ctrl Mayús N'], ['Cerrar pestaña', 'Ctrl W'], ['Pestaña siguiente', 'Ctrl Tab'], ['Pestaña anterior', 'Ctrl Mayús Tab'],
   ['Ir a la dirección', 'Ctrl L'], ['Modo compacto', 'Ctrl B'], ['Ajustes', 'Ctrl ,'], ['Contraseñas', 'Ctrl Mayús L'],
-  ['Reabrir pestaña cerrada', 'Ctrl Mayús T'], ['Descargas', 'Ctrl J'], ['Buscar en la página', 'Ctrl F'], ['Imprimir', 'Ctrl P'], ['Pantalla completa', 'F11'], ['Salir', 'Ctrl Mayús Q']];
+  ['Reabrir pestaña cerrada', 'Ctrl Mayús T'], ['Descargas', 'Ctrl J'], ['Buscar en la página', 'Ctrl F'], ['Buscar en las pestañas', 'Ctrl Mayús F'], ['Imprimir', 'Ctrl P'], ['Pantalla completa', 'F11'], ['Salir', 'Ctrl Mayús Q']];
 const SECCIONES = [
   ['General', 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4', {
     'Inicio': [['si', 'restaurar', 'Continuar donde lo dejaste']],

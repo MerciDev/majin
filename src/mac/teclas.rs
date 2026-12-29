@@ -111,6 +111,7 @@ const ORDENES: &[(&str, &str, Orden)] = &[
     ("Imprimir", "p", Orden::Atajo(Atajo::Pagina("imprimir"))),
     ("Ajustes", ",", Orden::Atajo(Atajo::Ajustes)),
     ("Buscar en la página", "f", Orden::Atajo(Atajo::Pagina("buscar"))),
+    ("Buscar en las pestañas", "F", Orden::Atajo(Atajo::EnPestanas)),
     ("Buscar siguiente", "g", Orden::Buscar(NSTextFinderAction::NextMatch)),
     ("Buscar anterior", "G", Orden::Buscar(NSTextFinderAction::PreviousMatch)),
     ("Recargar", "r", Orden::Ui(r#"{"op":"recargar"}"#)),

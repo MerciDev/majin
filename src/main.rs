@@ -25,6 +25,7 @@ mod espacios;
 #[cfg(windows)]
 #[path = "win/gotero.rs"]
 mod gotero;
+mod hallar;
 #[cfg_attr(target_os = "macos", path = "mac/extensiones.rs")]
 mod extensiones;
 mod historial;
@@ -199,8 +200,10 @@ pub enum Ev {
     #[cfg_attr(target_os = "macos", allow(dead_code))]
     Zoom(u32),
     /// De la página que se va a dormir: por dónde iba y su foto.
-    Sitio(u64, f64),
+    Sitio(u64, f64, String),
     Foto(u64, String),
+    /// Lo escrito en una página, para buscar en ella.
+    Texto(u32, String),
     /// Una página despierta ya está donde se dejó.
     Colocada(u32),
     /// Lo leído de un perfil de otro navegador.
@@ -256,6 +259,7 @@ pub enum Atajo {
     Historial,
     Marcar,
     Marcadores,
+    EnPestanas,
     Pagina(&'static str),
     Rotar(bool),
     /// Atrás (`false`) o adelante cuando el motor ya no puede.
@@ -341,6 +345,8 @@ struct Pestana {
     /// Hasta dónde tiene que volver al pintarse, y si está en ello.
     vuelve: Option<f64>,
     volviendo: bool,
+    /// Texto al que ir cuando se enseñe.
+    hallar: Option<String>,
     /// Web cuyos ajustes lleva puestos y cuáles hay que quitar al salir de ella.
     sitio_web: Option<String>,
     mudo_web: bool,
@@ -426,6 +432,7 @@ struct App {
     importando: bool,
     sueno: dormir::Dormir,
     zooms: webs::Zooms,
+    hallar: hallar::Hallar,
     /// Se está arrastrando una pestaña hacia un lado de la página.
     soltando: bool,
     guardar: bool,
@@ -633,6 +640,7 @@ impl App {
             .replace("/*VERSION_JS*/", include_str!("../ui/version.js"))
             .replace("/*NUBE_JS*/", include_str!("../ui/nube.js"))
             .replace("/*PERMISOS_CSS*/", include_str!("../ui/permisos.css"))
+            .replace("/*HALLAR_JS*/", include_str!("../ui/hallar.js"))
             .replace("/*WEBS_JS*/", include_str!("../ui/webs.js"))
             .replace("/*IMPORTAR_JS*/", include_str!("../ui/importar.js"))
             .replace("/*PERMISOS_JS*/", include_str!("../ui/permisos.js"))
@@ -976,6 +984,7 @@ impl App {
             recuerdo: None,
             vuelve: None,
             volviendo: false,
+            hallar: None,
             sitio_web: None,
             mudo_web: false,
             con_estilo: false,
@@ -1568,6 +1577,7 @@ impl App {
             "oscuro" => self.alternar_oscuro(),
             "silenciar" => self.silenciar(id),
             "web" => self.orden_web(&m),
+            "en_pestanas" => self.orden_en_pestanas(&m, id),
             "medio" => self.orden_medio(&m),
             "cookies" => self.orden_cookies(&m),
             "clave" => self.orden_claves(&m),
@@ -1733,6 +1743,7 @@ impl App {
             Atajo::Direccion => self.enfocar_direccion(),
             Atajo::Ventana => self.nueva_ventana(false),
             Atajo::Privada => self.nueva_ventana(true),
+            Atajo::EnPestanas => self.abrir_en_pestanas(),
             Atajo::Historial => self.abrir_interna(HISTORIAL),
             Atajo::Marcar => self.alternar_marcador(),
             Atajo::Marcadores => self.abrir_interna(MARCADORES),
@@ -1835,7 +1846,8 @@ impl App {
             Ev::PermisosCambian => self.ver_permisos(),
             Ev::Aviso(n, id, origen, t) => self.llega_aviso(n, id, origen, t),
             Ev::Zoom(id) => self.cambia_zoom(id),
-            Ev::Sitio(n, y) => self.llega_sitio(n, y),
+            Ev::Sitio(n, y, t) => self.llega_sitio(n, y, t),
+            Ev::Texto(id, t) => self.llega_texto(id, t),
             Ev::Foto(n, f) => self.llega_foto(n, f),
             Ev::Colocada(id) => self.colocada(id),
             Ev::Importado(id, t) => self.llega_importado(id, *t),
@@ -2041,6 +2053,7 @@ fn main() {
         importando: false,
         sueno: Default::default(),
         zooms: Default::default(),
+        hallar: Default::default(),
         soltando: false,
         guardar: false,
         sesion: op.urls.is_empty() && !op.temporal,

@@ -52,6 +52,7 @@ impl App {
         if !self.pestanas[i].lista && (id != self.activa || self.paso.is_none()) {
             self.pestanas[i].lista = true;
             self.colocar();
+            self.ir_a_lo_hallado(i);
         }
     }
 
@@ -137,6 +138,7 @@ impl App {
             self.terminar_paso();
             if let Some(i) = self.pos(self.activa).filter(|i| self.pestanas[*i].pintada) {
                 self.pestanas[i].lista = true;
+                self.ir_a_lo_hallado(i);
             }
             self.colocar();
         }

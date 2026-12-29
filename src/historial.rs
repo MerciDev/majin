@@ -38,9 +38,9 @@ fn clave(url: &str) -> String {
     }
 }
 
-/// Minúsculas y sin acentos, para comparar.
-fn plano(t: &str) -> String {
-    let letra = |c| match c {
+/// Una letra minúscula sin su acento.
+pub fn letra(c: char) -> char {
+    match c {
         'á' | 'à' | 'ä' | 'â' | 'ã' | 'å' | 'ā' | 'ă' | 'ą' => 'a',
         'é' | 'è' | 'ë' | 'ê' | 'ē' | 'ė' | 'ę' | 'ě' => 'e',
         'í' | 'ì' | 'ï' | 'î' | 'ī' | 'į' | 'ı' => 'i',
@@ -55,7 +55,11 @@ fn plano(t: &str) -> String {
         'ř' => 'r',
         'ğ' => 'g',
         _ => c,
-    };
+    }
+}
+
+/// Minúsculas y sin acentos, para comparar.
+fn plano(t: &str) -> String {
     t.to_lowercase().chars().map(letra).collect()
 }
 

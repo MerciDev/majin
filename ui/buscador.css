@@ -1,7 +1,7 @@
-#buscador { --w: min(720px, 100vw - 32px); position: fixed; inset: 16vh auto auto calc(50vw - var(--w) / 2); margin: 0; width: var(--w); max-height: calc(84vh - 12px); padding: 8px; }
-#buscador label { display: flex; align-items: center; height: 48px; padding: 0 14px; }
-#buscador label svg { flex: none; opacity: .6; }
-#buscador input { height: 48px; padding-left: 14px; font-size: 16px; }
+:is(#buscador, #en-pestanas) { --w: min(720px, 100vw - 32px); position: fixed; inset: 16vh auto auto calc(50vw - var(--w) / 2); margin: 0; width: var(--w); max-height: calc(84vh - 12px); padding: 8px; }
+:is(#buscador, #en-pestanas) label { display: flex; align-items: center; height: 48px; padding: 0 14px; }
+:is(#buscador, #en-pestanas) label svg { flex: none; opacity: .6; }
+:is(#buscador, #en-pestanas) input { height: 48px; padding-left: 14px; font-size: 16px; }
 #hallazgos:not(:empty) { margin-top: 4px; padding-top: 8px; border-top: 1px solid rgb(from var(--tinta) r g b / .09); }
 .h { display: flex; align-items: center; gap: 14px; height: 44px; padding: 0 8px 0 14px; border-radius: var(--radio); }
 .h[aria-selected=true] { background: var(--velo-alto); box-shadow: var(--canto); }
@@ -12,6 +12,12 @@
 .h em { display: flex; align-items: center; gap: 8px; padding: 0 8px; font-style: normal; font-size: 12px; opacity: .7; }
 .h button { visibility: hidden; }
 .h[aria-selected=true] button { visibility: visible; }
+#lista-pestanas:not(:empty) { margin-top: 4px; padding-top: 8px; border-top: 1px solid rgb(from var(--tinta) r g b / .09); }
+#lista-pestanas .h { height: auto; min-height: 44px; padding: 7px 8px 7px 14px; cursor: pointer; }
+#lista-pestanas .h > div { flex: 1; min-width: 0; }
+#lista-pestanas .trozo { font-size: 12px; opacity: .75; }
+#lista-pestanas mark { color: inherit; font-weight: 600; background: color-mix(in srgb, var(--acento) 35%, transparent); border-radius: 3px; }
+#lista-pestanas .nada { margin: 0; padding: 12px 14px; opacity: .6; }
 /* Las mismas sugerencias bajo la dirección, mientras se escribe en ella. */
 #sugeridas { position: fixed; inset: auto; margin: 0; max-height: min(480px, 70vh); padding: 6px; overflow-y: auto; }
 #sugeridas .h { height: 38px; gap: 12px; padding-left: 10px; }

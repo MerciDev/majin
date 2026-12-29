@@ -16,6 +16,7 @@ const MENU = [
   ['guardar', 'Guardar página', 'M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6', '', true],
   ['traducir', 'Traducir página', 'M4 6h10M9 4v2M12 6c-1 4-4 7-8 8M6 9c1 2 4 4 6 5M12 20l4-10 4 10M13.5 17h5', '', true],
   ['buscar', 'Buscar en la página', 'M11 5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM15.5 15.5L20 20', 'Ctrl+F', true],
+  ['en_pestanas', 'Buscar en las pestañas', 'M4 5h16M4 10h7M4 15h5M15 10a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM18 17l3 3', 'Ctrl+Mayús+F'],
   ['musica', 'Música', 'M9 18V6l11-2v12M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z'],
   ['pdf', 'PDF', 'M6 3h8l4 4v14H6zM14 3v4h4M9 13h6M9 17h4'],
   ['vpn', 'VPN', 'M12 3l7 3v6c0 4-3 7.5-7 9-4-1.5-7-5-7-9V6z'],

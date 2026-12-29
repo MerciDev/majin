@@ -217,6 +217,7 @@ html::before { content: ""; position: fixed; inset: 0; z-index: -1; background: 
 <div id="aviso" class="flotante" role="status" popover="manual"></div>
 <div id="principal" class="flotante" role="menu" popover></div>
 <div id="buscador" class="flotante" popover><label><svg viewBox="0 0 24 24"><path d="M11 5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM15.5 15.5L20 20"/></svg><input id="consulta" role="combobox" aria-label="Buscar" aria-controls="hallazgos" aria-expanded="true" spellcheck="false" autocomplete="off"></label><div id="hallazgos" role="listbox"></div></div>
+<div id="en-pestanas" class="flotante" popover><label><svg viewBox="0 0 24 24"><path d="M11 5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM15.5 15.5L20 20"/></svg><input id="texto-pestanas" role="combobox" placeholder="Buscar en las pestañas" aria-label="Buscar en las pestañas" aria-controls="lista-pestanas" aria-expanded="true" spellcheck="false" autocomplete="off"></label><div id="lista-pestanas" role="listbox" aria-label="Resultados"></div></div>
 <div id="sugeridas" class="flotante" role="listbox" aria-label="Sugerencias" popover="manual"></div>
 <div id="sitio" class="flotante" popover>
   <div id="acciones" class="acciones"></div>
@@ -411,9 +412,9 @@ $('todas').onclick = () => {
 
 // Ocultación automática: la barra asoma al llevar el ratón a su borde.
 let modo = {}, dentro = false, reloj;
-const menuAbierto = () => !!document.querySelector(':is(.menu, .flotante:not(#buscador, #salida, #permiso, #aviso)):popover-open');
+const menuAbierto = () => !!document.querySelector(':is(.menu, .flotante:not(#buscador, #en-pestanas, #salida, #permiso, #aviso)):popover-open');
 // Un menú sujeta el panel si ya se veía, pero no lo saca; los de la dirección van aparte si está arriba.
-const sujeta = () => modo.visible && [...document.querySelectorAll(':is(.menu, .flotante:not(#buscador, #salida, #permiso, #aviso)):popover-open')].some(m => !modo.arriba || !m.matches('#principal, #sitio, #recorrido, #llavero, #panel-claves, #sugeridas'));
+const sujeta = () => modo.visible && [...document.querySelectorAll(':is(.menu, .flotante:not(#buscador, #en-pestanas, #salida, #permiso, #aviso)):popover-open')].some(m => !modo.arriba || !m.matches('#principal, #sitio, #recorrido, #llavero, #panel-claves, #sugeridas'));
 function revisar() {
   clearTimeout(reloj);
   if (!modo.ocultar) return;
@@ -633,6 +634,7 @@ $('marcar').onclick = () => enviar('marcadores', { que: 'alternar' });
 /*PERMISOS_JS*/
 /*IMPORTAR_JS*/
 /*WEBS_JS*/
+/*HALLAR_JS*/
 /*GLOBO_JS*/
 function ensenarSalida(si) {
   const s = $('salida'), abierta = s.matches(':popover-open');

@@ -466,6 +466,7 @@ pub fn atajos(v: &WebView, proxy: &EventLoopProxy<Ev>, barra: bool) {
             (0x4F, true) => Atajo::Marcadores,
             (0x4A, false) => Atajo::Pagina("descargas"),
             (0x50, false) if barra => Atajo::Pagina("imprimir"),
+            (0x46, true) => Atajo::EnPestanas,
             (0x46, false) if barra => Atajo::Pagina("buscar"),
             (0x09, _) => Atajo::Rotar(mayus),
             _ => return Ok(()),
