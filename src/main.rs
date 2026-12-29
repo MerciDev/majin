@@ -21,6 +21,7 @@ mod emergentes;
 mod musica;
 mod notas;
 mod nube;
+mod servidor;
 mod descargas;
 mod dividir;
 mod espacios;

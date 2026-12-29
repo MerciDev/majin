@@ -3,3 +3,4 @@
 *.exe
 __pycache__/
 /prueba/
+supabase.env

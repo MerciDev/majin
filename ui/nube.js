@@ -1,6 +1,9 @@
-// Sincronización: la carpeta de la nube, la contraseña y los demás equipos.
-let hojaNube = null, vistaNube = '', equipoAbierto = '';
-const AVISOS_NUBE = { mal: 'La contraseña no es la de los otros equipos', corta: 'Mínimo 10 caracteres', carpeta: 'No se puede usar la carpeta', bajando: 'Falta por bajar el archivo de otro equipo', otra: 'Otro equipo usa otra contraseña' };
+// Sincronización: la cuenta y los demás equipos.
+let hojaNube = null, creaCuenta = false, avisoVisto = '', vistaNube = '', equipoAbierto = '';
+const AVISOS_NUBE = {
+  mal: 'Correo o contraseña incorrectos', corta: 'Mínimo 10 caracteres', correo: 'Correo no válido', existe: 'Ya hay una cuenta con ese correo', confirmar: 'Confirma el correo y entra',
+  red: 'No se pudo conectar', muchas: 'Demasiados intentos', sesion: 'Sesión caducada', otra: 'Otro equipo usa otra contraseña', equipos: 'Máximo 10 equipos', grande: 'Demasiados datos',
+};
 const nube = (que, mas) => enviar('nube', { que, ...mas });
 
 function hace(ms) {
@@ -11,33 +14,43 @@ function hace(ms) {
 const filaNube = (nombre, ...hijos) => el('div', { className: 'ajuste' }, el('span', { className: 'nombre' }, nombre), ...hijos);
 const botonNube = (texto, fn) => { const b = el('button', { className: 'caja elegir' }, texto); b.onclick = fn; return b; };
 
-function formaNube(boton) {
-  const c = secreta('Contraseña'), f = forma('nube', () => largo(c, 1) && nube('entrar', { clave: c.campo.value }), boton, c);
-  f.querySelector('.si').disabled = modo.nube.ocupada;
+// La misma mientras se escribe: repintar no la toca.
+let formaAbierta = null;
+function formaNube(tipo) {
+  const n = modo.nube, crear = tipo === 'crear';
+  if (formaAbierta?.tipo !== tipo) {
+    const correo = entrada('Correo', { type: 'email', inputMode: 'email' }), c = secreta('Contraseña'), otra = secreta('Repetir contraseña');
+    const f = forma('nube', () => {
+      if (!tipo.startsWith('otra') && !exige(correo, correo.campo.checkValidity() && correo.campo.value.includes('@'))) return;
+      if (!largo(c, crear ? 10 : 1) || (crear && !exige(otra, otra.campo.value === c.campo.value))) return;
+      nube('entrar', { correo: correo.campo.value, clave: c.campo.value, crear });
+    }, crear ? 'Crear cuenta' : 'Entrar', ...tipo.startsWith('otra') ? [] : [correo], c, ...crear ? [otra, el('small', {}, '10 caracteres o más. No se puede recuperar.')] : []);
+    f.noValidate = true;
+    formaAbierta = { tipo, f, claves: [c, otra] };
+  }
+  const { f, claves } = formaAbierta;
+  f.classList.toggle('espera', n.ocupada);
+  if (n.aviso === 'mal') for (const c of claves) c.campo.value = '';
   return f;
 }
 
 function pintarNube(ya) {
   if (!hojaNube?.isConnected) return;
   const n = modo.nube, estado = JSON.stringify(n);
-  // Repintar borraría la contraseña a medio escribir.
-  if (!ya && estado === vistaNube) return;
-  const antes = hojaNube.querySelector('input[type=password]'), escrita = antes?.value ?? '', escribiendo = antes === document.activeElement;
-  const seguir = () => {
-    const i = hojaNube.querySelector('input[type=password]');
-    if (!i) return;
-    i.value = n.aviso === 'mal' ? '' : escrita;
-    if (escribiendo) i.focus();
-  };
+  // Al volver a ponerla en la página, la forma pierde el cursor.
+  const escribiendo = formaAbierta?.f.contains(document.activeElement) && document.activeElement;
+  const seguir = () => { if (escribiendo?.isConnected) escribiendo.focus(); };
   vistaNube = estado;
-  const aviso = n.aviso && el('small', { className: 'aviso-nube' }, AVISOS_NUBE[n.aviso] ?? '');
-  const ruta = el('span', { className: 'ruta-carpeta' }, n.carpeta || 'Sin elegir');
-  ruta.dataset.globo = n.carpeta || '';
+  if (n.aviso !== avisoVisto) avisoVisto = '';
+  const aviso = n.aviso && !avisoVisto && el('small', { className: 'aviso-nube' }, AVISOS_NUBE[n.aviso] ?? '');
   if (!n.aqui) return hojaNube.replaceChildren(filaNube('Estado', el('span', { className: 'dato' }, 'En la ventana principal')));
   if (!n.activa) {
-    hojaNube.replaceChildren(
-      filaNube('Carpeta', el('span', { className: 'controles-carpeta' }, ruta, botonNube('Cambiar', () => nube('carpeta')))),
-      ...n.carpeta ? [formaNube(n.ocupada ? 'Conectando…' : 'Activar')] : [], ...aviso ? [aviso] : []);
+    const modos = el('div', { className: 'vistas', role: 'tablist' }, ...[['Entrar', false], ['Crear cuenta', true]].map(([t, si]) => {
+      const b = el('button', { role: 'tab', ariaSelected: si === creaCuenta }, t);
+      b.onclick = () => { [creaCuenta, avisoVisto] = [si, n.aviso]; pintarNube(true); };
+      return b;
+    }));
+    hojaNube.replaceChildren(modos, formaNube(creaCuenta ? 'crear' : 'entrar'), ...aviso ? [aviso] : []);
     return seguir();
   }
   const llave = el('button', { role: 'switch', className: 'llave', ariaLabel: 'Contraseñas', ariaChecked: n.claves !== 'no' }, el('i'));
@@ -51,26 +64,28 @@ function pintarNube(ya) {
       if (equipoAbierto) nube('equipo', { id: e.id });
     });
     b.disabled = !e.abiertas;
-    return [filaNube(e.nombre, el('span', { className: 'dato' }, hace(e.hora)), b), lista];
+    const quitar = botonIcono('', 'Quitar equipo', PAPELERA, () => {
+      if (!quitar.classList.toggle('seguro')) nube('quitar', { id: e.id });
+    });
+    return [filaNube(e.nombre ?? 'Equipo', el('span', { className: 'dato' }, e.hora ? hace(e.hora) : ''), b, quitar), lista];
   }).flat();
   hojaNube.replaceChildren(
     filaNube(n.nombre, el('span', { className: 'dato' }, 'Este equipo')),
     ...aviso ? [aviso] : [],
-    ...['otra', 'mal'].includes(n.aviso) ? [formaNube('Conectar')] : [],
+    ...['otra', 'mal', 'sesion'].includes(n.aviso) || (n.ocupada && formaAbierta?.f.isConnected) ? [formaNube('otra')] : [],
     ...equipos,
     filaNube('Contraseñas', ...n.claves === 'cerrada' ? [botonNube('Abrir caja fuerte', () => abrirSeccion(SECCIONES.findIndex(s => s[0] === 'Contraseñas')))] : [], llave),
-    ...n.claves === 'pide' && !n.aviso ? [formaNube('Confirmar')] : [],
-    filaNube('Carpeta', ruta),
-    filaNube('Sincronización', confirmarNube()));
+    ...n.claves === 'pide' && !n.aviso ? [formaNube('otra')] : [],
+    filaNube('Cuenta', el('span', { className: 'dato' }, n.correo), confirmarNube()));
   seguir();
   if (equipoAbierto) nube('equipo', { id: equipoAbierto });
 }
 
 function confirmarNube() {
-  const b = botonNube('Desactivar', () => {
-    if (b.textContent !== 'Desactivar') return nube('apagar');
-    b.textContent = 'Pulsa otra vez para desactivar';
-    setTimeout(() => { b.textContent = 'Desactivar'; }, 4000);
+  const b = botonNube('Cerrar sesión', () => {
+    if (b.textContent !== 'Cerrar sesión') return nube('apagar');
+    b.textContent = 'Pulsa otra vez para salir';
+    setTimeout(() => { b.textContent = 'Cerrar sesión'; }, 4000);
   });
   return b;
 }
@@ -89,6 +104,7 @@ window.equipoLlega = (id, abiertas) => {
 
 function seccionNube() {
   hojaNube = el('div', { className: 'hoja-nube' });
+  formaAbierta = null;
   nube('ver');
   setTimeout(() => pintarNube(true));
   return hojaNube;

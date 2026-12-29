@@ -155,6 +155,13 @@ pub fn sobre(clave: &str, llave: &Llave) -> Option<Value> {
     envolver_para(clave, llave, "majin:sobre:1").ok()
 }
 
+/// Lo que sirve de contraseña en el servidor: con ella no se llega a la que abre los datos. Los adornos son por si pide símbolos.
+pub fn para_servidor(correo: &str, clave: &str) -> Option<Secreto> {
+    use sha2::{Digest, Sha256};
+    let sal = Sha256::digest(format!("majin:cuenta:1:{correo}"));
+    derivar(clave, &sal, COSTE).map(|k| format!("Mj1!{}", hex(&k[..])).into())
+}
+
 pub fn abrir_sobre(clave: &str, v: &Value) -> Option<Llave> {
     desenvolver(clave, v, "majin:sobre:1").ok()
 }

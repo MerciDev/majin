@@ -1,14 +1,13 @@
-//! Sincronización sin servidor: cada equipo deja un archivo cifrado en una carpeta de la nube del usuario y lee los demás.
+//! Sincronización: cada equipo deja en la cuenta un archivo cifrado y lee los de los demás.
 //!
 //! Un equipo solo escribe el suyo, así que nunca chocan. De cada dato vale el cambio más reciente, y lo borrado se apunta
 //! para que no vuelva. Las contraseñas van con otra llave, que solo se guarda dentro de la caja fuerte.
-use crate::{App, Ev, claves::{self, Dentro, Entrada, Llave}, config, espacios::{Carpeta, Espacio}, marcadores::Marcador, notas, sesion, sistema};
+use crate::{App, Ev, claves::{self, Dentro, Entrada, Llave}, config, espacios::{Carpeta, Espacio}, marcadores::Marcador, notas, servidor::{Fila, Sesion}, sesion, sistema};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     fs::{self, File},
-    path::{Path, PathBuf},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use zeroize::Zeroizing;
@@ -18,7 +17,10 @@ const DE_AQUI: [&str; 17] = ["webs", "actualizar", "vpn_salida", "derecha", "ocu
 const CADA: Duration = Duration::from_secs(5);
 /// Las pestañas abiertas cambian a cada rato: se cuentan con más calma.
 const CADA_ABIERTAS: Duration = Duration::from_secs(60);
-const TOPE: u64 = 64 << 20;
+/// Cada cuánto se pregunta por los demás.
+const CADA_LEER: Duration = Duration::from_secs(30);
+/// Las abiertas van aparte: así, cada vez que cambian, no hay que subir ni bajar todo lo demás.
+const ABIERTAS: &str = "-p";
 
 type Locales = BTreeMap<String, Value>;
 
@@ -153,39 +155,40 @@ fn abrir(k: &Llave, uso: &str, id: &str, v: &Value) -> Option<Value> {
     serde_json::from_slice(&claro).ok()
 }
 
-type Sello = (Option<SystemTime>, u64);
-
-/// Por cada archivo leído, cómo estaba y de qué equipo es.
-type Vistos = HashMap<PathBuf, (Sello, String)>;
-
-#[derive(Default)]
-pub struct Carpetada {
-    /// Los que han cambiado desde la última vez.
-    leidos: Vec<(PathBuf, Sello, Value)>,
-    todos: BTreeSet<PathBuf>,
-}
-
-fn leer_carpeta(dir: &Path, vistos: &Vistos) -> Option<Carpetada> {
-    let todos: BTreeSet<PathBuf> = fs::read_dir(dir).ok()?.flatten().map(|a| a.path()).filter(|a| a.extension().is_some_and(|e| e == "majin")).collect();
-    let leidos = todos.iter().filter_map(|a| {
-        let m = fs::metadata(a).ok()?;
-        let sello = (m.modified().ok(), m.len());
-        if m.len() > TOPE || vistos.get(a).is_some_and(|v| v.0 == sello) {
-            return None;
+/// Con la contraseña, la llave de los equipos que ya hay; si no hay ninguno, una nueva.
+fn elegir_llave(archivos: &[Fila], clave: &str, mio: Option<Value>) -> Result<(Llave, Value, bool), &'static str> {
+    let archivos = || archivos.iter().filter(|f| !f.id.ends_with(ABIERTAS));
+    // El de aquí, el último: si hay equipos con otra llave, se trata de juntarse con ellos.
+    let mut sobres: Vec<Value> = vec![];
+    for s in archivos().map(|f| &f.archivo["sobre"]).filter(|s| s.is_object() && Some(*s) != mio.as_ref()).chain(&mio) {
+        if !sobres.contains(s) {
+            sobres.push(s.clone());
         }
-        // A medio bajar no se entiende: se mira otra vez.
-        let v = config::leer_json(a);
-        (v["majin"] == 1 && v["id"].is_string()).then_some((a.clone(), sello, v))
-    }).collect();
-    Some(Carpetada { leidos, todos })
+    }
+    for sobre in &sobres {
+        if let Some(k) = claves::abrir_sobre(clave, sobre) {
+            return Ok((k, sobre.clone(), false));
+        }
+    }
+    // Con algo que no se entiende no se estrena llave: serían dos sincronizaciones distintas.
+    if archivos().next().is_some() || !sobres.is_empty() {
+        return Err("mal");
+    }
+    let k = Llave::new(claves::azar());
+    let sobre = claves::sobre(clave, &k).ok_or("red")?;
+    Ok((k, sobre, true))
 }
 
-/// Las carpetas que las nubes de siempre dejan en el equipo.
-fn nube_del_equipo() -> Option<PathBuf> {
-    let casa = std::env::home_dir()?;
-    let mut l: Vec<PathBuf> = ["OneDrive", "OneDriveConsumer"].iter().filter_map(|v| std::env::var_os(v)).map(PathBuf::from).collect();
-    l.extend(["OneDrive", "iCloudDrive", "Google Drive", "Mi unidad", "Dropbox", "Library/Mobile Documents/com~apple~CloudDocs"].map(|c| casa.join(c)));
-    l.into_iter().find(|d| d.is_dir()).map(|d| d.join("Majin"))
+/// Entra en la cuenta y trae lo que haya.
+fn entrar(correo: &str, clave: &str, crear: bool, mio: Option<Value>) -> Result<Unido, &'static str> {
+    if crear && clave.chars().count() < claves::MAESTRA_MIN {
+        return Err("corta");
+    }
+    let mut cuenta = Sesion::entrar(correo, clave, crear)?;
+    let ids: Vec<String> = cuenta.lista()?.into_iter().map(|x| x.0).collect();
+    let archivos = cuenta.bajar(&ids)?;
+    let (llave, sobre, primera) = elegir_llave(&archivos, clave, mio)?;
+    Ok(Unido { cuenta, llave, sobre, archivos, primera })
 }
 
 fn nombre_equipo() -> String {
@@ -200,8 +203,7 @@ fn nombre_equipo() -> String {
 pub struct Nube {
     /// Solo una ventana se ocupa.
     turno: Option<File>,
-    carpeta: Option<PathBuf>,
-    propuesta: Option<PathBuf>,
+    cuenta: Option<Sesion>,
     /// Este equipo.
     id: String,
     /// La llave común, envuelta con la contraseña: va en cada archivo para que otro equipo pueda unirse.
@@ -218,10 +220,15 @@ pub struct Nube {
     caja_vista: Option<SystemTime>,
     caja_toca: bool,
     pide_clave: bool,
-    vistos: Vistos,
+    /// Lo leído de cada equipo y cuándo había cambiado.
+    vistos: HashMap<String, String>,
+    leido: Option<Instant>,
     /// Equipos que van con otra llave.
     ajenos: BTreeSet<String>,
     ocupada: bool,
+    entrando: bool,
+    /// Al volver a entrar, lo que estuviera en marcha con la sesión anterior ya no cuenta.
+    vez: u32,
     /// Aquí se ha perdido la sesión o los ajustes: vale lo de la nube, y no cuenta como borrado.
     rehacer: bool,
     proxima: Option<Instant>,
@@ -230,44 +237,56 @@ pub struct Nube {
     aviso: &'static str,
 }
 
-pub enum Recado {
-    /// Se ha entrado con la contraseña: carpeta, llave común, su sobre, lo que había y si es la primera vez.
-    Dentro(Result<(PathBuf, Llave, Value, Vec<Value>, bool), &'static str>),
-    /// Lo leído, lo que se ha escrito y si la carpeta sigue ahí.
-    Llega(Option<Carpetada>, Option<(String, String)>, bool),
+pub struct Unido {
+    cuenta: Sesion,
+    llave: Llave,
+    sobre: Value,
+    archivos: Vec<Fila>,
+    primera: bool,
 }
 
-/// Con la contraseña, la llave de los equipos que ya hay; si no hay ninguno, una nueva.
-fn entrar(dir: &Path, clave: &str, mio: Option<Value>) -> Result<(PathBuf, Llave, Value, Vec<Value>, bool), &'static str> {
-    fs::create_dir_all(dir).map_err(|_| "carpeta")?;
-    let c = leer_carpeta(dir, &Vistos::new()).ok_or("carpeta")?;
-    let falta = c.leidos.len() < c.todos.len();
-    let l: Vec<Value> = c.leidos.into_iter().map(|x| x.2).collect();
-    // El de aquí, el último: si hay equipos con otra llave, se trata de juntarse con ellos.
-    let mut sobres: Vec<Value> = vec![];
-    for s in l.iter().map(|v| &v["sobre"]).filter(|s| Some(*s) != mio.as_ref()).chain(&mio) {
-        if !sobres.contains(s) {
-            sobres.push(s.clone());
+/// Lo que trae cada vuelta. Lo que haya salido bien vale aunque lo demás falle.
+#[derive(Default)]
+pub struct Vuelta {
+    vez: u32,
+    cuenta: Sesion,
+    /// Las huellas de lo guardado, y cuándo quedó.
+    datos: Option<String>,
+    abiertas: Option<String>,
+    mios: Vec<(String, String)>,
+    /// Los que hay y los que han cambiado.
+    todos: Option<Vec<String>>,
+    nuevos: Vec<Fila>,
+    fallo: &'static str,
+}
+
+pub enum Recado {
+    Dentro(Result<Unido, &'static str>),
+    Llega(Vuelta),
+}
+
+/// Guarda lo de aquí y, si toca, mira qué hay de los demás.
+fn vuelta(cuenta: Sesion, datos: Option<(String, Value, String)>, abiertas: Option<(String, Value, String)>, leer: Option<HashMap<String, String>>) -> Vuelta {
+    let mut v = Vuelta { cuenta, ..Default::default() };
+    let hacer = || -> Result<(), &'static str> {
+        for (archivo, hecho) in [(datos, &mut v.datos), (abiertas, &mut v.abiertas)] {
+            if let Some((id, archivo, huella)) = archivo {
+                let cambiado = v.cuenta.guardar(&id, &archivo)?;
+                v.mios.push((id, cambiado));
+                *hecho = Some(huella);
+            }
         }
-    }
-    for sobre in &sobres {
-        if let Some(k) = claves::abrir_sobre(clave, sobre) {
-            return Ok((dir.into(), k, sobre.clone(), l, false));
+        if let Some(vistos) = leer {
+            let hay = v.cuenta.lista()?;
+            let visto = |id: &String| v.mios.iter().find(|x| x.0 == *id).map(|x| &x.1).or(vistos.get(id));
+            let faltan: Vec<String> = hay.iter().filter(|(id, c)| visto(id) != Some(c)).map(|x| x.0.clone()).collect();
+            v.nuevos = v.cuenta.bajar(&faltan)?;
+            v.todos = Some(hay.into_iter().map(|x| x.0).collect());
         }
-    }
-    // Con otro equipo a medio bajar no se estrena llave: serían dos sincronizaciones distintas.
-    if falta {
-        return Err("bajando");
-    }
-    if !sobres.is_empty() {
-        return Err("mal");
-    }
-    if clave.chars().count() < claves::MAESTRA_MIN {
-        return Err("corta");
-    }
-    let k = Llave::new(claves::azar());
-    let sobre = claves::sobre(clave, &k).ok_or("carpeta")?;
-    Ok((dir.into(), k, sobre, vec![], true))
+        Ok(())
+    };
+    v.fallo = hacer().err().unwrap_or("");
+    v
 }
 
 fn numero(v: &Value) -> Option<u32> {
@@ -330,8 +349,9 @@ impl App {
         let n = &mut self.nube;
         n.id = claves::hex(&claves::azar::<8>());
         let llave = claves::deshex(&v["llave"]).and_then(|d| sistema::cuenta(&d, false)).and_then(|d| claves::como_llave(&d));
-        if let (Some(dir), Some(k)) = (v["carpeta"].as_str(), llave) {
-            (n.carpeta, n.llave, n.sobre, n.mapa) = (Some(dir.into()), Some(k), v["sobre"].clone(), Mapa::leer(&v["mapa"]));
+        let cuenta = claves::deshex(&v["cuenta"]).and_then(|d| sistema::cuenta(&d, false)).map(Zeroizing::new).and_then(|d| Sesion::leer(&serde_json::from_slice(&d).ok()?));
+        if let (Some(c), Some(k)) = (cuenta, llave) {
+            (n.cuenta, n.llave, n.sobre, n.mapa) = (Some(c), Some(k), v["sobre"].clone(), Mapa::leer(&v["mapa"]));
             (n.con_claves, n.mias) = (v["con_claves"] == true, v["mias"].as_str().unwrap_or("").into());
             // La llave solo se abre en este equipo: una copia en otro no se hace pasar por él.
             n.id = v["id"].as_str().map_or(std::mem::take(&mut n.id), Into::into);
@@ -342,9 +362,9 @@ impl App {
 
     fn guardar_nube(&mut self) {
         let n = &self.nube;
-        let Some((dir, k)) = n.carpeta.as_ref().zip(n.llave.as_ref()) else { return };
-        let Some(llave) = sistema::cuenta(&k[..], true) else { return };
-        let v = json!({"id": n.id, "carpeta": dir, "sobre": n.sobre, "llave": claves::hex(&llave), "mapa": n.mapa.json(), "con_claves": n.con_claves, "mias": n.mias});
+        let Some((c, k)) = n.cuenta.as_ref().zip(n.llave.as_ref()) else { return };
+        let Some((llave, c)) = sistema::cuenta(&k[..], true).zip(sistema::cuenta(Zeroizing::new(c.json().to_string()).as_bytes(), true)) else { return };
+        let v = json!({"id": n.id, "cuenta": claves::hex(&c), "sobre": n.sobre, "llave": claves::hex(&llave), "mapa": n.mapa.json(), "con_claves": n.con_claves, "mias": n.mias});
         config::escribir(&self.datos.join("nube.json"), &v);
     }
 
@@ -358,8 +378,8 @@ impl App {
         };
         let equipos: Vec<Value> = n.equipos.iter().map(|(id, e)| json!({"id": id, "nombre": e["nombre"], "hora": e["hora"], "abiertas": e["abiertas"].as_array().map_or(0, Vec::len)})).collect();
         json!({
-            "activa": n.llave.is_some(), "carpeta": n.carpeta.as_ref().or(n.propuesta.as_ref()), "claves": claves, "equipos": equipos,
-            "aviso": if n.aviso.is_empty() && !n.ajenos.is_empty() { "otra" } else { n.aviso }, "ocupada": n.ocupada && n.llave.is_none(), "aqui": self.sesion && (n.turno.is_some() || n.llave.is_none()), "nombre": nombre_equipo(),
+            "activa": n.llave.is_some(), "correo": n.cuenta.as_ref().map(|c| &c.correo), "claves": claves, "equipos": equipos,
+            "aviso": if n.aviso.is_empty() && !n.ajenos.is_empty() { "otra" } else { n.aviso }, "ocupada": n.entrando, "aqui": self.sesion && (n.turno.is_some() || n.llave.is_none()), "nombre": nombre_equipo(),
         })
     }
 
@@ -415,16 +435,24 @@ impl App {
         l.take(500).map(|p| json!({"url": p.url, "titulo": p.titulo, "espacio": self.espacios.iter().find(|e| e.id == p.espacio).map(|e| &e.nombre)})).collect()
     }
 
+    fn turno_nube(&mut self) -> bool {
+        if self.nube.turno.is_none() {
+            self.nube.turno = sistema::abrir_solo(&self.datos.join("nube.lock"));
+        }
+        self.nube.turno.is_some()
+    }
+
     /// En cada pulso.
     pub fn mirar_nube(&mut self) {
         if !self.sesion || self.espera.is_some() || self.nube.llave.is_none() {
             return;
         }
         if self.nube.turno.is_none() {
-            self.nube.turno = sistema::abrir_solo(&self.datos.join("nube.lock"));
-            if self.nube.turno.is_none() {
+            if !self.turno_nube() {
                 return;
             }
+            // Mientras se ocupaba otra ventana ha cambiado, y la sesión de antes ya no vale.
+            self.abrir_nube();
         }
         if self.nube.ocupada || self.nube.proxima.is_some_and(|t| Instant::now() < t) {
             return;
@@ -442,21 +470,29 @@ impl App {
         }
         let abiertas = self.abiertas();
         let n = &mut self.nube;
-        let (Some(dir), Some(k)) = (n.carpeta.clone(), n.llave.as_ref()) else { return };
+        let (Some(cuenta), Some(k)) = (n.cuenta.clone(), n.llave.as_ref()) else { return };
+        if cuenta.caducada() {
+            n.aviso = "sesion";
+            return;
+        }
         let (datos, suyas) = (huella(&json!([n.mapa.json_datos(), n.mias, n.sobre])), huella(&abiertas));
-        let toca = n.escrito != datos || (n.escritas.0 != suyas && n.escritas.1.is_none_or(|t| t.elapsed() > CADA_ABIERTAS));
-        let archivo = toca.then(|| {
-            let dentro = json!({"nombre": nombre_equipo(), "hora": ahora(), "abiertas": abiertas, "datos": n.mapa.json_datos()});
-            json!({"majin": 1, "id": n.id, "sobre": n.sobre, "datos": sellar(k, "datos", &n.id, &dentro), "claves": n.mias})
+        let sube = (n.escrito != datos).then(|| {
+            let dentro = json!({"nombre": nombre_equipo(), "datos": n.mapa.json_datos()});
+            (n.id.clone(), json!({"sobre": n.sobre, "datos": sellar(k, "datos", &n.id, &dentro), "claves": n.mias}), datos)
         });
+        let sube_abiertas = (n.escritas.0 != suyas && n.escritas.1.is_none_or(|t| t.elapsed() > CADA_ABIERTAS)).then(|| {
+            let id = format!("{}{ABIERTAS}", n.id);
+            let dentro = json!({"hora": ahora(), "abiertas": abiertas});
+            (id.clone(), json!({"datos": sellar(k, "datos", &id, &dentro)}), suyas)
+        });
+        let leer = n.leido.is_none_or(|t| t.elapsed() > CADA_LEER).then(|| n.vistos.clone());
+        if sube.is_none() && sube_abiertas.is_none() && leer.is_none() {
+            return;
+        }
         n.ocupada = true;
-        let (vistos, ruta, proxy) = (n.vistos.clone(), dir.join(format!("{}.majin", n.id)), self.proxy.clone());
-        // La nube puede tardar en traer un archivo.
+        let (vez, proxy) = (n.vez, self.proxy.clone());
         std::thread::spawn(move || {
-            let escrito = archivo.map(|v| config::escribir(&ruta, &v));
-            let leidos = leer_carpeta(&dir, &vistos);
-            let bien = leidos.is_some() && escrito != Some(false);
-            let _ = proxy.send_event(Ev::Nube(Recado::Llega(leidos, escrito.filter(|e| *e).map(|_| (datos, suyas)), bien)));
+            let _ = proxy.send_event(Ev::Nube(Recado::Llega(Vuelta { vez, ..vuelta(cuenta, sube, sube_abiertas, leer) })));
         });
     }
 
@@ -466,35 +502,54 @@ impl App {
     }
 
     pub fn llega_nube(&mut self, r: Recado) {
+        if matches!(&r, Recado::Llega(v) if v.vez != self.nube.vez) {
+            return;
+        }
         self.nube.ocupada = false;
+        if matches!(r, Recado::Dentro(_)) {
+            self.nube.entrando = false;
+        }
         match r {
             Recado::Dentro(Err(e)) => self.nube.aviso = e,
-            Recado::Dentro(Ok((dir, comun, sobre, archivos, primera))) => self.unirse(dir, comun, sobre, archivos, primera),
-            Recado::Llega(leidos, escrito, bien) => {
+            Recado::Dentro(Ok(u)) => self.unirse(u),
+            Recado::Llega(v) => {
                 let Some(k) = self.nube.llave.clone() else {
-                    // Se ha desactivado mientras se escribía.
-                    if let Some(d) = &self.nube.propuesta {
-                        let _ = fs::remove_file(d.join(format!("{}.majin", self.nube.id)));
-                    }
-                    return;
+                    // Se ha salido mientras se guardaba.
+                    return self.borrar_nube(v.cuenta, vec![self.nube.id.clone()], false);
                 };
-                self.nube.aviso = if bien { "" } else { "carpeta" };
-                if let Some((datos, abiertas)) = escrito {
-                    (self.nube.escrito, self.nube.escritas) = (datos, (abiertas, Some(Instant::now())));
+                let n = &mut self.nube;
+                let renovada = n.cuenta.as_ref() != Some(&v.cuenta);
+                (n.cuenta, n.aviso) = (Some(v.cuenta), v.fallo);
+                if !v.fallo.is_empty() {
+                    n.proxima = Some(Instant::now() + CADA_LEER);
                 }
+                if let Some(h) = v.datos {
+                    n.escrito = h;
+                }
+                if let Some(h) = v.abiertas {
+                    n.escritas = (h, Some(Instant::now()));
+                }
+                n.vistos.extend(v.mios);
                 let mut nuevos = vec![];
-                if let Some(c) = leidos {
-                    for (ruta, sello, v) in c.leidos {
-                        self.nube.vistos.insert(ruta, (sello, v["id"].as_str().unwrap_or("").into()));
-                        nuevos.extend(self.leer_equipo(&k, &v));
-                    }
-                    // Los que se han desactivado ya no salen.
+                for f in &v.nuevos {
+                    self.nube.vistos.insert(f.id.clone(), f.cambiado.clone());
+                    nuevos.extend(self.leer_equipo(&k, f));
+                }
+                if let Some(todos) = v.todos {
+                    // Los que se han quitado ya no salen.
                     let n = &mut self.nube;
-                    n.vistos.retain(|a, _| c.todos.contains(a));
-                    let quedan: BTreeSet<String> = n.vistos.values().map(|v| v.1.clone()).collect();
-                    n.equipos.retain(|id, _| quedan.contains(id));
-                    n.suyas.retain(|id, _| quedan.contains(id));
-                    n.ajenos.retain(|id| quedan.contains(id));
+                    n.leido = Some(Instant::now());
+                    n.vistos.retain(|id, _| todos.contains(id));
+                    n.equipos.retain(|id, _| todos.contains(id));
+                    n.suyas.retain(|id, _| todos.contains(id));
+                    n.ajenos.retain(|id| todos.contains(id));
+                    // Lo han quitado desde otro equipo: se vuelve a dejar.
+                    if !todos.contains(&n.id) {
+                        n.escrito.clear();
+                    }
+                }
+                if renovada {
+                    self.guardar_nube();
                 }
                 if !nuevos.is_empty() {
                     self.apuntar_nube();
@@ -511,50 +566,73 @@ impl App {
     }
 
     /// Apunta un equipo y da sus datos; si va con otra llave, hay que volver a poner la contraseña.
-    fn leer_equipo(&mut self, k: &Llave, v: &Value) -> Option<Value> {
-        let id = v["id"].as_str()?;
-        let Some(mut d) = abrir(k, "datos", id, &v["datos"]) else {
-            if id != self.nube.id {
-                self.nube.ajenos.insert(id.into());
+    fn leer_equipo(&mut self, k: &Llave, f: &Fila) -> Option<Value> {
+        let (id, d) = (f.id.as_str(), abrir(k, "datos", &f.id, &f.archivo["datos"]));
+        let n = &mut self.nube;
+        if let Some(id) = id.strip_suffix(ABIERTAS) {
+            if id != n.id && let Some(d) = d {
+                let l: Vec<Value> = d["abiertas"].as_array().into_iter().flatten().filter(|p| p["url"].as_str().is_some_and(|u| u.starts_with("http"))).cloned().collect();
+                let e = n.equipos.entry(id.into()).or_insert_with(|| json!({}));
+                (e["hora"], e["abiertas"]) = (d["hora"].clone(), json!(l));
+            }
+            return None;
+        }
+        let Some(mut d) = d else {
+            if id != n.id {
+                n.ajenos.insert(id.into());
             }
             return None;
         };
-        self.nube.ajenos.remove(id);
-        let datos = d["datos"].take();
-        if id != self.nube.id {
-            d["abiertas"] = d["abiertas"].as_array().into_iter().flatten().filter(|p| p["url"].as_str().is_some_and(|u| u.starts_with("http"))).cloned().collect();
-            self.nube.equipos.insert(id.into(), d);
-            if self.nube.suyas.insert(id.into(), v["claves"].clone()) != Some(v["claves"].clone()) {
-                self.nube.caja_toca = true;
+        n.ajenos.remove(id);
+        if id != n.id {
+            n.equipos.entry(id.into()).or_insert_with(|| json!({}))["nombre"] = d["nombre"].take();
+            let suya = &f.archivo["claves"];
+            if n.suyas.insert(id.into(), suya.clone()).as_ref() != Some(suya) {
+                n.caja_toca = true;
             }
         }
-        Some(datos)
+        Some(d["datos"].take())
     }
 
-    fn unirse(&mut self, dir: PathBuf, comun: Llave, sobre: Value, archivos: Vec<Value>, primera: bool) {
-        let k = llave_datos(&comun);
+    fn unirse(&mut self, u: Unido) {
+        let k = llave_datos(&u.llave);
         let n = &mut self.nube;
-        // Ya se estaba: solo hacía falta la llave de las contraseñas.
+        // La espera tras un fallo ya no cuenta.
+        (n.cuenta, n.proxima) = (Some(u.cuenta), None);
+        // Ya se estaba: solo hacía falta volver a entrar o la llave de las contraseñas.
         if n.llave.as_ref() == Some(&k) {
-            (n.para_caja, n.caja_toca, n.aviso) = (Some(llave_claves(&comun)), true, "");
+            (n.para_caja, n.caja_toca, n.aviso, n.leido) = (Some(llave_claves(&u.llave)), true, "", None);
+            self.guardar_nube();
             return self.claves_nube();
         }
         (n.equipos, n.suyas, n.mapa, n.vistos, n.ajenos) = Default::default();
-        (n.escrito, n.escritas, n.aviso, n.mias) = Default::default();
-        (n.carpeta, n.sobre, n.llave) = (Some(dir), sobre, Some(k.clone()));
-        (n.para_caja, n.caja_toca, n.pide_clave) = (Some(llave_claves(&comun)), true, false);
+        (n.escrito, n.escritas, n.aviso, n.mias, n.leido) = Default::default();
+        (n.sobre, n.llave) = (u.sobre, Some(k.clone()));
+        (n.para_caja, n.caja_toca, n.pide_clave) = (Some(llave_claves(&u.llave)), true, false);
         n.con_claves = self.llavero.disco.0;
-        if primera {
+        if u.primera {
             self.apuntar_nube();
         } else {
-            for v in &archivos {
-                if let Some(d) = self.leer_equipo(&k, v) {
+            for f in &u.archivos {
+                self.nube.vistos.insert(f.id.clone(), f.cambiado.clone());
+                if let Some(d) = self.leer_equipo(&k, f) {
                     self.nube.mapa.mezclar(&d);
                 }
             }
             self.juntar_nube();
         }
         self.guardar_nube();
+    }
+
+    /// Quita equipos de la cuenta y, si se pide, cierra la sesión de este.
+    fn borrar_nube(&self, mut cuenta: Sesion, ids: Vec<String>, salir: bool) {
+        std::thread::spawn(move || {
+            let ids: Vec<String> = ids.iter().flat_map(|id| [id.clone(), format!("{id}{ABIERTAS}")]).collect();
+            let _ = cuenta.borrar(&ids);
+            if salir {
+                cuenta.salir();
+            }
+        });
     }
 
     /// Une lo de aquí con lo de la nube, sin que nada cuente como cambiado ni borrado aquí.
@@ -745,20 +823,26 @@ impl App {
             return;
         }
         match m["que"].as_str().unwrap_or("") {
-            "ver" if self.nube.carpeta.is_none() && self.nube.propuesta.is_none() => self.nube.propuesta = nube_del_equipo(),
-            "carpeta" if self.nube.llave.is_none() => {
-                if let Some(d) = sistema::elegir_carpeta(self.nube.propuesta.as_deref().and_then(Path::parent)) {
-                    (self.nube.propuesta, self.nube.aviso) = (Some(d), "");
-                }
-            }
-            "entrar" if !self.nube.ocupada => {
-                let Some(dir) = self.nube.carpeta.clone().or(self.nube.propuesta.clone()) else { return };
+            // Con la pantalla delante, lo de los demás se mira ya.
+            "ver" => (self.nube.leido, self.nube.proxima) = (None, None),
+            "entrar" if !self.nube.entrando && self.turno_nube() => {
                 let mio = self.nube.llave.is_some().then(|| self.nube.sobre.clone());
-                let (clave, proxy) = (Zeroizing::new(m["clave"].as_str().unwrap_or("").to_string()), self.proxy.clone());
-                (self.nube.ocupada, self.nube.aviso) = (true, "");
+                let correo = self.nube.cuenta.as_ref().map(|c| c.correo.clone()).unwrap_or_else(|| m["correo"].as_str().unwrap_or("").into());
+                let (clave, crear, proxy) = (Zeroizing::new(m["clave"].as_str().unwrap_or("").to_string()), m["crear"] == true, self.proxy.clone());
+                (self.nube.ocupada, self.nube.entrando, self.nube.aviso) = (true, true, "");
+                self.nube.vez += 1;
                 std::thread::spawn(move || {
-                    let _ = proxy.send_event(Ev::Nube(Recado::Dentro(entrar(&dir, &clave, mio))));
+                    let _ = proxy.send_event(Ev::Nube(Recado::Dentro(entrar(&correo, &clave, crear, mio))));
                 });
+            }
+            "quitar" => {
+                let id = m["id"].as_str().unwrap_or("").to_string();
+                if self.nube.equipos.remove(&id).is_some()
+                    && let Some(c) = self.nube.cuenta.clone()
+                {
+                    self.nube.suyas.remove(&id);
+                    self.borrar_nube(c, vec![id], false);
+                }
             }
             "claves" => {
                 self.nube.con_claves = m["si"] == true;
@@ -776,15 +860,15 @@ impl App {
                 }
             }
             "apagar" => {
-                if let Some(dir) = &self.nube.carpeta {
-                    let _ = fs::remove_file(dir.join(format!("{}.majin", self.nube.id)));
+                if let Some(c) = self.nube.cuenta.take() {
+                    self.borrar_nube(c, vec![self.nube.id.clone()], true);
                 }
                 let _ = fs::remove_file(self.datos.join("nube.json"));
                 if let Some(k) = self.llave_caja() {
                     let _ = claves::modificar(&self.datos, &k, |d| d.nube = Value::Null);
                 }
-                let (turno, propuesta, id) = (self.nube.turno.take(), self.nube.carpeta.take(), std::mem::take(&mut self.nube.id));
-                self.nube = Nube { turno, propuesta, id, ..Nube::default() };
+                let (turno, ocupada, vez, id) = (self.nube.turno.take(), self.nube.ocupada, self.nube.vez, std::mem::take(&mut self.nube.id));
+                self.nube = Nube { turno, ocupada, vez, id, ..Nube::default() };
             }
             _ => {}
         }
@@ -862,38 +946,31 @@ mod tests {
     }
 
     #[test]
-    fn carpeta_y_contrasena() {
-        let d = std::env::temp_dir().join(format!("majin-nube-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&d);
-        assert_eq!(entrar(&d, "corta", None).unwrap_err(), "corta");
-        let (_, k, sobre, _, primera) = entrar(&d, "una bien larga", None).unwrap();
+    fn llave_y_contrasena() {
+        let fila = |id: &str, archivo: Value| Fila { id: id.into(), cambiado: "1".into(), archivo };
+        let (k, sobre, primera) = elegir_llave(&[], "una bien larga", None).unwrap();
         assert!(primera);
         let dk = llave_datos(&k);
         assert!(dk != llave_claves(&k) && dk != k);
-        let v = json!({"majin": 1, "id": "A", "sobre": sobre, "datos": sellar(&dk, "datos", "A", &json!({"a": "secreto"})), "claves": ""});
-        assert!(config::escribir(&d.join("A.majin"), &v));
-        assert!(!fs::read_to_string(d.join("A.majin")).unwrap().contains("secreto"));
-        assert_eq!(entrar(&d, "otra bien larga", None).unwrap_err(), "mal");
-        let (_, k2, _, l, primera) = entrar(&d, "una bien larga", None).unwrap();
+        let v = json!({"sobre": sobre, "datos": sellar(&dk, "datos", "A", &json!({"a": "secreto"})), "claves": ""});
+        assert!(!v.to_string().contains("secreto"));
+        let l = [fila("A", v.clone()), fila("A-p", json!({"datos": ""}))];
+        assert_eq!(elegir_llave(&l, "otra bien larga", None).unwrap_err(), "mal");
+        let (k2, _, primera) = elegir_llave(&l, "una bien larga", None).unwrap();
         assert!(!primera && k2 == k);
-        assert_eq!(abrir(&dk, "datos", "A", &l[0]["datos"]).unwrap()["a"], "secreto");
+        assert_eq!(abrir(&dk, "datos", "A", &v["datos"]).unwrap()["a"], "secreto");
         // Ni con el nombre de otro equipo ni con otra llave.
-        assert!(abrir(&dk, "datos", "B", &l[0]["datos"]).is_none() && abrir(&k, "datos", "A", &l[0]["datos"]).is_none());
-        let vistos = leer_carpeta(&d, &Vistos::new()).unwrap().leidos.into_iter().map(|x| (x.0, (x.1, "A".to_string()))).collect();
-        assert!(leer_carpeta(&d, &vistos).unwrap().leidos.is_empty());
-        // Un archivo a medio bajar no impide unirse a los demás, pero sí estrenar otra llave.
-        fs::write(d.join("roto.majin"), "{").unwrap();
-        assert!(leer_carpeta(&d, &vistos).unwrap().leidos.is_empty());
-        assert!(entrar(&d, "una bien larga", None).is_ok());
-        assert_eq!(entrar(&d, "otra bien larga", None).unwrap_err(), "bajando");
-        fs::remove_file(d.join("A.majin")).unwrap();
-        assert_eq!(entrar(&d, "una bien larga", None).unwrap_err(), "bajando");
+        assert!(abrir(&dk, "datos", "B", &v["datos"]).is_none() && abrir(&k, "datos", "A", &v["datos"]).is_none());
+        // Un archivo que no se entiende no impide unirse a los demás, pero sí estrenar otra llave.
+        assert!(elegir_llave(&[fila("B", Value::Null), fila("A", v.clone())], "una bien larga", None).is_ok());
+        assert_eq!(elegir_llave(&[fila("B", Value::Null)], "una bien larga", None).unwrap_err(), "mal");
         // Dos llaves con la misma contraseña: se va a la del otro.
-        fs::remove_file(d.join("roto.majin")).unwrap();
-        let (_, k3, suyo, ..) = entrar(&d, "una bien larga", None).unwrap();
-        assert!(k3 != k && config::escribir(&d.join("C.majin"), &json!({"majin": 1, "id": "C", "sobre": suyo})) && config::escribir(&d.join("A.majin"), &v));
-        assert!(entrar(&d, "una bien larga", Some(v["sobre"].clone())).unwrap().1 == k3);
-        fs::remove_dir_all(d).unwrap();
+        let (k3, suyo, _) = elegir_llave(&[], "una bien larga", None).unwrap();
+        let l = [fila("A", v), fila("C", json!({"sobre": suyo}))];
+        assert!(k3 != k && elegir_llave(&l, "una bien larga", Some(sobre)).unwrap().0 == k3);
+        // Al servidor le llega otra cosa, que depende también del correo.
+        let (a, b) = (claves::para_servidor("a@a.es", "una bien larga").unwrap(), claves::para_servidor("b@a.es", "una bien larga").unwrap());
+        assert!(a != b && !a.contains("larga") && a.len() <= 72);
     }
 
     #[test]
