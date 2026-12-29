@@ -31,6 +31,7 @@ mod extensiones;
 mod historial;
 mod importar;
 mod juego;
+mod lectura;
 mod llavero;
 mod marcadores;
 mod medios;
@@ -164,6 +165,9 @@ pub enum Ev {
     Arrastre,
     /// Si una página dibuja por su cuenta.
     Lienzo(u32, bool),
+    /// Lo elegido en el modo lectura, y una página en la que no hay nada que leer.
+    Lectura(u32, String),
+    SinArticulo(u32),
     /// Otra ventana, de Majin o no, ha pasado delante.
     #[cfg_attr(target_os = "macos", allow(dead_code))]
     Delante,
@@ -291,6 +295,8 @@ pub fn aviso_web(id: u32, url: &str, t: &str) -> Option<Ev> {
                 Ev::Acceso(id, url.into(), t)
             } else if let Some(t) = resto("musica:").filter(|t| t.len() < 1 << 19) {
                 Ev::Musica(id, t)
+            } else if let Some(t) = resto("lectura:").filter(|t| t.len() < 60) {
+                Ev::Lectura(id, t)
             } else if let Some(t) = resto("yt:") {
                 Ev::Video(id, t)
             } else {
@@ -1666,6 +1672,7 @@ impl App {
             "zoom" => self.zoom(m["paso"].as_i64().unwrap_or(0)),
             "salir_completa" => self.salir_completa(),
             "completa" => self.pantalla_completa(self.ventana.fullscreen().is_none(), true),
+            "leer" => self.leer_pagina(),
             "traducir" => {
                 let url = self.pos(self.activa).map(|i| self.pestanas[i].url.clone()).unwrap_or_default();
                 if url.starts_with("http") {
@@ -1746,6 +1753,7 @@ impl App {
             Atajo::Escape => self.salir_completa(),
             Atajo::Salir => self.salir(),
             Atajo::Pagina("descargas") => self.abrir_descargas(),
+            Atajo::Pagina("leer") => self.leer_pagina(),
             Atajo::Pagina(que) => self.accion(que),
             Atajo::Direccion => self.enfocar_direccion(),
             Atajo::Ventana => self.nueva_ventana(false),
@@ -1883,6 +1891,8 @@ impl App {
                 }
             }
             Ev::Lienzo(id, hay) => self.llega_lienzo(id, hay),
+            Ev::Lectura(id, t) => self.gusto_lectura(id, &t),
+            Ev::SinArticulo(id) => self.sin_articulo(id),
             Ev::Delante => self.mirar_juego(false),
             Ev::Entregada(id) => self.pestana_entregada(id),
             Ev::Arrastre => {

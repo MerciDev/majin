@@ -5,7 +5,7 @@
   for (const op of ['salir', 'minimizar', 'maximizar']) luces.append(document.querySelector(`#ventana [data-op=${op}]`));
   document.querySelector('header > nav').prepend(luces);
 
-  const tecla = t => t === 'F11' ? '⌃ ⌘ F' : /Tab/.test(t) ? t.replace('Ctrl', '⌃').replace('Mayús', '⇧') : t.replace('Ctrl', '⌘').replace('Mayús', '⇧');
+  const tecla = t => t === 'F9' ? '⇧ ⌘ R' : t === 'F11' ? '⌃ ⌘ F' : /Tab/.test(t) ? t.replace('Ctrl', '⌃').replace('Mayús', '⇧') : t.replace('Ctrl', '⌘').replace('Mayús', '⇧');
   for (const k of principal.querySelectorAll('kbd')) k.textContent = tecla(k.textContent).replace('⇧+Q', 'Q').replaceAll('+', ' ');
   principal.querySelector('[data-orden=salir] kbd').textContent = '⌘ Q';
   // Como en Safari.

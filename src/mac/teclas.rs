@@ -120,6 +120,8 @@ const ORDENES: &[(&str, &str, Orden)] = &[
     ("Acercar", "+", Orden::Ui(r#"{"op":"zoom","paso":1}"#)),
     ("Alejar", "-", Orden::Ui(r#"{"op":"zoom","paso":-1}"#)),
     ("Tamaño real", "0", Orden::Ui(r#"{"op":"zoom","paso":0}"#)),
+    // Como en Safari.
+    ("Modo lectura", "R", Orden::Atajo(Atajo::Pagina("leer"))),
     ("Barra lateral", "b", Orden::Atajo(Atajo::Barra)),
     ("Contraseñas", "L", Orden::Atajo(Atajo::Claves)),
     ("Descargas", "j", Orden::Atajo(Atajo::Pagina("descargas"))),

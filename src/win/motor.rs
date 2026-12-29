@@ -421,6 +421,11 @@ pub fn atajos(v: &WebView, proxy: &EventLoopProxy<Ev>, barra: bool) {
             let _ = proxy.send_event(Ev::Atajo(Atajo::Completa));
             return Ok(());
         }
+        if tipo == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN && tecla == 0x78 {
+            args.SetHandled(true)?;
+            let _ = proxy.send_event(Ev::Atajo(Atajo::Pagina("leer")));
+            return Ok(());
+        }
         // La web también la recibe.
         if tipo == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN && tecla == 0x1B && !barra {
             let _ = proxy.send_event(Ev::Atajo(Atajo::Escape));

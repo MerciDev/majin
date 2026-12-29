@@ -113,7 +113,7 @@ impl App {
         }
     }
 
-    fn ensenar_aviso(&self, a: Value) {
+    pub fn ensenar_aviso(&self, a: Value) {
         if let Some(b) = &self.barra {
             let _ = b.evaluate_script(&format!("window.avisoLlega && avisoLlega({a})"));
         }

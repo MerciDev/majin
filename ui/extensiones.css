@@ -2,6 +2,7 @@
 #abrir-sitio.aviso { color: var(--acento); opacity: 1; }
 #sitio { position-anchor: --sitio; position-area: bottom span-right; position-try-fallbacks: flip-inline; inset: auto; margin: 8px 0; width: 256px; padding: 12px; }
 .acciones, .rejilla { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+#acciones { grid-template-columns: repeat(5, 1fr); }
 :is(.acciones, .rejilla) button { width: 100%; height: 38px; background: var(--velo); opacity: 1; }
 :is(.acciones, .rejilla) button:hover { background: var(--velo-alto); }
 .acciones button[aria-pressed=true] { color: var(--acento); }

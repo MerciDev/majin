@@ -25,6 +25,7 @@ const acciones = [
   botonIcono('', 'Copiar enlace', ENLACE, b => { copiar(urlActiva); hecho(b, ENLACE); }),
   botonIcono('', 'Capturar página', CAMARA, b => { enviar('capturar'); hecho(b, CAMARA); }),
   botonIcono('', 'Traducir página', 'M4 6h10M9 4v2M12 6c-1 4-4 7-8 8M6 9c1 2 4 4 6 5M12 20l4-10 4 10M13.5 17h5', () => { sitio.hidePopover(); enviar('traducir'); }),
+  botonIcono('', 'Modo lectura', LIBRO, () => { sitio.hidePopover(); enviar('leer'); }),
   botonIcono('', 'Fijar pestaña', D.guardar, () => enviar('fijar', { id: activa })),
 ];
 $('acciones').append(...acciones);
