@@ -9,7 +9,7 @@ const lista=()=>b('listaBajadas'),pulsa=(n,i=0)=>b(`$('lista-bajadas').children[
 try{
 await b(`enviar('abrir',{texto:'http://localhost:8123/a'});1`,3500);
 console.log('    pestañas',JSON.stringify(await b(`modo.pestanas.map(p=>p.url)`)));
-ok('escondido sin descargas',!await seVe());
+ok('a la vista sin descargas',await seVe());
 const blancas=(await a.lista()).filter(t=>t.type==='page'&&t.url==='about:blank').length;const web=async()=>a.web('localhost:8123/a');const baja=async()=>(await web())(`const e=document.createElement('a');e.href='http://descargas.test:8123/grande';document.body.append(e);e.click();1`,1300,true);
 await baja();let l=await lista();ok('empieza',l.length===1&&l[0].estado==='baja'&&l[0].total===10e6&&l[0].hechos>0&&l[0].ritmo>0,JSON.stringify(l));ok('aparece el botón',await seVe());
 await b.foto(dir+'/ba1.jpg');await b(`abrirDescargas()`,900);await b.foto(dir+'/ba2.jpg');ok('detalle',/de 10 MB · .*\/s · /.test(await b(`$('lista-bajadas').querySelector('small').textContent`)),await b(`$('lista-bajadas').querySelector('small').textContent`));
@@ -20,7 +20,7 @@ ok('pestaña cerrada',!await b(`modo.pestanas.some(p=>p.url.endsWith('/a'))`));
 ok('acaba sin su pestaña',await hasta(async()=>(await lista())[0].estado==='lista'),JSON.stringify((await lista())[0]));
 const f=bajadas+(await lista())[0].nombre;ok('archivo entero',huella(f)===buena);ok('marcado como de internet',fs.existsSync(f+':Zone.Identifier'));
 await w(800);ok('sin páginas escondidas',(await a.lista()).filter(t=>t.type==='page'&&t.url==='about:blank').length===blancas,JSON.stringify((await a.lista()).map(t=>t.url.slice(0,40))));
-ok('avisa al acabar',await b(`verBajadas.classList.contains('hecha')`));await b(`abrirDescargas()`,700);await b.foto(dir+'/ba3.jpg');await b(`bajadas.hidePopover()`,700);ok('vuelve a esconderse',!await seVe());
+ok('avisa al acabar',await b(`verBajadas.classList.contains('hecha')`));await b(`abrirDescargas()`,700);await b.foto(dir+'/ba3.jpg');await b(`bajadas.hidePopover()`,700);ok('sigue a la vista',await seVe());
 await b(`enviar('abrir',{texto:'http://localhost:8123/a'});1`,3000);await baja();const otra=bajadas+(await lista())[0].nombre;
 await b(`abrirDescargas()`,700);await pulsa('Cancelar');ok('cancela',(await lista())[0].estado==='cancelada'&&!fs.existsSync(otra),JSON.stringify((await lista())[0]));
 const n=await b(`modo.pestanas.length`);await pulsa('Reintentar');await w(2500);l=await lista();ok('reintenta',l.length===2&&l[0].estado==='baja'&&l[0].hechos>0&&await b(`modo.pestanas.length`)===n,JSON.stringify(l.map(d=>d.estado)));
