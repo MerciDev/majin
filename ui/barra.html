@@ -53,11 +53,14 @@ input::placeholder { color: color-mix(in srgb, var(--texto) 60%, transparent); }
 #globo { inset: auto; margin: 0; padding: 7px 10px; width: max-content; border: 0; border-radius: 10px; color: inherit; background: var(--menu); box-shadow: var(--canto); font: inherit; font-size: 12.5px; line-height: 1.4; overflow-wrap: anywhere; pointer-events: none; }
 #globo.dentro { backdrop-filter: blur(24px); }
 #globo:popover-open { animation: asomar .12s; }
-#espera { position: fixed; inset: 8px 8px 8px var(--ancho, 240px); display: grid; place-items: center; border-radius: 12px; background: var(--velo); box-shadow: var(--canto); pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .2s .15s, visibility 0s .35s; }
+#espera { position: fixed; inset: 8px 8px 8px var(--ancho, 240px); display: grid; place-items: center; border-radius: 12px; background: var(--velo); box-shadow: var(--canto); pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .2s .15s, visibility 0s .35s, clip-path var(--ritmo) var(--curva); }
 .derecha #espera { inset: 8px var(--ancho, 240px) 8px 8px; }
 .arriba #espera { top: 48px; }
-#espera.suelta { left: 8px; right: 8px; }
-#espera.ver { opacity: 1; visibility: visible; transition: none; }
+#espera.suelta { left: 8px; right: 8px; clip-path: inset(0 round 12px); }
+/* Como la página, no pasa por debajo del lateral asomado: se vería a través del cristal. */
+body:not(.oculta) #espera.suelta { clip-path: inset(0 0 0 calc(var(--ancho, 240px) - 8px) round 12px); }
+body.derecha:not(.oculta) #espera.suelta { clip-path: inset(0 calc(var(--ancho, 240px) - 8px) 0 0 round 12px); }
+#espera.ver { opacity: 1; visibility: visible; transition: clip-path var(--ritmo) var(--curva); }
 /* La M de Majin se llena de magia: el líquido sube cada vez más despacio y le saltan chispas de los cuernos. */
 #espera svg { width: 132px; height: 132px; overflow: visible; stroke: none; filter: drop-shadow(0 0 18px color-mix(in srgb, var(--tema-2, var(--acento)) 45%, transparent)); }
 #espera.foto { background-size: 100% auto; background-repeat: no-repeat; }
