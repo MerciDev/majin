@@ -146,6 +146,10 @@ fn turno(datos: &Path, insistir: bool) -> Option<File> {
     t
 }
 
+pub fn vale(v: &Value) -> bool {
+    !lista(v, "espacios").is_empty() && lista(v, "pestanas").iter().all(|p| p["clave"].is_u64())
+}
+
 impl App {
     /// Lee la sesión guardada; la ventana que la continúa deja antes una copia.
     pub fn leer_sesion(&mut self) -> Value {
@@ -215,7 +219,7 @@ impl App {
         }
         let cruda = config::leer_json(&ruta);
         // Un archivo perdido, roto o de una versión anterior no significa que se haya cerrado todo.
-        let vale = !lista(&cruda, "espacios").is_empty() && lista(&cruda, "pestanas").iter().all(|p| p["clave"].is_u64());
+        let vale = vale(&cruda);
         let suya = if vale { normalizar(&cruda) } else { self.sincronia.base.clone() };
         let nueva = unir(&self.sincronia.base, &mia, &suya);
         if lista(&nueva, "espacios").is_empty() {

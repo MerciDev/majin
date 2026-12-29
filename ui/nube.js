@@ -1,6 +1,6 @@
 // Sincronización: la carpeta de la nube, la contraseña y los demás equipos.
 let hojaNube = null, vistaNube = '', equipoAbierto = '';
-const AVISOS_NUBE = { mal: 'La contraseña no es la de los otros equipos', corta: 'Mínimo 10 caracteres', carpeta: 'No se puede usar la carpeta', otra: 'Otro equipo usa otra contraseña' };
+const AVISOS_NUBE = { mal: 'La contraseña no es la de los otros equipos', corta: 'Mínimo 10 caracteres', carpeta: 'No se puede usar la carpeta', bajando: 'Falta por bajar el archivo de otro equipo', otra: 'Otro equipo usa otra contraseña' };
 const nube = (que, mas) => enviar('nube', { que, ...mas });
 
 function hace(ms) {
@@ -22,7 +22,13 @@ function pintarNube(ya) {
   const n = modo.nube, estado = JSON.stringify(n);
   // Repintar borraría la contraseña a medio escribir.
   if (!ya && estado === vistaNube) return;
-  const escrita = hojaNube.querySelector('input[type=password]')?.value ?? '';
+  const antes = hojaNube.querySelector('input[type=password]'), escrita = antes?.value ?? '', escribiendo = antes === document.activeElement;
+  const seguir = () => {
+    const i = hojaNube.querySelector('input[type=password]');
+    if (!i) return;
+    i.value = n.aviso === 'mal' ? '' : escrita;
+    if (escribiendo) i.focus();
+  };
   vistaNube = estado;
   const aviso = n.aviso && el('small', { className: 'aviso-nube' }, AVISOS_NUBE[n.aviso] ?? '');
   const ruta = el('span', { className: 'ruta-carpeta' }, n.carpeta || 'Sin elegir');
@@ -32,9 +38,7 @@ function pintarNube(ya) {
     hojaNube.replaceChildren(
       filaNube('Carpeta', el('span', { className: 'controles-carpeta' }, ruta, botonNube('Cambiar', () => nube('carpeta')))),
       ...n.carpeta ? [formaNube(n.ocupada ? 'Conectando…' : 'Activar')] : [], ...aviso ? [aviso] : []);
-    const i = hojaNube.querySelector('input[type=password]');
-    if (i) i.value = n.aviso === 'mal' ? '' : escrita;
-    return;
+    return seguir();
   }
   const llave = el('button', { role: 'switch', className: 'llave', ariaLabel: 'Contraseñas', ariaChecked: n.claves !== 'no' }, el('i'));
   llave.onclick = () => nube('claves', { si: n.claves === 'no' });
@@ -52,12 +56,13 @@ function pintarNube(ya) {
   hojaNube.replaceChildren(
     filaNube(n.nombre, el('span', { className: 'dato' }, 'Este equipo')),
     ...aviso ? [aviso] : [],
-    ...n.aviso === 'otra' ? [formaNube('Conectar')] : [],
+    ...['otra', 'mal'].includes(n.aviso) ? [formaNube('Conectar')] : [],
     ...equipos,
     filaNube('Contraseñas', ...n.claves === 'cerrada' ? [botonNube('Abrir caja fuerte', () => abrirSeccion(SECCIONES.findIndex(s => s[0] === 'Contraseñas')))] : [], llave),
-    ...n.claves === 'pide' ? [formaNube('Confirmar')] : [],
+    ...n.claves === 'pide' && !n.aviso ? [formaNube('Confirmar')] : [],
     filaNube('Carpeta', ruta),
     filaNube('Sincronización', confirmarNube()));
+  seguir();
   if (equipoAbierto) nube('equipo', { id: equipoAbierto });
 }
 

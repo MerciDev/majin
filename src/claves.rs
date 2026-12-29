@@ -257,6 +257,11 @@ pub fn leer(datos: &Path, llave: &Llave) -> Result<Dentro, Fallo> {
 
 /// Parte siempre de lo que hay en el disco: puede haber otra ventana de Majin abierta.
 pub fn modificar(datos: &Path, llave: &Llave, f: impl FnOnce(&mut Dentro)) -> Result<(), Fallo> {
+    // De una en una; si otra se queda a medias, no se espera para siempre.
+    let _turno = (0..50).find_map(|_| crate::sistema::abrir_solo(&datos.join("claves.lock")).or_else(|| {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        None
+    }));
     let mut lista = leer(datos, llave)?;
     f(&mut lista);
     let mut v = leer_archivo(datos).ok_or(Fallo::Disco)?;
