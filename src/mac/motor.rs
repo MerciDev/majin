@@ -732,6 +732,8 @@ pub fn procesos() -> Vec<(u32, i32)> {
 }
 
 /// Memoria en uso de la aplicación y de todos los procesos del motor.
+pub fn frenar(_: &WebView, _: bool) {}
+
 pub fn ram_mb(_: &WebView) -> u64 {
     velar();
     (procesos().iter().map(|p| privada(p.0)).sum::<u64>() + privada(std::process::id())) >> 20

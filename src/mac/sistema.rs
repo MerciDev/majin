@@ -220,6 +220,27 @@ pub fn demas_en_calma() -> bool {
     false
 }
 
+/// macOS ya tiene su modo juego: aquí no se busca ninguno.
+pub fn juego_delante() -> Option<isize> {
+    None
+}
+
+pub fn llena_la_pantalla(_: isize) -> bool {
+    false
+}
+
+pub fn tapada_por(_: &tao::window::Window, _: isize) -> bool {
+    false
+}
+
+pub fn decir_apartada(_: &tao::window::Window, _: bool) {}
+
+pub fn demas_apartadas() -> bool {
+    false
+}
+
+pub fn avisar_delante(_: tao::event_loop::EventLoopProxy<crate::Ev>) {}
+
 pub fn delante(ventana: &tao::window::Window) -> bool {
     ventana.is_focused()
 }

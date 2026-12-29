@@ -398,34 +398,162 @@ const CALMA: windows::core::PCWSTR = w!("MajinCalma");
 
 /// Deja dicho en la propia ventana si está en calma; se va con ella.
 pub fn decir_calma(ventana: &tao::window::Window, si: bool) {
+    decir(ventana, CALMA, si);
+}
+
+fn decir(ventana: &tao::window::Window, que: windows::core::PCWSTR, si: bool) {
     use tao::platform::windows::WindowExtWindows;
     use windows::Win32::{Foundation::{HANDLE, HWND}, UI::WindowsAndMessaging::{RemovePropW, SetPropW}};
     let h = HWND(ventana.hwnd() as _);
     unsafe {
         if si {
-            let _ = SetPropW(h, CALMA, Some(HANDLE(1 as _)));
+            let _ = SetPropW(h, que, Some(HANDLE(1 as _)));
         } else {
-            let _ = RemovePropW(h, CALMA);
+            let _ = RemovePropW(h, que);
         }
     }
 }
 
 /// Si las demás ventanas del mismo programa están en calma. Una con una versión anterior no lo dice: cuenta como en uso.
 pub fn demas_en_calma() -> bool {
+    demas_dicen(CALMA)
+}
+
+fn demas_dicen(que: windows::core::PCWSTR) -> bool {
     use windows::{Win32::{Foundation::{HWND, LPARAM}, UI::WindowsAndMessaging::{EnumWindows, GetPropW, GetWindowThreadProcessId}}, core::BOOL};
     unsafe extern "system" fn mirar(h: HWND, l: LPARAM) -> BOOL {
         unsafe {
-            if !GetPropW(h, CALMA).is_invalid() {
+            let (que, dicen) = &mut *(l.0 as *mut (windows::core::PCWSTR, Vec<u32>));
+            if !GetPropW(h, *que).is_invalid() {
                 let mut pid = 0;
                 GetWindowThreadProcessId(h, Some(&mut pid));
-                (*(l.0 as *mut Vec<u32>)).push(pid);
+                dicen.push(pid);
             }
         }
         true.into()
     }
-    let mut tranquilas: Vec<u32> = vec![];
-    let _ = unsafe { EnumWindows(Some(mirar), LPARAM(&mut tranquilas as *mut _ as isize)) };
-    otras_ventanas(&procesos()).iter().all(|p| tranquilas.contains(p))
+    let mut dicen: (windows::core::PCWSTR, Vec<u32>) = (que, vec![]);
+    let _ = unsafe { EnumWindows(Some(mirar), LPARAM(&mut dicen as *mut _ as isize)) };
+    otras_ventanas(&procesos()).iter().all(|p| dicen.1.contains(p))
+}
+
+const APARTADA: windows::core::PCWSTR = w!("MajinApartada");
+
+/// Deja dicho en la ventana si está tapada por un juego y sin nada en marcha.
+pub fn decir_apartada(ventana: &tao::window::Window, si: bool) {
+    decir(ventana, APARTADA, si);
+}
+
+pub fn demas_apartadas() -> bool {
+    demas_dicen(APARTADA)
+}
+
+/// El juego a pantalla completa que se está usando.
+pub fn juego_delante() -> Option<isize> {
+    use windows::Win32::UI::{
+        Shell::{QUNS_RUNNING_D3D_FULL_SCREEN, SHQueryUserNotificationState},
+        WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId},
+    };
+    let h = unsafe { GetForegroundWindow() };
+    if h.is_invalid() || !llena_la_pantalla(h.0 as isize) {
+        return None;
+    }
+    let mut pid = 0;
+    unsafe { GetWindowThreadProcessId(h, Some(&mut pid)) };
+    let exclusiva = unsafe { SHQueryUserNotificationState() }.is_ok_and(|e| e == QUNS_RUNNING_D3D_FULL_SCREEN);
+    let si = pid != std::process::id() && (exclusiva || ejecutable_de(pid).is_some_and(|r| de_juegos(&r) || juegos_de_windows().contains(&r)));
+    si.then_some(h.0 as isize)
+}
+
+/// Carpetas donde solo hay juegos.
+fn de_juegos(ruta: &str) -> bool {
+    [r"\steamapps\common\", r"\epic games\", r"\riot games\", r"\xboxgames\", r"\gog galaxy\games\", r"\fivem\", r"\redm\"].iter().any(|c| ruta.contains(c)) && !ruta.contains(r"\epic games\launcher\")
+}
+
+/// Los que Windows ha reconocido como juegos, para su propio modo de juego.
+fn juegos_de_windows() -> Vec<String> {
+    use windows::{
+        Win32::System::Registry::{HKEY, HKEY_CURRENT_USER, KEY_READ, RRF_RT_REG_SZ, RegCloseKey, RegEnumKeyW, RegGetValueW, RegOpenKeyExW},
+        core::PCWSTR,
+    };
+    let mut l = vec![];
+    unsafe {
+        let mut raiz = HKEY::default();
+        if RegOpenKeyExW(HKEY_CURRENT_USER, w!(r"System\GameConfigStore\Children"), None, KEY_READ, &mut raiz).is_err() {
+            return l;
+        }
+        let mut nombre = [0u16; 256];
+        for i in 0.. {
+            if RegEnumKeyW(raiz, i, Some(&mut nombre)).is_err() {
+                break;
+            }
+            let mut ruta = [0u16; 1024];
+            let mut n = size_of_val(&ruta) as u32;
+            if RegGetValueW(raiz, PCWSTR(nombre.as_ptr()), w!("MatchedExeFullPath"), RRF_RT_REG_SZ, None, Some(ruta.as_mut_ptr() as _), Some(&mut n)).is_ok() {
+                l.push(String::from_utf16_lossy(&ruta[..(n as usize / 2).saturating_sub(1)]).to_lowercase());
+            }
+        }
+        let _ = RegCloseKey(raiz);
+    }
+    l
+}
+
+/// Si la ventana sigue abierta y ocupa su monitor entero.
+pub fn llena_la_pantalla(h: isize) -> bool {
+    use windows::Win32::{
+        Foundation::{HWND, RECT},
+        Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow},
+        UI::WindowsAndMessaging::{GetWindowRect, IsIconic, IsWindowVisible},
+    };
+    let h = HWND(h as _);
+    let mut r = RECT::default();
+    let mut m = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+    unsafe {
+        if !IsWindowVisible(h).as_bool() || IsIconic(h).as_bool() || GetWindowRect(h, &mut r).is_err() || !GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mut m).as_bool() {
+            return false;
+        }
+    }
+    let m = m.rcMonitor;
+    r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom
+}
+
+/// Si el juego no deja ver nada de la ventana, o está minimizada.
+pub fn tapada_por(ventana: &tao::window::Window, juego: isize) -> bool {
+    use tao::platform::windows::WindowExtWindows;
+    use windows::Win32::{
+        Foundation::{HWND, RECT},
+        UI::WindowsAndMessaging::{GW_HWNDPREV, GetWindow, GetWindowRect, IsIconic},
+    };
+    /// Una ventana maximizada se sale un poco del monitor.
+    const BORDE: i32 = 16;
+    let yo = HWND(ventana.hwnd() as _);
+    if unsafe { IsIconic(yo) }.as_bool() {
+        return true;
+    }
+    let (mut a, mut b) = (RECT::default(), RECT::default());
+    if delante(ventana) || unsafe { GetWindowRect(yo, &mut a).and(GetWindowRect(HWND(juego as _), &mut b)) }.is_err() {
+        return false;
+    }
+    let dentro = a.left >= b.left - BORDE && a.top >= b.top - BORDE && a.right <= b.right + BORDE && a.bottom <= b.bottom + BORDE;
+    // Hacia arriba, desde esta ventana hasta la que está delante de todas.
+    dentro && std::iter::successors(Some(yo), |h| unsafe { GetWindow(*h, GW_HWNDPREV) }.ok()).take(5000).any(|h| h.0 as isize == juego)
+}
+
+/// Avisa cada vez que otra ventana pasa delante.
+pub fn avisar_delante(proxy: tao::event_loop::EventLoopProxy<crate::Ev>) {
+    use windows::Win32::{
+        Foundation::HWND,
+        UI::{
+            Accessibility::{HWINEVENTHOOK, SetWinEventHook},
+            WindowsAndMessaging::{EVENT_SYSTEM_FOREGROUND, WINEVENT_OUTOFCONTEXT},
+        },
+    };
+    thread_local!(static AVISO: std::cell::OnceCell<tao::event_loop::EventLoopProxy<crate::Ev>> = const { std::cell::OnceCell::new() });
+    unsafe extern "system" fn pasa(_: HWINEVENTHOOK, _: u32, _: HWND, _: i32, _: i32, _: u32, _: u32) {
+        AVISO.with(|a| a.get().map(|p| p.send_event(crate::Ev::Delante)));
+    }
+    AVISO.with(|a| _ = a.set(proxy));
+    unsafe { SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, None, Some(pasa), 0, 0, WINEVENT_OUTOFCONTEXT) };
 }
 
 /// La ventana con la que se está trabajando, aunque el teclado lo tenga la página de dentro.
@@ -436,6 +564,17 @@ pub fn delante(ventana: &tao::window::Window) -> bool {
 
 #[cfg(test)]
 mod pruebas {
+    #[test]
+    fn reconoce_juegos() {
+        assert!(super::de_juegos(r"c:\users\x\appdata\local\fivem\fivem.app\data\cache\subprocess\fivem_b3258_gtaprocess.exe"));
+        assert!(super::de_juegos(r"e:\steamlibrary\steamapps\common\mtga\mtga.exe"));
+        for no in [r"c:\program files\google\chrome\application\chrome.exe", r"c:\program files (x86)\steam\steam.exe", r"c:\program files (x86)\epic games\launcher\portal\epicgameslauncher.exe"] {
+            assert!(!super::de_juegos(no));
+        }
+        assert!(super::juegos_de_windows().iter().all(|r| !r.is_empty() && !r.contains('\0') && *r == r.to_lowercase()));
+        assert!(!super::llena_la_pantalla(0));
+    }
+
     #[test]
     fn lee_la_orden_y_los_procesos() {
         let yo = std::process::id();

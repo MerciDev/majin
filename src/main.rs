@@ -30,6 +30,7 @@ mod hallar;
 mod extensiones;
 mod historial;
 mod importar;
+mod juego;
 mod llavero;
 mod marcadores;
 mod medios;
@@ -163,6 +164,9 @@ pub enum Ev {
     Arrastre,
     /// Si una página dibuja por su cuenta.
     Lienzo(u32, bool),
+    /// Otra ventana, de Majin o no, ha pasado delante.
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    Delante,
     /// Otra ventana se ha quedado con esta pestaña.
     Entregada(u32),
     /// Una navegación (por su número) lleva un rato sin pintar nada.
@@ -375,6 +379,7 @@ struct App {
     descargas: descargas::Descargas,
     packs: packs::Packs,
     reposo: reposo::Reposo,
+    juego: juego::Juego,
     nube: nube::Nube,
     ventanita: Option<extensiones::Ventanita>,
     emergentes: Vec<emergentes::Emergente>,
@@ -1454,6 +1459,7 @@ impl App {
         }
         self.ram = self.barra.as_ref().map_or(0, motor::ram_mb);
         self.anotar_visita();
+        self.mirar_juego(true);
         self.ahorrar();
         self.vigilar_caja();
         // Antes de borrar cookies, que se sepa qué ha dejado abierto otra ventana.
@@ -1720,6 +1726,7 @@ impl App {
         self.barra = None;
         // Puede quedarse escondida mientras otra use su motor.
         sistema::decir_calma(&self.ventana, true);
+        sistema::decir_apartada(&self.ventana, true);
     }
 
     fn atajo(&mut self, a: Atajo) {
@@ -1876,6 +1883,7 @@ impl App {
                 }
             }
             Ev::Lienzo(id, hay) => self.llega_lienzo(id, hay),
+            Ev::Delante => self.mirar_juego(false),
             Ev::Entregada(id) => self.pestana_entregada(id),
             Ev::Arrastre => {
                 if let Some(b) = &self.barra {
@@ -2008,6 +2016,7 @@ fn main() {
         descargas: Default::default(),
         packs: Default::default(),
         reposo: Default::default(),
+        juego: Default::default(),
         nube: Default::default(),
         pestanas: vec![],
         ventanita: None,
@@ -2020,7 +2029,10 @@ fn main() {
         barra: None,
         ctx: WebContext::new(Some(op.datos.join("perfil"))),
         ventana,
-        proxy: bucle.create_proxy(),
+        proxy: {
+            sistema::avisar_delante(bucle.create_proxy());
+            bucle.create_proxy()
+        },
         cfg,
         args,
         datos: op.datos.clone(),

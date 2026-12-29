@@ -81,6 +81,8 @@ pub struct Config {
     pub sin_bloqueo: Vec<String>,
     pub radio: f64,
     pub yt_ligero: bool,
+    /// Apartarse mientras hay un juego a pantalla completa.
+    pub modo_juego: bool,
     /// Su pantalla completa llena la ventana, no el monitor.
     pub yt_ventana: bool,
     pub yt_sin_anuncios: bool,
@@ -194,6 +196,7 @@ impl Config {
             },
             radio: v["radio"].as_f64().unwrap_or(12.0).clamp(0.0, 40.0),
             yt_ligero: v["yt_ligero"] != false,
+            modo_juego: v["modo_juego"] != false,
             yt_ventana: v["yt_ventana"] != false,
             yt_sin_anuncios: v["yt_sin_anuncios"] != false,
             yt_audio: v["yt_audio"] != false,
@@ -287,7 +290,7 @@ impl Config {
             "derecha": self.comun["derecha"], "ocultar": self.comun["ocultar"], "arriba": self.comun["arriba"],
             "actualizar": self.actualizar, "rechazar": self.rechazar, "limpiar": self.limpiar, "conservar": self.conservar,
             "animacion_ms": self.animacion_ms, "cristal": self.cristal, "bloqueo": self.bloqueo, "sin_bloqueo": self.sin_bloqueo, "radio": self.radio,
-            "yt_ligero": self.yt_ligero, "yt_ventana": self.yt_ventana, "yt_sin_anuncios": self.yt_sin_anuncios, "yt_audio": self.yt_audio, "yt_luz": self.yt_luz, "yt_luz_fuerza": self.yt_luz_fuerza, "yt_luz_blur": self.yt_luz_blur,
+            "modo_juego": self.modo_juego, "yt_ligero": self.yt_ligero, "yt_ventana": self.yt_ventana, "yt_sin_anuncios": self.yt_sin_anuncios, "yt_audio": self.yt_audio, "yt_luz": self.yt_luz, "yt_luz_fuerza": self.yt_luz_fuerza, "yt_luz_blur": self.yt_luz_blur,
             "webs_oscuras": self.webs_oscuras, "webs": self.webs, "sin_oscuro": self.sin_oscuro, "yt_descripcion": self.yt_descripcion,
             "yt_comentarios": self.yt_comentarios, "yt_sugerencias": self.yt_sugerencias, "yt_chat": self.yt_chat, "yt_grande": self.yt_grande, "yt_pausa_s": self.yt_pausa_s, "reserva_mb": self.reserva_mb,
             "contraida": self.comun["contraida"], "opacidad": self.opacidad, "acento": self.acento, "tema": self.tema,

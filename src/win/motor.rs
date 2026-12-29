@@ -797,22 +797,45 @@ pub fn reiniciar_graficos(pid: u32) {
     }
 }
 
+/// Majin y el motor ceden el procesador a los demás programas, o vuelven a lo normal.
+pub fn frenar(v: &WebView, si: bool) {
+    use windows::Win32::System::Threading::{
+        PROCESS_POWER_THROTTLING_CURRENT_VERSION, PROCESS_POWER_THROTTLING_EXECUTION_SPEED, PROCESS_POWER_THROTTLING_STATE, PROCESS_SET_INFORMATION, ProcessPowerThrottling, SetProcessInformation,
+    };
+    let e = PROCESS_POWER_THROTTLING_STATE {
+        Version: PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+        // Sin nada marcado decide Windows, como siempre.
+        ControlMask: if si { PROCESS_POWER_THROTTLING_EXECUTION_SPEED } else { 0 },
+        StateMask: if si { PROCESS_POWER_THROTTLING_EXECUTION_SPEED } else { 0 },
+    };
+    for pid in procesos_motor(v).unwrap_or_default().into_iter().chain([std::process::id()]) {
+        unsafe {
+            if let Ok(h) = OpenProcess(PROCESS_SET_INFORMATION, false, pid) {
+                let _ = SetProcessInformation(h, ProcessPowerThrottling, &e as *const _ as _, size_of_val(&e) as u32);
+                let _ = CloseHandle(h);
+            }
+        }
+    }
+}
+
+fn procesos_motor(v: &WebView) -> Result<Vec<u32>> {
+    unsafe {
+        let l = v.environment().cast::<ICoreWebView2Environment8>()?.GetProcessInfos()?;
+        let (mut n, mut r) = (0, vec![]);
+        l.Count(&mut n)?;
+        for i in 0..n {
+            let mut pid = 0;
+            l.GetValueAtIndex(i)?.ProcessId(&mut pid)?;
+            r.push(pid as u32);
+        }
+        Ok(r)
+    }
+}
+
 /// Memoria privada en uso de la aplicación y de todos los procesos del motor.
 pub fn ram_mb(v: &WebView) -> u64 {
-    let motor = || -> Result<u64> {
-        unsafe {
-            let lista = v.environment().cast::<ICoreWebView2Environment8>()?.GetProcessInfos()?;
-            let (mut n, mut total) = (0, 0);
-            lista.Count(&mut n)?;
-            for i in 0..n {
-                let mut pid = 0;
-                lista.GetValueAtIndex(i)?.ProcessId(&mut pid)?;
-                total += privada(pid as u32);
-            }
-            Ok(total)
-        }
-    };
-    (motor().unwrap_or(0) + privada(unsafe { GetCurrentProcessId() })) >> 20
+    let motor: u64 = procesos_motor(v).unwrap_or_default().into_iter().map(privada).sum();
+    (motor + privada(unsafe { GetCurrentProcessId() })) >> 20
 }
 
 pub fn privada(pid: u32) -> u64 {
@@ -838,20 +861,7 @@ mod tests {
 
 /// El sonido de las páginas sale en el mezclador de Windows como Majin, con su icono, y no como WebView2.
 pub fn nombrar_audio(v: &WebView) {
-    let pids = || -> windows::core::Result<Vec<u32>> {
-        unsafe {
-            let l = v.environment().cast::<ICoreWebView2Environment8>()?.GetProcessInfos()?;
-            let (mut n, mut r) = (0, vec![]);
-            l.Count(&mut n)?;
-            for i in 0..n {
-                let mut pid = 0;
-                l.GetValueAtIndex(i)?.ProcessId(&mut pid)?;
-                r.push(pid as u32);
-            }
-            Ok(r)
-        }
-    };
-    let Some(pids) = pids().ok().filter(|p| !p.is_empty()) else { return };
+    let Some(pids) = procesos_motor(v).ok().filter(|p| !p.is_empty()) else { return };
     std::thread::spawn(move || unsafe {
         use windows::Win32::{Media::Audio::*, System::Com::*};
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);

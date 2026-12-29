@@ -22,6 +22,7 @@ const SECCIONES = [
       ['num', 'ram_mb', 'Límite de memoria', { min: .1, max: 256, paso: .1, factor: 1000, unidad: 'GB' }],
       ['num', 'max_vivas', 'Pestañas despiertas', { min: 1, max: 100 }],
       ['num', 'minutos', 'Dormir pestañas inactivas', { min: 1, max: 1440, unidad: 'min' }],
+      ['si', 'modo_juego', 'Modo juego'],
       ['num', 'reserva_mb', 'Reserva de vídeo', { min: 20, max: 1000, unidad: 'MB', ...REINICIO }],
       ['si', 'gpu', 'Aceleración gráfica', REINICIO],
     ],
