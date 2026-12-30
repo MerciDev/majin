@@ -26,7 +26,7 @@ pub fn limpiar(v: &Value) -> Map<String, Value> {
         if let Some(c) = w["css"].as_str().filter(|c| !c.trim().is_empty() && c.len() <= MAX_CSS) {
             m.insert("css".into(), json!(c));
         }
-        for k in ["despierta", "mudo", "calidad"] {
+        for k in ["despierta", "mudo", "calidad", "emergentes"] {
             if w[k] == true {
                 m.insert(k.into(), json!(true));
             }

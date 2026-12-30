@@ -246,6 +246,8 @@ pub enum Ev {
     /// Archivos leídos de un pack de enlaces.
     Pack(serde_json::Value),
     Nube(nube::Recado),
+    /// Una página ha intentado abrir una ventana que nadie ha pedido.
+    Frenada(u32, String),
     #[cfg(windows)]
     Ia(ia::Pide, ia::Fin),
     /// Enlace de verdad sacado de la página de un archivo.
@@ -304,6 +306,8 @@ pub fn aviso_web(id: u32, url: &str, t: &str) -> Option<Ev> {
                 Ev::Musica(id, t)
             } else if let Some(t) = resto("lectura:").filter(|t| t.len() < 60) {
                 Ev::Lectura(id, t)
+            } else if let Some(t) = resto("frenada:").filter(|t| t.len() < 1 << 14) {
+                Ev::Frenada(id, t)
             } else if let Some(t) = resto("yt:") {
                 Ev::Video(id, t)
             } else {
@@ -400,6 +404,8 @@ struct App {
     ia: ia::Ia,
     ventanita: Option<extensiones::Ventanita>,
     emergentes: Vec<emergentes::Emergente>,
+    /// Ventanas que no se han dejado abrir a la página de cada pestaña.
+    frenadas: std::collections::HashMap<u32, Vec<String>>,
     /// La pestaña de la música y si se está viendo.
     musica: Option<u32>,
     musica_abierta: bool,
@@ -731,6 +737,7 @@ impl App {
             .with_incognito(self.privada)
             .with_initialization_script(VIGIA)
             .with_initialization_script(include_str!("../ui/enlaces.js"))
+            .with_initialization_script(emergentes::freno(&self.cfg))
             .with_initialization_script(include_str!("../ui/avisos.js"))
             .with_initialization_script(medios::GUION)
             .with_initialization_script(include_str!("../ui/campos.js").replace("\"ACTIVA\"", if con_llave { "true" } else { "false" }))
@@ -965,6 +972,7 @@ impl App {
         }
         self.cfg.guardar(&self.datos);
         self.instalar_bloqueo();
+        self.poner_frenos();
         // YouTube quita sus anuncios desde la propia página: se le dice y se recarga para que valga ya.
         let si = bloqueo::permitido(&sitio, &self.cfg.sin_bloqueo);
         if let Some(v) = self.pos(self.activa).filter(|i| self.pestanas[*i].url.contains("youtube")).and_then(|i| self.pestanas[i].vista.as_ref()) {
@@ -1200,6 +1208,9 @@ impl App {
         if antes.claves_icono != self.cfg.claves_icono {
             self.avisar_campos();
         }
+        if (antes.bloqueo, &antes.sin_bloqueo, &antes.webs) != (self.cfg.bloqueo, &self.cfg.sin_bloqueo, &self.cfg.webs) {
+            self.poner_frenos();
+        }
         let de = |c: &Config| (c.yt_luz, c.yt_luz_fuerza, c.yt_luz_blur, c.reserva_mb);
         let luz = de(&antes) != de(&self.cfg);
         for i in 0..self.pestanas.len() {
@@ -1222,6 +1233,7 @@ impl App {
             self.vaciar_luego();
         }
         self.soltar_pagina(&mut cerrada);
+        self.frenadas.remove(&id);
         if !cerrada.url.is_empty() && interna(&cerrada.url).is_none() {
             self.cerradas.push(cerrada.url.clone());
             if self.cerradas.len() > 20 {
@@ -1509,7 +1521,7 @@ impl App {
         }
         cuentagotas::poner(&self.cfg.cuentagotas_atajo);
         vpn::elegir(&self.cfg.vpn_salida);
-        let sin_bloqueo = self.pestanas.iter().filter(|p| bloqueo::sitio(&p.url).is_some_and(|s| bloqueo::permitido(&s, &self.cfg.sin_bloqueo))).map(|p| p.id).collect();
+        let sin_bloqueo = self.pestanas.iter().filter(|p| self.web(&p.url)["emergentes"] == true || bloqueo::sitio(&p.url).is_some_and(|s| bloqueo::permitido(&s, &self.cfg.sin_bloqueo))).map(|p| p.id).collect();
         bloqueo::poner_freno(self.cfg.bloqueo, sin_bloqueo);
         let lista: Vec<Value> = self
             .pestanas
@@ -1544,7 +1556,7 @@ impl App {
             "ancho": self.cfg.lado(), "visible": self.asomada || self.barra_fija(),
             "derecha": self.cfg.derecha, "ocultar": self.cfg.ocultar, "arriba": self.cfg.arriba,
             "pantallas": self.pantallas, "pantalla": self.cfg.pantalla,
-            "privada": self.privada, "marcada": self.pos(self.activa).is_some_and(|i| self.marcadores.tiene(&self.pestanas[i].url)), "version": self.version(), "nube": self.json_nube(), "ia": ia, "dividida": self.json_dividir(), "permiso": self.json_permiso(), "web": self.json_web(), "cfg": self.cfg.vista(), "inicial": self.inicial, "ritmo": self.cfg.animacion_ms, "rechazar": self.cfg.rechazar, "limpiar": self.cfg.limpiar,
+            "privada": self.privada, "marcada": self.pos(self.activa).is_some_and(|i| self.marcadores.tiene(&self.pestanas[i].url)), "version": self.version(), "nube": self.json_nube(), "frenadas": self.json_frenadas(), "ia": ia, "dividida": self.json_dividir(), "permiso": self.json_permiso(), "web": self.json_web(), "cfg": self.cfg.vista(), "inicial": self.inicial, "ritmo": self.cfg.animacion_ms, "rechazar": self.cfg.rechazar, "limpiar": self.cfg.limpiar,
         }).to_string();
         if estado != self.enviado
             && let Some(b) = &self.barra
@@ -1832,6 +1844,7 @@ impl App {
             Ev::VersionPuesta(bien) => self.version_puesta(bien),
             Ev::Pack(l) => self.llega_pack(l),
             Ev::Nube(r) => self.llega_nube(r),
+            Ev::Frenada(id, u) => self.llega_frenada(id, u),
             #[cfg(windows)]
             Ev::Ia(p, fin) => self.atender_ia(p, fin),
             Ev::PackDirecto(u) => self.llega_directo(u),
@@ -1999,6 +2012,10 @@ impl App {
                 let Some(i) = self.pos(id) else { return };
                 if inicio {
                     self.pestanas[i].llegada = true;
+                    self.frenadas.remove(&id);
+                    if let Some(v) = &self.pestanas[i].vista {
+                        self.poner_freno(v);
+                    }
                     self.pestanas[i].protegida = false;
                     self.pestanas[i].avance = None;
                     self.pestanas[i].sonido.olvidar();
@@ -2066,6 +2083,7 @@ fn main() {
         pestanas: vec![],
         ventanita: None,
         emergentes: vec![],
+        frenadas: Default::default(),
         musica: None,
         musica_abierta: false,
         musica_apertura: 0.0,

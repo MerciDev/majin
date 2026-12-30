@@ -1,10 +1,10 @@
 //! Ventanas de inicio de sesión: las que una web abre con tamaño. Las crea Majin, encima de la página
 //! que las pidió y con sus guiones (contraseñas y llaves), para que la web siga unida a ellas.
-use crate::{App, Ev, aviso_web, motor};
-use serde_json::json;
+use crate::{App, Ev, aviso_web, bloqueo, claves, config::Config, motor};
+use serde_json::{Value, json};
 use std::{
     cell::RefCell,
-    sync::atomic::{AtomicU32, Ordering},
+    sync::{OnceLock, atomic::{AtomicU32, Ordering}},
 };
 use tao::event_loop::EventLoopProxy;
 use wry::{
@@ -38,6 +38,24 @@ thread_local! {
     static NUEVAS: RefCell<Vec<Emergente>> = const { RefCell::new(vec![]) };
 }
 
+/// Cuántas se recuerdan de cada página.
+const FRENADAS: usize = 4;
+
+/// Con qué nombre se guarda el freno en las páginas: distinto cada vez, para que no lo busquen.
+fn clave() -> &'static str {
+    static CLAVE: OnceLock<String> = OnceLock::new();
+    CLAVE.get_or_init(|| format!("_{}", claves::hex(&claves::azar::<8>())))
+}
+
+fn sitios_libres(cfg: &Config) -> Vec<&str> {
+    cfg.sin_bloqueo.iter().map(String::as_str).chain(cfg.webs.iter().filter(|(_, w)| w["emergentes"] == true).map(|(s, _)| s.as_str())).collect()
+}
+
+/// El guion que frena las ventanas que nadie ha pedido.
+pub fn freno(cfg: &Config) -> String {
+    include_str!("../ui/freno.js").replace("\"AJUSTES\"", &json!({"activo": cfg.bloqueo, "sitios": sitios_libres(cfg), "clave": clave()}).to_string())
+}
+
 struct Padre(RawWindowHandle);
 
 impl HasWindowHandle for Padre {
@@ -57,7 +75,8 @@ pub fn preparar(f: Fabrica) {
 
 /// Lo que responde una página cuando pide otra ventana.
 pub fn pedida(u: String, f: NewWindowFeatures, de: u32, proxy: &EventLoopProxy<Ev>) -> NewWindowResponse {
-    if crate::bloqueo::frenar_emergente(de, &u) {
+    if bloqueo::frenar_emergente(de, &u) {
+        let _ = proxy.send_event(Ev::Frenada(de, u));
         return NewWindowResponse::Deny;
     }
     // Las que piden tamaño suelen ser inicios de sesión y necesitan a su página de origen.
@@ -113,6 +132,29 @@ pub fn crear<'a, T>(de: u32, ajustar: impl FnOnce(WebViewBuilder<'a>) -> WebView
 }
 
 impl App {
+    /// Dice a una página abierta cómo está ahora el bloqueador.
+    pub fn poner_freno(&self, v: &WebView) {
+        let _ = v.evaluate_script(&format!("window.{}?.poner({}, {})", clave(), self.cfg.bloqueo, json!(sitios_libres(&self.cfg))));
+    }
+
+    pub fn poner_frenos(&self) {
+        self.pestanas.iter().filter_map(|p| p.vista.as_ref()).for_each(|v| self.poner_freno(v));
+    }
+
+    pub fn llega_frenada(&mut self, id: u32, url: String) {
+        if es(id) || bloqueo::sitio(&url).is_none() {
+            return;
+        }
+        let l = self.frenadas.entry(id).or_default();
+        l.retain(|u| bloqueo::sitio(u) != bloqueo::sitio(&url));
+        l.insert(0, url);
+        l.truncate(FRENADAS);
+    }
+
+    pub fn json_frenadas(&self) -> Vec<Value> {
+        self.frenadas.get(&self.activa).into_iter().flatten().map(|u| json!({"url": u, "sitio": bloqueo::sitio(u)})).collect()
+    }
+
     pub fn llega_emergente(&mut self, id: u32) {
         if let Some(e) = NUEVAS.with_borrow_mut(|l| l.iter().position(|e| e.id == id).map(|i| l.remove(i))) {
             let _ = e.vista.focus();
