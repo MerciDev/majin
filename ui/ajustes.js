@@ -15,6 +15,7 @@ const ATAJOS = [['Nueva pestaña', 'Ctrl T'], ['Nueva ventana', 'Ctrl Mayús N']
 const SECCIONES = [
   ['General', 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4', {
     'Inicio': [['si', 'restaurar', 'Continuar donde lo dejaste']],
+    'Navegador predeterminado': [['predeterminado', '', 'Majin']],
     'Importar marcadores e historial': [['importar']],
     'Cuentagotas': [['si', 'cuentagotas_barra', 'Mostrar en la barra'], ['atajo', 'cuentagotas_atajo', 'Atajo']],
     'Actualizaciones': [['si', 'actualizar', 'Actualizar automáticamente'], ['version', 'version', '']],
@@ -148,6 +149,12 @@ const alCambiar = f => { refrescos.push(f); f(enPantalla(pantallaElegida())); };
 const refrescar = () => { const c = enPantalla(pantallaElegida()); for (const f of refrescos) f(c); };
 
 const CONTROLES = {
+  predeterminado() {
+    const t = el('span', {}, 'Predeterminado'), b = el('button', { className: 'caja elegir' }, 'Elegir');
+    b.onclick = () => enviar('predeterminado');
+    alCambiar(() => { t.hidden = !modo.predeterminado; b.hidden = modo.predeterminado; });
+    return el('div', { className: 'version' }, t, b);
+  },
   version() {
     const t = el('span'), b = el('button', { className: 'caja elegir' });
     b.onclick = () => verVersion(b.dataset.que === 'buscar');
@@ -388,7 +395,7 @@ function abrirSeccion(n) {
 
 function pintarAjustes(e, antes) {
   // Solo si algo cambió, para no deshacer lo que se está arrastrando.
-  const cambia = JSON.stringify(antes) !== JSON.stringify(e.cfg), pantallas = JSON.stringify([e.pantallas, e.pantalla, e.version]), otras = pantallas !== pantallasVistas;
+  const cambia = JSON.stringify(antes) !== JSON.stringify(e.cfg), pantallas = JSON.stringify([e.pantallas, e.pantalla, e.version, e.predeterminado]), otras = pantallas !== pantallasVistas;
   pantallasVistas = pantallas;
   if (cambia) tema(e.cfg);
   const url = e.pestanas.find(p => p.activa)?.url ?? '', cual = esPropia(url) ? url : '', otra = cual !== hoja;

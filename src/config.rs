@@ -333,14 +333,17 @@ pub struct Opciones {
     /// En lugar del ajuste guardado.
     pub gpu: Option<bool>,
     pub urls: Vec<String>,
+    /// Las da otro programa: van a la ventana de la sesión.
+    pub de_fuera: bool,
     /// Dónde abrir la ventana: la de una pestaña arrastrada fuera de otra.
     pub en: Option<(f64, f64)>,
 }
 
 impl Opciones {
+    /// majin --abrir DIRECCIÓN
     /// majin [--datos CARPETA] [--sin-limites] [--temporal | --privada] [--con-gpu | --sin-gpu] [--en X,Y] [URL...]
     pub fn leer() -> Self {
-        let mut o = Opciones { datos: crate::sistema::carpeta_datos().unwrap_or_else(|| "datos".into()), sin_limites: false, temporal: false, privada: false, gpu: None, urls: vec![], en: None };
+        let mut o = Opciones { datos: crate::sistema::carpeta_datos().unwrap_or_else(|| "datos".into()), sin_limites: false, temporal: false, privada: false, gpu: None, urls: vec![], de_fuera: false, en: None };
         let mut args = env::args().skip(1);
         while let Some(a) = args.next() {
             match a.as_str() {
@@ -348,6 +351,12 @@ impl Opciones {
                     if let Some(d) = args.next() {
                         o.datos = d.into();
                     }
+                }
+                // Detrás solo va la dirección: lo que otro programa añada no puede cambiar nada más.
+                "--abrir" => {
+                    o.urls = args.next().as_deref().and_then(crate::fuera::direccion).into_iter().collect();
+                    o.de_fuera = !o.urls.is_empty();
+                    break;
                 }
                 "--sin-limites" => o.sin_limites = true,
                 "--temporal" => o.temporal = true,

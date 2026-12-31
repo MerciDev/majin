@@ -50,6 +50,13 @@ procedure CurUninstallStepChanged(Paso: TUninstallStep);
 var
   Datos: String;
 begin
+  if Paso = usPostUninstall then
+  begin
+    RegDeleteValue(HKCU, 'Software\RegisteredApplications', 'Majin');
+    RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Clients\StartMenuInternet\Majin');
+    RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\MajinURL');
+    RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\MajinHTML');
+  end;
   Datos := ExpandConstant('{app}\datos');
   if (Paso = usPostUninstall) and DirExists(Datos) then
     if SuppressibleMsgBox(CustomMessage('BorrarDatos'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES then

@@ -74,7 +74,7 @@ pub fn orden(nombre: &str) -> Option<Command> {
 }
 
 /// La carpeta Majin.app; nada si macOS la está abriendo desde una copia de solo lectura.
-fn aplicacion() -> Option<PathBuf> {
+pub fn aplicacion() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     let app = exe.ancestors().nth(3)?;
     (app.extension()? == "app" && !app.to_str()?.contains("/AppTranslocation/")).then(|| app.into())

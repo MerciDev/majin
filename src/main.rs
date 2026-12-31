@@ -30,6 +30,7 @@ mod espacios;
 #[cfg(windows)]
 #[path = "win/gotero.rs"]
 mod gotero;
+mod fuera;
 mod hallar;
 #[cfg_attr(target_os = "macos", path = "mac/extensiones.rs")]
 mod extensiones;
@@ -48,6 +49,9 @@ mod pdf;
 mod permisos;
 mod packs;
 mod paso;
+#[cfg_attr(windows, path = "win/predeterminado.rs")]
+#[cfg_attr(target_os = "macos", path = "mac/predeterminado.rs")]
+mod predeterminado;
 mod procesos;
 #[cfg_attr(windows, path = "win/red.rs")]
 #[cfg_attr(target_os = "macos", path = "mac/red.rs")]
@@ -176,6 +180,12 @@ pub enum Ev {
     /// Otra ventana, de Majin o no, ha pasado delante.
     #[cfg_attr(target_os = "macos", allow(dead_code))]
     Delante,
+    /// Otro programa ha abierto un enlace.
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    Enlaces,
+    /// Se ha contestado si Majin es el navegador predeterminado.
+    #[cfg_attr(windows, allow(dead_code))]
+    Predeterminado,
     /// Otra ventana se ha quedado con esta pestaña.
     Entregada(u32),
     /// Una navegación (por su número) lleva un rato sin pintar nada.
@@ -467,6 +477,8 @@ struct App {
     soltando: bool,
     guardar: bool,
     sesion: bool,
+    /// Si es el navegador del sistema.
+    predeterminado: bool,
     /// Ventana privada.
     privada: bool,
     version: actualizar::Version,
@@ -921,6 +933,7 @@ impl App {
         self.leer_parejas(&v);
         self.partir_de(v);
         match activa {
+            _ if !urls.is_empty() => urls.into_iter().for_each(|u| self.nueva(u)),
             Some(id) => self.activar(id),
             None => self.nueva(String::new()),
         }
@@ -1483,6 +1496,7 @@ impl App {
         self.ajustes_al_dia();
         self.guardar_zooms();
         self.actualizar_si_toca();
+        self.mirar_predeterminado();
         self.leer_pantallas();
         self.contar_ventanas();
         if self.hay_pack() {
@@ -1556,7 +1570,7 @@ impl App {
             "ancho": self.cfg.lado(), "visible": self.asomada || self.barra_fija(),
             "derecha": self.cfg.derecha, "ocultar": self.cfg.ocultar, "arriba": self.cfg.arriba,
             "pantallas": self.pantallas, "pantalla": self.cfg.pantalla,
-            "privada": self.privada, "marcada": self.pos(self.activa).is_some_and(|i| self.marcadores.tiene(&self.pestanas[i].url)), "version": self.version(), "nube": self.json_nube(), "frenadas": self.json_frenadas(), "ia": ia, "dividida": self.json_dividir(), "permiso": self.json_permiso(), "web": self.json_web(), "cfg": self.cfg.vista(), "inicial": self.inicial, "ritmo": self.cfg.animacion_ms, "rechazar": self.cfg.rechazar, "limpiar": self.cfg.limpiar,
+            "privada": self.privada, "marcada": self.pos(self.activa).is_some_and(|i| self.marcadores.tiene(&self.pestanas[i].url)), "version": self.version(), "predeterminado": self.predeterminado, "nube": self.json_nube(), "frenadas": self.json_frenadas(), "ia": ia, "dividida": self.json_dividir(), "permiso": self.json_permiso(), "web": self.json_web(), "cfg": self.cfg.vista(), "inicial": self.inicial, "ritmo": self.cfg.animacion_ms, "rechazar": self.cfg.rechazar, "limpiar": self.cfg.limpiar,
         }).to_string();
         if estado != self.enviado
             && let Some(b) = &self.barra
@@ -1707,6 +1721,7 @@ impl App {
             }
             "reabrir" => self.reabrir(),
             "ventana" => self.nueva_ventana(false),
+            "predeterminado" => predeterminado::elegir(&self.proxy),
             "version" => self.orden_version(m["que"].as_str().unwrap_or("")),
             "extension" => self.orden_extension(&m),
             "capturar" => self.capturar(),
@@ -1766,6 +1781,7 @@ impl App {
 
     /// Deja todo guardado y suelta las vistas antes que la ventana.
     fn despedir(&mut self) {
+        predeterminado::callar();
         self.cortar_descargas();
         self.guardar_zooms();
         self.guardar_sesion(true);
@@ -1939,7 +1955,12 @@ impl App {
             Ev::Lienzo(id, hay) => self.llega_lienzo(id, hay),
             Ev::Lectura(id, t) => self.gusto_lectura(id, &t),
             Ev::SinArticulo(id) => self.sin_articulo(id),
-            Ev::Delante => self.mirar_juego(false),
+            Ev::Delante => {
+                self.mirar_juego(false);
+                self.mirar_predeterminado();
+            }
+            Ev::Enlaces => self.llegan_enlaces(),
+            Ev::Predeterminado => self.mirar_predeterminado(),
             Ev::Entregada(id) => self.pestana_entregada(id),
             Ev::Arrastre => {
                 if let Some(b) = &self.barra {
@@ -2037,6 +2058,9 @@ impl App {
 fn main() {
     sistema::quitar_restos();
     let op = config::Opciones::leer();
+    if op.de_fuera && fuera::entregar(&op.datos, &op.urls) {
+        return;
+    }
     let mut cfg = Config::leer(&op.datos);
     if op.sin_limites {
         (cfg.max_vivas, cfg.ram_mb, cfg.minutos) = (usize::MAX, 1 << 40, 1 << 30);
@@ -2056,6 +2080,10 @@ fn main() {
         motor::ventana_privada();
     }
     let bucle = EventLoopBuilder::<Ev>::with_user_event().build();
+    if !op.temporal && (op.de_fuera || op.urls.is_empty()) {
+        predeterminado::escuchar(&op.datos, bucle.create_proxy());
+        predeterminado::preparar();
+    }
     if let Some(p) = bucle_vpn {
         vpn::empezar(escucha.filter(|_| mio == Some(p)), p, op.datos.clone(), bucle.create_proxy());
     }
@@ -2133,7 +2161,8 @@ fn main() {
         archivo: Default::default(),
         soltando: false,
         guardar: false,
-        sesion: op.urls.is_empty() && !op.temporal,
+        sesion: (op.de_fuera || op.urls.is_empty()) && !op.temporal,
+        predeterminado: predeterminado::es(),
         privada: op.privada,
         espera: None,
         olvidar: vec![],
@@ -2196,6 +2225,7 @@ fn main() {
                 return;
             }
             Event::UserEvent(e) => app.evento(e),
+            Event::Opened { urls } => app.abrir_enlaces(urls.iter().filter_map(|u| fuera::direccion(u.as_str())).collect()),
             Event::WindowEvent { event: WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. }, .. } => {
                 app.mirar_pantalla();
                 app.colocar()

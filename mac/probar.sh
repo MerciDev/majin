@@ -141,6 +141,17 @@ raton 80 $activa der; foto 21-menu-pestana; raton 150 $((activa + 99)); raton 80
 otro_escritorio "mantenida" 23-otro-con
 cerrar
 fi
+if quiero general || quiero enlaces; then
+echo "--- enlaces de fuera"
+d=$PWD/target/datos-enlaces app=$PWD/target/mac/Majin.app
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$app"
+osascript -l JavaScript -e 'ObjC.import("AppKit"); ObjC.deepUnwrap($.NSWorkspace.sharedWorkspace.URLsForApplicationsToOpenURL($.NSURL.URLWithString("https://example.com/")).valueForKey("path")).join("\n")' | grep -q "Majin.app" && echo "bien: macOS lo ofrece como navegador" || echo "MAL: macOS no lo ofrece"
+open -a "$app" "http://localhost:8123/cerrado" --args --datos "$d"; sleep 12
+open -a "$app" "http://localhost:8123/abierto"; sleep 6
+for x in cerrado abierto; do grep -q "/$x" "$p/web.txt" && echo "bien: enlace con Majin $x" || echo "MAL: enlace con Majin $x"; done
+echo "ventanas: $(pgrep -x majin | wc -l)"
+foto 24-enlaces; orden q; sleep 3; pkill -x majin
+fi
 if quiero general; then
 echo "--- segunda vez"
 d=$PWD/target/datos-prueba
