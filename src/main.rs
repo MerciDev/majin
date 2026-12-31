@@ -22,6 +22,8 @@ mod musica;
 mod notas;
 #[cfg(windows)]
 mod ia;
+#[cfg(windows)]
+mod playwright;
 mod nube;
 mod servidor;
 mod descargas;
@@ -260,6 +262,11 @@ pub enum Ev {
     Frenada(u32, String),
     #[cfg(windows)]
     Ia(ia::Pide, ia::Fin),
+    #[cfg(windows)]
+    Playwright(playwright::Pw),
+    /// Una pestaña ya tiene sesión para Playwright: de qué conexión, cuál, sus datos y la sesión.
+    #[cfg(windows)]
+    Unida(u32, u32, Value, String),
     /// Enlace de verdad sacado de la página de un archivo.
     PackDirecto(String),
     PdfTraido(u32, Option<(String, Vec<u8>)>),
@@ -412,6 +419,8 @@ struct App {
     nube: nube::Nube,
     #[cfg(windows)]
     ia: ia::Ia,
+    #[cfg(windows)]
+    playwright: playwright::Playwright,
     ventanita: Option<extensiones::Ventanita>,
     emergentes: Vec<emergentes::Emergente>,
     /// Ventanas que no se han dejado abrir a la página de cada pestaña.
@@ -1456,12 +1465,20 @@ impl App {
         }
     }
 
+    /// La está usando Playwright.
+    fn con_ia(&self, _id: u32) -> bool {
+        #[cfg(windows)]
+        return self.con_playwright(_id);
+        #[cfg(not(windows))]
+        false
+    }
+
     /// Pestañas que se pueden dormir sin perder nada, de la menos a la más reciente.
     fn dormibles(&self) -> Vec<(Instant, u32)> {
         let mut candidatas: Vec<(Instant, u32)> = self
             .pestanas
             .iter()
-            .filter(|p| !self.a_la_vista(p.id) && !self.durmiendo(p.id) && !self.es_musica(p.id) && !p.despierta && self.web(&p.url)["despierta"] != true && !p.protegida && !self.bajando(p.id) && !p.reproduce())
+            .filter(|p| !self.a_la_vista(p.id) && !self.con_ia(p.id) && !self.durmiendo(p.id) && !self.es_musica(p.id) && !p.despierta && self.web(&p.url)["despierta"] != true && !p.protegida && !self.bajando(p.id) && !p.reproduce())
             .filter(|p| p.vista.as_ref().is_some_and(|v| !motor::suena(v)))
             .map(|p| (p.uso, p.id))
             .collect();
@@ -1863,6 +1880,11 @@ impl App {
             Ev::Frenada(id, u) => self.llega_frenada(id, u),
             #[cfg(windows)]
             Ev::Ia(p, fin) => self.atender_ia(p, fin),
+            #[cfg(windows)]
+            Ev::Unida(n, id, info, sesion) => self.unida(n, id, info, sesion),
+            // Se atiende antes, sin repintar.
+            #[cfg(windows)]
+            Ev::Playwright(_) => {}
             Ev::PackDirecto(u) => self.llega_directo(u),
             Ev::EsPdf(id, si) => {
                 if let Some(i) = self.pos(id).filter(|i| self.pestanas[*i].pdf != si) {
@@ -2108,6 +2130,8 @@ fn main() {
         nube: Default::default(),
         #[cfg(windows)]
         ia: Default::default(),
+        #[cfg(windows)]
+        playwright: Default::default(),
         pestanas: vec![],
         ventanita: None,
         emergentes: vec![],
@@ -2224,6 +2248,13 @@ fn main() {
                 *flujo = ControlFlow::Exit;
                 return;
             }
+            // Son muchas y casi ninguna cambia lo que se ve.
+            #[cfg(windows)]
+            Event::UserEvent(Ev::Playwright(m)) => {
+                if !app.llega_playwright(m) {
+                    return;
+                }
+            }
             Event::UserEvent(e) => app.evento(e),
             Event::Opened { urls } => app.abrir_enlaces(urls.iter().filter_map(|u| fuera::direccion(u.as_str())).collect()),
             Event::WindowEvent { event: WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. }, .. } => {
@@ -2249,6 +2280,8 @@ fn main() {
             }
             _ => return,
         }
+        #[cfg(windows)]
+        app.mirar_playwright();
         app.pintar();
     });
 }

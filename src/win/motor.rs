@@ -8,7 +8,7 @@ use tao::{
     window::{Icon, Window, WindowBuilder},
 };
 use webview2_com::{
-    AcceleratorKeyPressedEventHandler, HistoryChangedEventHandler, NavigationStartingEventHandler, NavigationCompletedEventHandler, FindStartCompletedHandler, ShowSaveAsUICompletedHandler, CallDevToolsProtocolMethodCompletedHandler, ContainsFullScreenElementChangedEventHandler, DownloadStartingEventHandler,
+    AcceleratorKeyPressedEventHandler, HistoryChangedEventHandler, NavigationStartingEventHandler, NavigationCompletedEventHandler, FindStartCompletedHandler, ShowSaveAsUICompletedHandler, CallDevToolsProtocolMethodCompletedHandler, DevToolsProtocolEventReceivedEventHandler, ContainsFullScreenElementChangedEventHandler, DownloadStartingEventHandler,
     IsDocumentPlayingAudioChangedEventHandler, ZoomFactorChangedEventHandler, BrowserExtensionEnableCompletedHandler, BrowserExtensionRemoveCompletedHandler, FocusChangedEventHandler,
     GetFaviconCompletedHandler, ProfileGetBrowserExtensionsCompletedHandler, WindowCloseRequestedEventHandler,
     Microsoft::Web::WebView2::Win32::*, ProfileAddBrowserExtensionCompletedHandler, take_pwstr,
@@ -602,6 +602,53 @@ fn pedir(w: &ICoreWebView2, metodo: &str, params: serde_json::Value, fin: impl F
     }));
     let (metodo, params) = (HSTRING::from(metodo), HSTRING::from(params.to_string()));
     let _ = unsafe { w.CallDevToolsProtocolMethod(&metodo, &params, &fin) };
+}
+
+/// El mando de Chromium de una página, para pedirle algo desde una respuesta.
+pub fn mando(v: &WebView) -> ICoreWebView2 {
+    v.webview()
+}
+
+/// Una orden en una sesión concreta (vacía, la de siempre). La respuesta y el fallo llegan como los da Chromium.
+pub fn pedir_por(w: &ICoreWebView2, sesion: &str, metodo: &str, params: &str, fin: impl FnOnce(std::result::Result<String, String>) + 'static) {
+    let fallo = |t: &str| if t.starts_with('{') { t.to_string() } else { r#"{"code":-32000,"message":"Failed"}"#.into() };
+    let Ok(w) = w.cast::<ICoreWebView2_11>() else { return fin(Err(fallo(""))) };
+    let listo = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |r, json| {
+        fin(if r.is_ok() { Ok(json) } else { Err(fallo(&json)) });
+        Ok(())
+    }));
+    let _ = unsafe { w.CallDevToolsProtocolMethodForSession(&HSTRING::from(sesion), &HSTRING::from(metodo), &HSTRING::from(params), &listo) };
+}
+
+pub fn pedir_en(v: &WebView, sesion: &str, metodo: &str, params: &str, fin: impl FnOnce(std::result::Result<String, String>) + 'static) {
+    pedir_por(&v.webview(), sesion, metodo, params, fin);
+}
+
+pub type Oyentes = Vec<(ICoreWebView2DevToolsProtocolEventReceiver, i64)>;
+
+/// Lo que cuenta Chromium de una página: nombre, datos y sesión. Hay que pedir cada cosa por su nombre.
+pub fn oir(v: &WebView, f: impl Fn(&str, &str, &str) + 'static) -> Oyentes {
+    let (w, f) = (v.webview(), std::rc::Rc::new(f));
+    include_str!("eventos.txt").lines().filter_map(|n| unsafe {
+        let r = w.GetDevToolsProtocolEventReceiver(&HSTRING::from(n)).ok()?;
+        let (f, mut marca) = (f.clone(), 0);
+        r.add_DevToolsProtocolEventReceived(&DevToolsProtocolEventReceivedEventHandler::create(Box::new(move |_, a| {
+            let Some(a) = a else { return Ok(()) };
+            let (mut datos, mut sesion) = (PWSTR::null(), PWSTR::null());
+            a.ParameterObjectAsJson(&mut datos)?;
+            let datos = take_pwstr(datos);
+            a.cast::<ICoreWebView2DevToolsProtocolEventReceivedEventArgs2>()?.SessionId(&mut sesion)?;
+            f(n, &datos, &take_pwstr(sesion));
+            Ok(())
+        })), &mut marca).ok()?;
+        Some((r, marca))
+    }).collect()
+}
+
+pub fn no_oir(l: &Oyentes) {
+    for (r, marca) in l {
+        let _ = unsafe { r.remove_DevToolsProtocolEventReceived(*marca) };
+    }
 }
 
 /// Una orden de Chromium. Si falla, `fin` se tira sin llamarlo.

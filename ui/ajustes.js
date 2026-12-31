@@ -116,7 +116,7 @@ const SECCIONES = [
     ],
   }],
   ['Sincronización', 'M7 18h10a4 4 0 0 0 .7-7.9A6 6 0 0 0 6.2 9.6 4.3 4.3 0 0 0 7 18z', { 'Equipos': [['nube']] }],
-  ['Control por IA', 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM18 16v4M16 18h4', { 'Acceso': [['si', 'ia', 'Permitir que una IA use Majin'], ['ia']] }],
+  ['Control por IA', 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM18 16v4M16 18h4', { 'Acceso': [['si', 'ia', 'Permitir que una IA use Majin'], ['ia'], ['si', 'ia_playwright', 'Permitir Playwright', { visible: c => c.ia }], ['playwright']] }],
   ['Contraseñas', 'M8 11a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM11 12l9-9M16 7l3 3', {
     'Cuentas': [['claves']],
     'Bitwarden': [['bitwarden'], ['si', 'bw_guardar', 'Guardar ahí las cuentas nuevas']],
@@ -368,6 +368,7 @@ function filaAjuste([tipo, clave, nombre, extra = {}]) {
   if (tipo === 'claves') return seccionClaves();
   if (tipo === 'nube') return seccionNube();
   if (tipo === 'ia') return filaIa();
+  if (tipo === 'playwright') return filaPlaywright();
   if (tipo === 'permisos') return seccionPermisos();
   if (tipo === 'importar') return seccionImportar();
   if (tipo === 'webs') return seccionWebs();
