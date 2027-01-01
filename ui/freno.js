@@ -7,6 +7,9 @@
   const { apply, ownKeys } = Reflect, reloj = performance.now.bind(performance), ahora = () => performance.timeOrigin + reloj(), estilo = getComputedStyle, deEvento = Object.getOwnPropertyDescriptor(window, 'event')?.get;
   const padre = (() => { try { return parent !== self && parent.location.href ? parent : null; } catch { return null; } })();
   const mio = { gesto: null, abierta: null, veces: 0 };
+  // Páginas que fabrica la propia web: dentro pueden llevar un salto al anuncio, cosa que no hace un PDF.
+  const fabricadas = padre?.[clave]?.fabricadas ?? new Set();
+  const enMarcoAjeno = () => { try { return !top.location.href; } catch { return true; } };
 
   // «www.tienda.co.uk» → «tienda.co.uk».
   const base = u => {
@@ -63,15 +66,19 @@
     if (l.length !== 1 || l[0] === lugar()) return '';
     return [...document.querySelectorAll('script[src],link[rel=stylesheet]')].filter(x => base(x.src || x.href) === l[0]).length > 1 ? '' : l[0];
   };
-  const permitir = (destino, conTamano) => {
+  const permitir = (destino, rasgos) => {
     if (!vigila()) return true;
     let u;
     try { u = new URL(destino || 'about:blank', document.baseURI).href; } catch { return true; }
+    const fabricada = fabricadas.has(u.split('#')[0]), conTamano = /\b(width|height|popup)\b/i.test(rasgos);
     // Un archivo hecho por la propia web u otra aplicación.
-    if (!cual(u) && !/^(about|javascript|data):/.test(u)) return true;
+    if (!cual(u) && !fabricada && !/^(about|javascript|data):/.test(u)) return true;
+    if (fabricada && enMarcoAjeno()) return false;
     const g = gesto(), blanco = !cual(u), va = blanco ? '' : base(u), reciente = !!g && ahora() - g.t < VALE;
     if (!(navigator.userActivation?.isActive ?? reciente)) return false;
     if (va === lugar()) return true;
+    // Nadie pide una ventana en la que no cabe nada si no es para esconderla.
+    if (/\b(width|height)\s*=\s*[1-9]?\d\b(?!\s*%)/i.test(rasgos)) return false;
     // Se ha pulsado dentro de un marco ajeno: solo vale para lo de ese marco, como un botón de inicio de sesión.
     if (!reciente) return !blanco && [...document.querySelectorAll('iframe[src]')].some(m => base(m.src) === va);
     const e = evento(), raton = e?.isTrusted && /^(pointer|mouse|touch|click|auxclick)/.test(e.type), global = raton && deTodo(e);
@@ -103,13 +110,15 @@
   // Con Proxy siguen pareciendo las del navegador.
   const envolver = (de, nombre, f) => { const v = de?.[nombre]; if (typeof v === 'function') de[nombre] = new Proxy(v, { apply: (o, este, args) => f(este, args, () => apply(o, este, args)) }); };
   const fuera = t => !!t && !/^_(self|top|parent)$/i.test(t);
-  const juzgar = (u, seguir, si) => { if (!si || permitir(u, false)) { if (si) anotar(); return seguir(); } frenar(u); };
+  const juzgar = (u, seguir, si) => { if (!si || permitir(u, '')) { if (si) anotar(); return seguir(); } frenar(u); };
   envolver(window, 'open', (_, [u, nombre, rasgos], seguir) => {
     if (/^_(self|top|parent)$/i.test(nombre ?? '')) return seguir();
-    if (permitir(u, /\b(width|height|popup)\b/i.test(rasgos ?? ''))) { anotar(); return seguir(); }
+    if (permitir(u, String(rasgos ?? ''))) { anotar(); return seguir(); }
     frenar(u ?? '');
     return falsa();
   });
+  envolver(URL, 'createObjectURL', (_, [b], seguir) => { const u = seguir(); if (typeof b?.type === 'string' && /^$|html|xml|svg/i.test(b.type)) fabricadas.add(u); return u; });
+  envolver(URL, 'revokeObjectURL', (_, [u], seguir) => { fabricadas.delete(String(u)); return seguir(); });
   const enlaceFuera = (e, teclas) => /^(A|AREA)$/.test(e?.tagName) && !!e.href && (fuera(e.target || document.querySelector('base[target]')?.target) || !!teclas);
   envolver(HTMLElement.prototype, 'click', (e, _, seguir) => juzgar(e?.href, seguir, enlaceFuera(e)));
   envolver(EventTarget.prototype, 'dispatchEvent', (e, [ev], seguir) => ev?.type === 'click' ? juzgar(e?.href, () => seguir() ?? true, enlaceFuera(e, ev.ctrlKey || ev.metaKey || ev.shiftKey)) ?? true : seguir());
@@ -129,5 +138,5 @@
       if (vigila()) window.ipc?.postMessage(e.data.slice(clave.length));
     }, true);
   }
-  Object.defineProperty(window, clave, { value: Object.freeze({ gesto, evento, lugar, poner: (a, s) => { [activo, sitios] = [a, s]; } }) });
+  Object.defineProperty(window, clave, { value: Object.freeze({ gesto, evento, lugar, fabricadas, poner: (a, s) => { [activo, sitios] = [a, s]; } }) });
 })("AJUSTES");

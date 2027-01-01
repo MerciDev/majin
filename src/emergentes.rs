@@ -209,6 +209,13 @@ impl App {
         }
     }
 
+    /// Las de la pestaña activa: recargar, volver o ir a otra dirección es cosa de la página que tapan.
+    pub fn quitar_emergentes(&mut self) -> bool {
+        let suyas: Vec<u32> = self.emergentes.iter().filter(|e| e.de == self.activa).map(|e| e.id).collect();
+        suyas.iter().for_each(|id| self.cerrar_emergente(*id));
+        !suyas.is_empty()
+    }
+
     /// Se van con quien las abrió, y lo que esperaban de las claves también.
     fn soltar_emergentes(&mut self, id: u32) {
         self.olvidar_claves(id);

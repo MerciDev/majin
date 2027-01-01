@@ -1403,6 +1403,7 @@ impl App {
 
     fn ir(&mut self, texto: &str) {
         let Some(url) = config::destino(texto, &self.cfg.buscador) else { return };
+        self.quitar_emergentes();
         let Some(i) = self.pos(self.activa) else { return };
         self.pestanas[i].url = url.clone();
         self.pestanas[i].empezar = true;
@@ -1603,11 +1604,6 @@ impl App {
         self.ajustes_al_dia();
         let Ok(m) = serde_json::from_str::<Value>(texto) else { return };
         let id = m["id"].as_u64().unwrap_or(0) as u32;
-        let guion = |js: &str| {
-            if let Some(v) = self.pos(self.activa).and_then(|i| self.pestanas[i].vista.as_ref()) {
-                let _ = v.evaluate_script(js);
-            }
-        };
         match m["op"].as_str().unwrap_or("") {
             "lista" => {
                 self.enviado.clear();
@@ -1632,7 +1628,10 @@ impl App {
                 }
             }
             "sugerir" => self.sugerir(m["texto"].as_str().unwrap_or(""), m["n"].as_u64().unwrap_or(0)),
-            "paso" => self.ir_a_paso(m["n"].as_u64().unwrap_or(0) as usize),
+            "paso" => {
+                self.quitar_emergentes();
+                self.ir_a_paso(m["n"].as_u64().unwrap_or(0) as usize);
+            }
             "olvidar_visita" => {
                 self.olvidar_visitas(m["url"].as_str());
                 self.pestanas.iter_mut().for_each(|p| p.ruta.olvidar(m["url"].as_str()));
@@ -1779,7 +1778,12 @@ impl App {
             "salir" => self.salir(),
             "atras" => self.dar_paso(false),
             "adelante" => self.dar_paso(true),
-            "recargar" => guion("location.reload()"),
+            "recargar" => {
+                self.quitar_emergentes();
+                if let Some(v) = self.vista_de(self.activa) {
+                    let _ = v.evaluate_script("location.reload()");
+                }
+            }
             _ => {}
         }
     }

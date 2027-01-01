@@ -163,6 +163,10 @@ impl App {
 
     /// Atrás o adelante. Lo que el motor olvidó al dormirse la pestaña sale de lo que apuntó Majin.
     pub fn dar_paso(&mut self, adelante: bool) {
+        // Atrás desde una ventana que tapa la página es volver a la página.
+        if self.quitar_emergentes() {
+            return;
+        }
         let Some(i) = self.pos(self.activa) else { return };
         if self.pestanas[i].vista.as_ref().is_some_and(|v| motor::volver(v, adelante)) {
             return;
